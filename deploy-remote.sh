@@ -83,7 +83,7 @@ if [ "$DRY" = 0 ]; then
     SUDO="sudo -n "
   fi
 else
-  SUDO="sudo -n "
+  SUDO=""
   echo "==> dry-run: SSH-проверки пропущены"
 fi
 
@@ -143,11 +143,36 @@ EXCLUDES=(
 
 echo "==> Синхронизирую код в $SSH_TARGET:$REMOTE_PATH"
 if [ "$DRY" = 1 ]; then
-  echo "  + ssh $SSH_TARGET '$SUDO mkdir -p $RP'"
-  echo "  + tar czf - ${EXCLUDES[*]} . | ssh $SSH_TARGET '$SUDO tar xzf - -C $RP'"
+  echo "  + ssh $SSH_TARGET 'mkdir -p $REMOTE_PATH'"
+  echo "  + rsync -az --delete (если rsync доступен; иначе tar без удаления)"
+  echo "  + rsync ${EXCLUDES[*]} ./ $SSH_TARGET:$REMOTE_PATH/"
 else
   rssh "$SUDO mkdir -p $RP"
-  tar czf - "${EXCLUDES[@]}" . | rssh "$SUDO tar xzf - -C $RP"
+
+  RSYNC_OK=no
+  if command -v rsync >/dev/null 2>&1 && rssh "command -v rsync >/dev/null 2>&1"; then
+    RSYNC_OK=yes
+  elif ! rssh "command -v rsync >/dev/null 2>&1"; then
+    echo "  на сервере нет rsync — устанавливаю"
+    if rssh "$SUDO sh -c 'if command -v apt-get >/dev/null 2>&1; then apt-get update -qq && apt-get install -y -qq rsync; elif command -v dnf >/dev/null 2>&1; then dnf -y install rsync; elif command -v pacman >/dev/null 2>&1; then pacman -Sy --needed --noconfirm rsync; else exit 1; fi'" >/dev/null 2>&1; then
+      RSYNC_OK=yes
+    fi
+  fi
+
+  if [ "$RSYNC_OK" = yes ] && command -v rsync >/dev/null 2>&1; then
+    RSYNC_CMD=(rsync -az --delete -s --info=progress2)
+    for ex in "${EXCLUDES[@]}"; do RSYNC_CMD+=("$ex"); done
+    if [ -n "$SUDO" ]; then
+      RSYNC_CMD+=("--rsync-path=${SUDO}rsync")
+    fi
+    RSYNC_CMD+=(-e "ssh ${SSH_OPTS[*]}" ./ "$SSH_TARGET:$REMOTE_PATH/")
+    "${RSYNC_CMD[@]}"
+  else
+    echo "  rsync недоступен — tar (устаревшие файлы не удаляются)"
+    COUNT="$(find . -type f | wc -l | tr -d ' ')"
+    tar czf - --checkpoint=2000 --checkpoint-action=dot "${EXCLUDES[@]}" . | rssh "$SUDO tar xzf - -C $RP"
+    echo "  синхронизировано ~$COUNT файлов"
+  fi
 fi
 
 # --- обновление ---

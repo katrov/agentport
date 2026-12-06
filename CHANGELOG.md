@@ -1,0 +1,33 @@
+# Changelog
+
+## v1.0.0 — 2026-12-06
+
+Первый публичный релиз.
+
+### Возможности
+
+- портал с поиском, недавними, статусами сервисов и кнопками питания;
+- CLI-агенты в tmux: Claude Code, Codex, Qwen, Kimi, OpenCode, Hermes,
+  Cursor Agent, Devin, Antigravity CLI, GLM и чистый shell;
+- GUI-рабочий стол (XFCE + Selkies) с Cursor и Antigravity;
+- веб-интерфейсы DeepSeek Harness и Hermes Desktop;
+- файловый менеджер dufs поверх общего `/workspace`;
+- один вход через Authelia с TOTP на все поддомены;
+- автосон `desktop`/`dsh`/`hermes` по расписанию и вручную.
+
+### Безопасность
+
+- `power` работает с Docker-сокетом напрямую и умеет только `start`/`stop`
+  для белого списка; вынесен в отдельную `internal`-сеть;
+- HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`;
+- секреты генерируются установщиком, пароль администратора хешируется
+  через stdin (argon2), в аргументах процессов его нет;
+- healthchecks, лимиты памяти, ротация логов.
+
+### Эксплуатация
+
+- `initial.sh` — подготовка чистого хоста: Docker, время, swap, sysctl, firewall;
+- `install.sh` — preflight, валидация Caddy/Authelia, `--wait`, smoke-тест;
+- `deploy-remote.sh` — развёртывание одной командой с локальной машины;
+- `backup.sh` / `restore.sh` — бэкап и восстановление томов;
+- `update.sh` — обновление с защитой активных tmux-сессий.

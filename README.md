@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![checks](https://github.com/katrov/agentport/actions/workflows/checks.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/checks.yml)
 [![images](https://github.com/katrov/agentport/actions/workflows/images.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/images.yml)
+[![release](https://img.shields.io/github/v/release/katrov/agentport)](https://github.com/katrov/agentport/releases)
 
 Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с TOTP,
 портал инструментов, терминалы с root внутри контейнера, GUI-приложения и веб-интерфейсы агентов.
@@ -338,5 +339,8 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 - полноценный GUI — это поток рабочего стола: печатать удобно, видео — нет.
 
 ## Лицензия
+
+История изменений — [CHANGELOG.md](CHANGELOG.md).
+
 
 [MIT](LICENSE) © Aleksandr Katrov
