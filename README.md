@@ -4,6 +4,7 @@
 [![checks](https://github.com/katrov/agentport/actions/workflows/checks.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/checks.yml)
 [![images](https://github.com/katrov/agentport/actions/workflows/images.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/images.yml)
 [![release](https://img.shields.io/github/v/release/katrov/agentport)](https://github.com/katrov/agentport/releases)
+[![landing](https://img.shields.io/badge/landing-katrov.github.io%2Fagentport-93c84f)](https://katrov.github.io/agentport/)
 
 Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с TOTP,
 портал инструментов, терминалы с root внутри контейнера, GUI-приложения и веб-интерфейсы агентов.
