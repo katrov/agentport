@@ -20,3 +20,6 @@ update:
 
 initial:
 	./initial.sh
+
+deploy:
+	./deploy-remote.sh $(HOST) $(DOMAIN) $(EMAIL)
