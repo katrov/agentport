@@ -7,15 +7,6 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
-  docker-proxy:
-    image: tecnativa/docker-socket-proxy:latest
-    restart: unless-stopped
-    environment:
-      CONTAINERS: "1"
-      POST: "1"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-
   power:
     image: ${SHELL_IMAGE:-agentport-shell:local}
     build: .
@@ -28,8 +19,9 @@ services:
       SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,dsh,hermes}
     volumes:
       - ./power:/opt/power:ro
-    depends_on:
-      - docker-proxy
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - powernet
 
   caddy:
     image: caddy:2.11.9
@@ -71,6 +63,9 @@ services:
       - auth-proxy
       - shell
       - desktop
+    networks:
+      - default
+      - powernet
 
   auth-proxy:
     image: nginx:1.31.10-alpine3.24
@@ -237,3 +232,8 @@ volumes:
   agenthome:
   desktop_home:
   dshhome:
+
+networks:
+  default:
+  powernet:
+    internal: true

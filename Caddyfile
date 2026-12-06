@@ -2,13 +2,24 @@
 	email {$ACME_EMAIL}
 }
 
+(secure) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+}
+
 # портал Authelia
 {$AUTH_HOST} {
+	import secure
 	reverse_proxy auth-proxy:8080
 }
 
 # портал выбора инструментов
 {$APP_HOST} {
+	import secure
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -22,6 +33,7 @@
 	}
 
 	handle {
+		encode zstd gzip
 		root * /srv/portal
 		file_server
 	}
@@ -29,6 +41,7 @@
 
 # CLI: терминал, ?arg=<инструмент>
 {$CLI_HOST} {
+	import secure
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -38,6 +51,7 @@
 
 # DSH web: шлюз входа по токену, дальше — сам интерфейс
 {$DSH_HOST} {
+	import secure
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -54,6 +68,7 @@
 
 # GUI: удалённый рабочий стол + запуск конкретного приложения
 {$GUI_HOST} {
+	import secure
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -71,15 +86,18 @@
 
 # файловый менеджер над тем же volume, что видят агенты
 {$FILES_HOST} {
+	import secure
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
 	}
+	encode zstd gzip
 	reverse_proxy files:5000
 }
 
 # Hermes Webapp (браузерный рабочий стол агента)
 {$HERMES_HOST} {
+	import secure
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email

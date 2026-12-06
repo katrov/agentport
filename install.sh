@@ -7,6 +7,10 @@ need() { command -v "$1" >/dev/null 2>&1 || { echo "Нужен $1"; exit 1; }; }
 need docker
 docker compose version >/dev/null 2>&1 || { echo "Нужен docker compose v2"; exit 1; }
 need openssl
+need curl
+command -v jq >/dev/null 2>&1 || echo "Предупреждение: jq не найден — backup/restore не будут работать."
+docker info >/dev/null 2>&1 || { echo "Docker daemon не запущен или нет доступа к /var/run/docker.sock"; exit 1; }
+umask 077
 
 DOMAIN="${DOMAIN:-}"
 ACME_EMAIL="${ACME_EMAIL:-}"
@@ -22,6 +26,21 @@ if [ -z "$ADMIN_PASSWORD" ]; then
 fi
 [ -n "$ADMIN_PASSWORD" ] || { echo "Пустой пароль не годится"; exit 1; }
 
+DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"; DOMAIN="${DOMAIN%.}"
+DOMAIN="${DOMAIN,,}"
+if ! [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
+  echo "Некорректный домен: $DOMAIN"
+  exit 1
+fi
+case "$ACME_EMAIL" in *@*.*) ;; *) echo "Некорректный email: $ACME_EMAIL"; exit 1 ;; esac
+
+if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
+  echo "В каталоге уже есть .env — похоже, agentport уже установлен."
+  echo "Повторная установка перезапишет секреты и сбросит сессии Authelia."
+  echo "Если это действительно нужно: FORCE=1 ./install.sh"
+  exit 1
+fi
+
 APP_HOST="${APP_HOST:-$DOMAIN}"
 CLI_HOST="${CLI_HOST:-cli.$DOMAIN}"
 GUI_HOST="${GUI_HOST:-gui.$DOMAIN}"
@@ -29,6 +48,59 @@ DSH_HOST="${DSH_HOST:-dsh.$DOMAIN}"
 FILES_HOST="${FILES_HOST:-files.$DOMAIN}"
 HERMES_HOST="${HERMES_HOST:-hermes.$DOMAIN}"
 AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
+
+preflight() {
+  local arch mem_mb disk_gb ports ntp docker_enabled
+
+  arch="$(uname -m)"
+  if [ "$arch" != "x86_64" ]; then
+    echo "Предупреждение: $arch — GUI-часть (Cursor/Antigravity) собрана только под x86_64."
+  fi
+
+  mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
+  if [ "$mem_mb" -gt 0 ] && [ "$mem_mb" -lt 3500 ]; then
+    echo "Предупреждение: ${mem_mb} МБ RAM. Для GUI рекомендуется 8 ГБ."
+  fi
+
+  disk_gb=$(df -Pk . | awk 'NR==2 {print int($4/1024/1024)}')
+  if [ "$disk_gb" -lt 25 ]; then
+    echo "Предупреждение: свободно ${disk_gb} ГБ. Для сборки образов нужно ~25 ГБ."
+  fi
+
+  if command -v ss >/dev/null 2>&1; then
+    ports=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ':(80|443)$' | tr '\n' ' ' || true)
+    if [ -n "$ports" ] && [ "${FORCE:-0}" != "1" ]; then
+      echo "Порты 80/443 уже заняты: $ports"
+      echo "Освободи их или запусти с FORCE=1."
+      exit 1
+    fi
+  fi
+
+  if command -v getent >/dev/null 2>&1 && ! getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
+    echo "Предупреждение: $DOMAIN пока не резолвится — Caddy не выпустит сертификат до появления DNS."
+  fi
+
+  if command -v timedatectl >/dev/null 2>&1; then
+    ntp=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo unknown)
+    if [ "$ntp" != "yes" ]; then
+      echo "Предупреждение: время не синхронизировано (NTPSynchronized=$ntp). TOTP может не работать."
+    fi
+  fi
+
+  if command -v systemctl >/dev/null 2>&1; then
+    docker_enabled=$(systemctl is-enabled docker 2>/dev/null || echo unknown)
+    if [ "$docker_enabled" != "enabled" ]; then
+      echo "Предупреждение: docker не включён в автозапуск (systemctl enable docker)."
+    fi
+  fi
+
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    echo "Предупреждение: ufw активен. Проверь, что 80/tcp и 443/tcp разрешены:"
+    echo "  ufw allow 80/tcp && ufw allow 443/tcp"
+  fi
+}
+
+preflight
 
 HERMES_WEB_PASSWORD="$(openssl rand -hex 12)"
 
@@ -63,9 +135,9 @@ sed -e "s|__DOMAIN__|$DOMAIN|g" \
     authelia/configuration.yml.tpl > authelia/configuration.yml
 
 echo "Генерирую argon2-хеш пароля..."
-HASH_OUT="$(docker run --rm authelia/authelia:latest \
+HASH_OUT="$(docker run --rm authelia/authelia:4.39.28 \
   authelia crypto hash generate argon2 --password "$ADMIN_PASSWORD" 2>/dev/null || true)"
-[ -n "$HASH_OUT" ] || HASH_OUT="$(docker run --rm authelia/authelia:latest \
+[ -n "$HASH_OUT" ] || HASH_OUT="$(docker run --rm authelia/authelia:4.39.28 \
   crypto hash generate argon2 --password "$ADMIN_PASSWORD" 2>/dev/null || true)"
 HASH="$(printf '%s\n' "$HASH_OUT" | sed -n 's/^Digest: //p')"
 [ -n "$HASH" ] || { echo "Не удалось получить хеш пароля"; exit 1; }
@@ -91,8 +163,54 @@ window.AGENTPORT_HOSTS = {
   auth: "$AUTH_HOST"
 };
 EOF
+chmod 644 portal/hosts.js
 
-docker compose up -d --build
+echo "Проверяю конфигурацию..."
+docker compose config >/dev/null
+
+if ! docker run --rm -v "$PWD/authelia:/config" authelia/authelia:4.39.28 \
+     authelia validate-config >/tmp/agentport-authelia.log 2>&1; then
+  echo "Ошибка конфигурации Authelia:"; tail -20 /tmp/agentport-authelia.log; exit 1
+fi
+
+if ! docker run --rm \
+     -e DOMAIN="$DOMAIN" -e APP_HOST="$APP_HOST" -e CLI_HOST="$CLI_HOST" \
+     -e GUI_HOST="$GUI_HOST" -e DSH_HOST="$DSH_HOST" -e FILES_HOST="$FILES_HOST" \
+     -e HERMES_HOST="$HERMES_HOST" -e AUTH_HOST="$AUTH_HOST" -e ACME_EMAIL="$ACME_EMAIL" \
+     -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9 \
+     caddy validate --config /etc/caddy/Caddyfile >/tmp/agentport-caddy.log 2>&1; then
+  echo "Ошибка конфигурации Caddy:"; tail -20 /tmp/agentport-caddy.log; exit 1
+fi
+
+echo "Запускаю стек (первая сборка может занять 15–25 минут)..."
+if docker compose up --help 2>&1 | grep -q -- "--wait"; then
+  docker compose up -d --build --wait --wait-timeout 900
+else
+  docker compose up -d --build
+  sleep 20
+fi
+
+smoke() {
+  local i code auth_code
+  for i in $(seq 1 45); do
+    code=$(curl -sk --resolve "$APP_HOST:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$APP_HOST/" 2>/dev/null || echo 000)
+    case "$code" in 302|303) break ;; esac
+    sleep 2
+  done
+  case "$code" in
+    302|303) ;;
+    *) echo "Портал не отвечает по HTTPS (код $code). Проверь DNS и логи:"; docker compose logs --tail=40 caddy; return 1 ;;
+  esac
+
+  auth_code=$(curl -sk --resolve "$AUTH_HOST:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$AUTH_HOST/" 2>/dev/null || echo 000)
+  if [ "$auth_code" != "200" ]; then
+    echo "Authelia не отвечает (код $auth_code)."; docker compose logs --tail=30 auth-proxy; return 1
+  fi
+  return 0
+}
+
+smoke || exit 1
+
 
 cat <<EOF
 
@@ -119,5 +237,6 @@ cat <<EOF
   При первом входе Authelia предложит привязать TOTP —
   отсканируй QR в Google Authenticator / Aegis / 1Password.
 
+  Обновление: ./update.sh
   Логи: docker compose logs -f caddy
 EOF
