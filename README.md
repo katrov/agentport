@@ -103,6 +103,29 @@ Authelia проверяет пользователя до того, как за�
 - **swap**: 2–4 ГБ, особенно если запускать оба IDE;
 - **архитектура**: GUI только x86_64 — .deb Cursor и Antigravity под ARM нет.
 
+## Подготовка хоста
+
+На чистой Debian/Ubuntu, RHEL/Fedora или Arch:
+
+```sh
+sudo ./initial.sh              # Docker, время, swap, sysctl, firewall
+sudo ./initial.sh --install    # и сразу запустить install.sh
+./initial.sh --dry-run         # показать, что будет сделано
+```
+
+Скрипт:
+
+- ставит Docker Engine и compose из официального репозитория;
+- включает автозапуск Docker;
+- включает синхронизацию времени (критично для TOTP);
+- создаёт swapfile 2 ГБ, если swap нет;
+- поднимает inotify-лимиты для IDE и агентов;
+- добавляет `live-restore` и ротацию логов в `daemon.json`;
+- открывает SSH-порт, 80 и 443 в ufw или firewalld.
+
+SSH-конфиг скрипт не меняет. Порт SSH определяется через `sshd -T`;
+при нестандартной схеме проверь правила firewall после запуска.
+
 ## Быстрый старт
 
 ```sh
@@ -276,6 +299,7 @@ Caddyfile              маршруты и TLS
 compose.yaml           сервисы
 Dockerfile             shell-образ: ttyd, tmux, агенты
 tools.conf             какие агенты собирать
+initial.sh             подготовка чистого хоста
 install.sh             установка с нуля
 update.sh              обновление с защитой сессий
 backup.sh / restore.sh бэкап и восстановление

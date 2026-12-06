@@ -134,13 +134,15 @@ sed -e "s|__DOMAIN__|$DOMAIN|g" \
     -e "s|__STORAGE_KEY__|$STORAGE_KEY|g" \
     authelia/configuration.yml.tpl > authelia/configuration.yml
 
-echo "Генерирую argon2-хеш пароля..."
-HASH_OUT="$(docker run --rm authelia/authelia:4.39.28 \
-  authelia crypto hash generate argon2 --password "$ADMIN_PASSWORD" 2>/dev/null || true)"
-[ -n "$HASH_OUT" ] || HASH_OUT="$(docker run --rm authelia/authelia:4.39.28 \
-  crypto hash generate argon2 --password "$ADMIN_PASSWORD" 2>/dev/null || true)"
-HASH="$(printf '%s\n' "$HASH_OUT" | sed -n 's/^Digest: //p')"
-[ -n "$HASH" ] || { echo "Не удалось получить хеш пароля"; exit 1; }
+echo "Генерирую argon2-хеш пароля (пароль идёт через stdin)..."
+SALT="$(openssl rand -hex 16)"
+HASH="$(printf '%s' "$ADMIN_PASSWORD" | docker run --rm -i alpine:3.22 \
+  sh -c 'apk add -q --no-cache argon2 >/dev/null 2>&1; exec argon2 "$1" -id -t 3 -m 16 -p 4 -l 32 -e' \
+  sh "$SALT" 2>/dev/null || true)"
+case "$HASH" in
+  \$argon2id\$*) ;;
+  *) echo "Не удалось получить argon2-хеш (проверь доступ к alpine и apk)"; exit 1 ;;
+esac
 
 cat > authelia/users_database.yml <<EOF
 users:

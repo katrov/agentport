@@ -1,4 +1,4 @@
-.PHONY: up down logs ps backup update
+.PHONY: up down logs ps backup update initial
 
 up:
 	docker compose up -d --build
@@ -17,3 +17,6 @@ backup:
 
 update:
 	./update.sh
+
+initial:
+	./initial.sh
