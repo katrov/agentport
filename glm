@@ -1,0 +1,33 @@
+#!/bin/sh
+# GLM Coding Plan через Claude Code (Anthropic-совместимый endpoint Z.ai).
+#
+# Ключ берётся из GLM_API_KEY, из ~/.config/glm.env или спрашивается один раз
+# и сохраняется в volume — при следующем заходе ввод уже не нужен.
+set -e
+
+CONF="${HOME:-/root}/.config/glm.env"
+if [ -f "$CONF" ]; then
+  . "$CONF"
+fi
+
+if [ -z "${GLM_API_KEY:-}" ]; then
+  printf 'Ключ Z.ai (GLM Coding Plan): '
+  stty -echo 2>/dev/null || true
+  IFS= read -r GLM_API_KEY || true
+  stty echo 2>/dev/null || true
+  printf '\n'
+
+  if [ -z "${GLM_API_KEY:-}" ]; then
+    echo "Ключ не введён — открываю обычный shell." >&2
+    exec bash
+  fi
+
+  mkdir -p "$(dirname "$CONF")"
+  ( umask 077; printf 'export GLM_API_KEY=%s\n' "$GLM_API_KEY" > "$CONF" )
+  echo "Ключ сохранён в $CONF"
+fi
+
+export ANTHROPIC_BASE_URL="${GLM_BASE_URL:-https://api.z.ai/api/anthropic}"
+export ANTHROPIC_AUTH_TOKEN="$GLM_API_KEY"
+unset ANTHROPIC_API_KEY
+exec claude "$@"

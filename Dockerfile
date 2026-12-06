@@ -1,0 +1,73 @@
+FROM node:24-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    HOME=/root
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      tmux git curl ca-certificates ripgrep jq less nano sudo procps \
+      openssh-client python3 python3-pip python3-venv unzip xz-utils \
+      bash-completion tini locales \
+ && rm -rf /var/lib/apt/lists/*
+
+# ttyd — веб-терминал, бинарник под архитектуру сервера
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) A=x86_64 ;; \
+      arm64) A=aarch64 ;; \
+      *)     A=arm ;; \
+    esac \
+ && curl -fsSL -o /usr/local/bin/ttyd \
+      "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.$A" \
+ && chmod +x /usr/local/bin/ttyd
+
+# инструменты для работы агентов
+RUN sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
+    sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
+    apt-get update && apt-get install -y --no-install-recommends \
+      build-essential pkg-config vim wget tree htop zip fzf sqlite3 git-lfs \
+ && rm -rf /var/lib/apt/lists/*
+
+# GitHub CLI — PR, issues, релизы
+RUN set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) A=arm64 ;; \
+      *)     A=amd64 ;; \
+    esac; \
+    V="$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | jq -r .tag_name | sed 's/^v//')"; \
+    curl -fsSL "https://github.com/cli/cli/releases/download/v${V}/gh_${V}_linux_${A}.tar.gz" -o /tmp/gh.tgz; \
+    tar xzf /tmp/gh.tgz -C /tmp; \
+    install -m 0755 "/tmp/gh_${V}_linux_${A}/bin/gh" /usr/local/bin/gh; \
+    rm -rf /tmp/gh.tgz "/tmp/gh_${V}_linux_${A}"
+
+# GitLab CLI — MR, issues, pipelines
+RUN set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) A=arm64 ;; \
+      *)     A=amd64 ;; \
+    esac; \
+    V="$(curl -fsSL 'https://gitlab.com/api/v4/projects/34675721/releases?per_page=1' | jq -r '.[0].tag_name' | sed 's/^v//')"; \
+    curl -fsSL "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/${V}/glab_${V}_linux_${A}.tar.gz" -o /tmp/glab.tgz; \
+    tar xzf /tmp/glab.tgz -C /tmp; \
+    install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
+    rm -rf /tmp/glab.tgz /tmp/bin
+
+# Что ставить — в tools.conf (1 — да, 0 — пропустить)
+COPY tools.conf /opt/agentbox/tools.conf
+COPY scripts/install-agents.sh /opt/agentbox/install-agents.sh
+COPY glm /usr/local/bin/glm
+RUN chmod +x /opt/agentbox/install-agents.sh
+ARG CURSOR_VERSION=2026.04.08-a41fba1
+RUN CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
+    /opt/agentbox/install-agents.sh /opt/agentbox/tools.conf
+
+ENV PATH="/root/.local/bin:${PATH}"
+
+COPY agent-launcher /usr/local/bin/agent-launcher
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
+
+WORKDIR /workspace
+EXPOSE 7681
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

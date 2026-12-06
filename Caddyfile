@@ -1,0 +1,88 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# портал Authelia
+{$AUTH_HOST} {
+	reverse_proxy auth-proxy:8080
+}
+
+# портал выбора инструментов
+{$APP_HOST} {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	handle /api/power* {
+		reverse_proxy power:8093
+	}
+
+	handle /api/sessions* {
+		reverse_proxy shell:8092
+	}
+
+	handle {
+		root * /srv/portal
+		file_server
+	}
+}
+
+# CLI: терминал, ?arg=<инструмент>
+{$CLI_HOST} {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	reverse_proxy shell:7681
+}
+
+# DSH web: шлюз входа по токену, дальше — сам интерфейс
+{$DSH_HOST} {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+
+	@gate path /go
+	handle @gate {
+		reverse_proxy dsh:8091
+	}
+	handle {
+		reverse_proxy dsh:3080
+	}
+}
+
+# GUI: удалённый рабочий стол + запуск конкретного приложения
+{$GUI_HOST} {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+
+	@launch path /launch
+	handle @launch {
+		reverse_proxy desktop:8090
+	}
+
+	handle {
+		reverse_proxy desktop:3000
+	}
+}
+
+# файловый менеджер над тем же volume, что видят агенты
+{$FILES_HOST} {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	reverse_proxy files:5000
+}
+
+# Hermes Webapp (браузерный рабочий стол агента)
+{$HERMES_HOST} {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	reverse_proxy hermes:9120
+}

@@ -1,0 +1,118 @@
+/* Пиксельная тема для страниц входа и 2FA */
+
+@font-face{
+  font-family:"Pixelify Sans";
+  font-style:normal;
+  font-weight:400 700;
+  font-display:swap;
+  src:url("/brand/fonts/pixelify-cyrillic.woff2") format("woff2");
+  unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+@font-face{
+  font-family:"Pixelify Sans";
+  font-style:normal;
+  font-weight:400 700;
+  font-display:swap;
+  src:url("/brand/fonts/pixelify-latin-ext.woff2") format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face{
+  font-family:"Pixelify Sans";
+  font-style:normal;
+  font-weight:400 700;
+  font-display:swap;
+  src:url("/brand/fonts/pixelify-latin.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+:root,[data-theme=dark],[data-theme=light]{
+  --background:#26262b;
+  --foreground:#f6f7f9;
+  --card:#48484f;
+  --card-foreground:#f6f7f9;
+  --popover:#48484f;
+  --popover-foreground:#f6f7f9;
+  --primary:#7fb238;
+  --primary-foreground:#16260a;
+  --secondary:#6b4a2b;
+  --secondary-foreground:#f6f7f9;
+  --muted:#3a3a42;
+  --muted-foreground:#c3c7d1;
+  --accent:#55555d;
+  --accent-foreground:#f6f7f9;
+  --border:#17171b;
+  --input:#3a3a42;
+  --ring:#93c84f;
+  --radius:4px;
+  --divider:rgba(255,255,255,.12);
+  --custom-icon:#f6f7f9;
+  --custom-loading-bar:#93c84f;
+}
+
+html,body{
+  background-color:#26262b !important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%23383842'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3Cg fill='%231c1c22'%3E%3Crect x='4' y='5' width='1' height='1'/%3E%3Crect x='10' y='2' width='1' height='1'/%3E%3Crect x='14' y='7' width='1' height='1'/%3E%3Crect x='2' y='11' width='1' height='1'/%3E%3Crect x='7' y='9' width='1' height='1'/%3E%3Crect x='12' y='14' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E") !important;
+  background-size:36px 36px !important;
+  image-rendering:pixelated;
+}
+
+#root,#root > div,#root > div > div{
+  background-color:transparent !important;
+}
+
+h1,h2,h3,h4,h5,h6,button{
+  font-family:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace !important;
+  letter-spacing:.4px;
+}
+h1,h2,h3,h4,h5,h6{
+  text-shadow:2px 2px 0 rgba(0,0,0,.5);
+}
+
+#form-login input:not([type=checkbox]){
+  background-color:#3a3a42 !important;
+  border:3px solid #17171b !important;
+  border-radius:4px !important;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),inset -2px -2px 0 rgba(255,255,255,.08);
+  color:#f6f7f9 !important;
+}
+#form-login input:not([type=checkbox]):focus{
+  border-color:#93c84f !important;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),0 0 0 3px rgba(147,200,79,.25) !important;
+}
+
+#form-login input[type=checkbox]{
+  border:2px solid #17171b !important;
+  border-radius:3px !important;
+  background-color:#3a3a42 !important;
+}
+
+button[class*="bg-primary"]{
+  border:3px solid #17171b !important;
+  border-radius:4px !important;
+  box-shadow:inset 3px 3px 0 rgba(255,255,255,.16),inset -3px -3px 0 rgba(0,0,0,.38) !important;
+  font-weight:600 !important;
+}
+button[class*="bg-primary"]:hover{
+  background-color:#93c84f !important;
+  color:#16260a !important;
+}
+button[class*="bg-primary"]:active{
+  box-shadow:inset -3px -3px 0 rgba(255,255,255,.16),inset 3px 3px 0 rgba(0,0,0,.38) !important;
+}
+
+img[src*="logo"],img[alt*="logo" i],img[src*="favicon"]{
+  image-rendering:pixelated;
+}
+
+/* узнаваемая полоса травы поверх любого слоя */
+body::before{
+  content:"";
+  position:fixed;
+  top:0;left:0;right:0;
+  height:16px;
+  background:repeating-linear-gradient(90deg,#7fb238 0 8px,#6ea02f 8px 16px);
+  border-bottom:3px solid #17171b;
+  image-rendering:pixelated;
+  pointer-events:none;
+  z-index:9999;
+}

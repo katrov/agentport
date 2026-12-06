@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>agentbox</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b;
+    --panel:#48484f;
+    --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16);
+    --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9;
+    --muted:#c3c7d1;
+    --grass:#7fb238;
+    --grass-dark:#4e7a29;
+    --dirt:#6b4a2b;
+    --line:#17171b;
+    --accent:#93c84f;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+
+  *{box-sizing:border-box}
+
+  body{
+    margin:0;
+    color:var(--ink);
+    font-family:var(--font-body);
+    font-size:17px;
+    line-height:1.7;
+    letter-spacing:.1px;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3Cg fill='%231f1f24'%3E%3Crect x='4' y='5' width='1' height='1'/%3E%3Crect x='10' y='2' width='1' height='1'/%3E%3Crect x='14' y='7' width='1' height='1'/%3E%3Crect x='2' y='11' width='1' height='1'/%3E%3Crect x='7' y='9' width='1' height='1'/%3E%3Crect x='12' y='14' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;
+    image-rendering:pixelated;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+  }
+
+  ::selection{background:var(--grass);color:#16260a}
+
+  .wrap{max-width:1000px;margin:0 auto;padding:0 24px;width:100%}
+
+  header.wrap{padding:64px 24px 0}
+
+  .top{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:18px;
+    flex-wrap:wrap;
+  }
+
+  .brand{display:flex;align-items:center;gap:14px}
+
+  .logo{
+    width:32px;height:32px;
+    image-rendering:pixelated;
+    filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5));
+    flex:none;
+  }
+
+  h1{
+    font-family:var(--font);
+    font-size:2.05rem;
+    line-height:1.2;
+    margin:0;
+    letter-spacing:.5px;
+    text-shadow:2px 2px 0 rgba(0,0,0,.5);
+  }
+
+  .sub{
+    color:var(--muted);
+    margin:14px 0 0;
+    max-width:620px;
+    font-size:.98rem;
+  }
+
+  .btn{
+    font-family:var(--font);
+    font-size:.86rem;
+    letter-spacing:.4px;
+    display:inline-block;
+    padding:9px 14px;
+    color:var(--ink);
+    background:var(--panel);
+    border:3px solid var(--line);
+    border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;
+    text-decoration:none;
+    white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:active{
+    box-shadow:inset -3px -3px 0 var(--panel-light),inset 3px 3px 0 var(--panel-dark);
+  }
+
+  .tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
+  .search{
+    flex:1 1 240px; min-width:200px;
+    font-family:var(--font-body); font-size:.95rem;
+    color:var(--ink); background:#3a3a42;
+    border:3px solid var(--line); border-radius:4px;
+    padding:9px 12px; outline:none;
+    box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),inset -2px -2px 0 rgba(255,255,255,.08);
+  }
+  .search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(147,200,79,.25)}
+  .search::placeholder{color:#8b93a7}
+
+  .recent{display:flex;gap:8px;flex-wrap:wrap}
+  .recent a{
+    font-family:var(--font); font-size:.78rem; letter-spacing:.05em;
+    color:var(--muted); text-decoration:none;
+    padding:4px 9px; border:2px solid var(--line); border-radius:3px;
+    background:var(--panel);
+  }
+  .recent a:hover{background:var(--panel-hover);color:var(--ink)}
+  .recent:empty{display:none}
+
+  .grass{
+    height:16px;
+    margin-top:28px;
+    border-top:3px solid var(--line);
+    border-bottom:3px solid var(--line);
+    background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);
+    image-rendering:pixelated;
+  }
+
+  main.wrap{padding:8px 24px 104px;flex:1 0 auto}
+
+  h2{
+    font-family:var(--font);
+    font-size:.95rem;
+    font-weight:600;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin:38px 0 14px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  h2::after{
+    content:"";
+    flex:1;
+    height:3px;
+    background:var(--line);
+    box-shadow:inset 0 2px 0 var(--panel-dark);
+  }
+
+  .count{
+    font-size:.72rem;
+    letter-spacing:.08em;
+    color:var(--accent);
+    white-space:nowrap;
+  }
+  .count:empty{display:none}
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(224px,1fr));
+    gap:14px;
+  }
+
+  .card{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    padding:14px 15px 14px;
+    background:var(--panel);
+    border:3px solid var(--line);
+    border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    color:var(--ink);
+    text-decoration:none;
+    transition:background .08s steps(1);
+  }
+  .card[hidden]{display:none}
+  .card:hover{background:var(--panel-hover)}
+  .card:active{
+    box-shadow:inset -3px -3px 0 var(--panel-light),inset 3px 3px 0 var(--panel-dark);
+  }
+
+  .card__head{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:8px;
+    margin-bottom:8px;
+  }
+
+  .icon{
+    width:32px;height:32px;
+    flex:none;
+    image-rendering:pixelated;
+    filter:drop-shadow(1px 1px 0 rgba(0,0,0,.45));
+  }
+
+  .card__actions{display:flex;align-items:center;gap:8px}
+
+  .power{
+    width:24px;height:24px;padding:0;
+    display:inline-flex;align-items:center;justify-content:center;
+    background:#3a3a42;
+    border:2px solid var(--line);
+    border-radius:3px;
+    color:#8b93a7;
+    cursor:pointer;
+    transition:background .08s steps(1);
+  }
+  .power:hover{filter:brightness(1.2)}
+  .card.is-live .power{
+    background:var(--grass-dark);
+    color:#f3f3f5;
+    box-shadow:0 0 8px rgba(147,200,79,.5);
+  }
+  .power[disabled]{opacity:.6;cursor:wait}
+
+  .card__tag{
+    font-family:var(--font);
+    font-size:.7rem;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    padding:1px 7px 2px;
+    border:2px solid var(--line);
+    border-radius:3px;
+    background:var(--grass-dark);
+    color:#f3f3f5;
+  }
+  .card__tag--gui{background:var(--dirt)}
+
+  .card__name-row{display:flex;align-items:center;gap:8px}
+
+  .card__dot{
+    width:9px;height:9px;
+    flex:none;
+    background:#2c2c33;
+    border:2px solid var(--line);
+    box-shadow:inset 0 0 0 1px #3a3a42;
+  }
+  .card.is-live .card__dot{
+    background:var(--grass);
+    box-shadow:0 0 8px var(--accent);
+  }
+
+  .card__name{
+    font-family:var(--font);
+    font-size:1.08rem;
+    font-weight:600;
+    letter-spacing:.3px;
+    line-height:1.3;
+  }
+
+  .card__hint{
+    color:var(--muted);
+    font-size:.86rem;
+    line-height:1.45;
+  }
+
+  footer{
+    border-top:3px solid var(--line);
+    background:rgba(0,0,0,.18);
+    padding:18px 0 26px;
+    color:var(--muted);
+    font-size:.82rem;
+  }
+  footer .wrap{display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap}
+
+  @media (max-width:560px){
+    body{font-size:16px}
+    h1{font-size:1.6rem}
+    .grid{grid-template-columns:1fr 1fr;gap:10px}
+    .card{padding:12px}
+    .icon{width:24px;height:24px}
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>agentbox</h1>
+    </div>
+    <a class="btn" id="logout" href="#">Выйти</a>
+  </div>
+  <p class="sub">Выбери инструмент. Он откроется в новой вкладке и продолжит работать, даже если вкладку закрыть.</p>
+  <div class="tools">
+    <input id="search" class="search" type="search" autocomplete="off"
+           placeholder="Поиск: claude, kimi, файлы…">
+    <div class="recent" id="recent"></div>
+  </div>
+</header>
+
+<div class="grass"></div>
+
+<main class="wrap">
+  <h2>Терминал · CLI <span class="count" id="cli-live"></span></h2>
+  <div class="grid" id="cli"></div>
+
+  <h2>Приложения · GUI</h2>
+  <div class="grid" id="gui"></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>CLI — отдельная tmux-сессия на инструмент.</span>
+    <span>GUI — рабочий стол, приложения переключаются окнами.</span>
+  </div>
+</footer>
+
+<script src="/hosts.js"></script>
+<script>
+  const HOSTS = window.AGENTBOX_HOSTS || (() => {
+    const h = location.hostname;
+    const base = h.startsWith("app.") ? h.slice(4) : h;
+    return {
+      app: h,
+      cli: "cli." + base,
+      gui: "gui." + base,
+      dsh: "dsh." + base,
+      files: "files." + base,
+      hermes: "hermes." + base,
+      auth: "auth." + base
+    };
+  })();
+
+  const origin = location.protocol + "//";
+  const port = location.port ? ":" + location.port : "";
+  const url = (name) => origin + HOSTS[name] + port + "/";
+  const cliBase = url("cli");
+  const guiBase = url("gui");
+  const authBase = url("auth");
+  const dshBase = url("dsh");
+  const filesBase = url("files");
+  const hermesBase = url("hermes");
+
+  document.getElementById("logout").href = authBase + "logout";
+
+  const ICONS = {
+    "claude": [
+      "...##...",
+      "...##...",
+      ".#.##.#.",
+      "..####..",
+      "..####..",
+      ".#.##.#.",
+      "...##...",
+      "...##..."
+    ],
+    "codex": [
+      "#.....#.",
+      ".#...#..",
+      "..#.#...",
+      "...#....",
+      "..#.#...",
+      ".#...#..",
+      "#.....#.",
+      "........"
+    ],
+    "qwen": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#.#.#..",
+      ".#..#...",
+      "..##..#.",
+      "........"
+    ],
+    "cursor-agent": [
+      "##......",
+      "###.....",
+      "####....",
+      "#####...",
+      "######..",
+      "###.....",
+      "#.#.....",
+      "........"
+    ],
+    "kimi": [
+      ".#...#..",
+      ".#..#...",
+      ".#.#....",
+      ".##.....",
+      ".#.#....",
+      ".#..#...",
+      ".#...#..",
+      "........"
+    ],
+    "devin": [
+      "####....",
+      ".#..#...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#..#...",
+      "####....",
+      "........"
+    ],
+    "agy": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#####..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "........"
+    ],
+    "glm": [
+      "..###...",
+      ".#...#..",
+      ".#......",
+      ".#.####.",
+      ".#...#..",
+      ".#...#..",
+      "..###...",
+      "........"
+    ],
+    "opencode": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "..###...",
+      "........"
+    ],
+    "hermes": [
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#####..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "........"
+    ],
+    "files": [
+      ".###....",
+      "#...#...",
+      "#...####",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########",
+      "........"
+    ],
+    "shell": [
+      "##......",
+      ".##.....",
+      "..##....",
+      "...##...",
+      "..##....",
+      ".##.....",
+      ".....###",
+      "........"
+    ],
+    "dsh": [
+      "..#..#..",
+      ".######.",
+      "##....##",
+      "#......#",
+      "#......#",
+      "##....##",
+      ".######.",
+      "..#..#.."
+    ],
+    "cursor": [
+      "##......",
+      "###.....",
+      "####....",
+      "#####...",
+      "######..",
+      "###.....",
+      "#.#.....",
+      "........"
+    ],
+    "antigravity": [
+      "...##...",
+      "...++...",
+      "..####..",
+      "..#++#..",
+      ".######.",
+      "..#..#..",
+      "..#..#..",
+      ".#....#."
+    ],
+    "desktop": [
+      "########",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########",
+      "...##...",
+      "..####..",
+      "........"
+    ]
+  };
+
+  const ICON_COLORS = {
+    "claude": ["#d97757", "#f3b39c"],
+    "codex": ["#9aa4b2", "#f6f7f9"],
+    "qwen": ["#6ea8fe", "#b9d2ff"],
+    "cursor-agent": ["#c3c7d1", "#93c84f"],
+    "kimi": ["#a78bfa", "#d8ccff"],
+    "devin": ["#7fb238", "#c8e6a0"],
+    "agy": ["#93c84f", "#e2f2c4"],
+    "glm": ["#5eead4", "#bcfff2"],
+    "opencode": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "..###...",
+      "........"
+    ],
+    "hermes": [
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#####..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "........"
+    ],
+    "files": [
+      ".###....",
+      "#...#...",
+      "#...####",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########",
+      "........"
+    ],
+    "opencode": ["#e6e9ef", "#93c84f"],
+    "hermes": ["#c084fc", "#e9d5ff"],
+    "files": ["#d9a441", "#f0c464"],
+    "shell": ["#c3c7d1", "#f6f7f9"],
+    "dsh": ["#4f8cff", "#a9c7ff"],
+    "cursor": ["#c3c7d1", "#93c84f"],
+    "antigravity": ["#f0a3ff", "#ffd8ff"],
+    "desktop": ["#8b93a7", "#d4d9e3"]
+  };
+
+  function iconSvg(id) {
+    const map = ICONS[id];
+    const colors = ICON_COLORS[id] || ["#c3c7d1", "#f6f7f9"];
+    if (!map) return "";
+    let rects = "";
+    map.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (ch === ".") return;
+        const fill = ch === "+" ? colors[1] : colors[0];
+        rects += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + fill + '"/>';
+      });
+    });
+    return '<svg class="icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">' + rects + "</svg>";
+  }
+
+  const names = new Map();
+
+  const cliTools = [
+    ["claude", "Claude Code", "агент Anthropic"],
+    ["codex", "Codex", "агент OpenAI"],
+    ["qwen", "Qwen Code", "агент Qwen"],
+    ["cursor-agent", "Cursor Agent", "CLI от Cursor"],
+    ["kimi", "Kimi Code", "агент Moonshot"],
+    ["devin", "Devin CLI", "агент Cognition"],
+    ["agy", "Antigravity CLI", "CLI от Google"],
+    ["glm", "GLM", "Claude Code + Z.ai"],
+    ["opencode", "OpenCode", "агент sst"],
+    ["hermes", "Hermes", "агент Nous Research"],
+    ["shell", "Чистый shell", "без агента"]
+  ];
+
+  const guiApps = [
+    ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
+    ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
+    ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
+    ["antigravity", "Antigravity", "IDE от Google", guiBase + "launch?app=antigravity", "desktop"],
+    ["files", "Файлы", "менеджер файлов", filesBase, "files"],
+    ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
+  ];
+
+  function card({id, href, name, hint, tag, tagClass, session, service}) {
+    const a = document.createElement("a");
+    a.className = "card";
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.dataset.id = id;
+    a.dataset.name = (name + " " + hint + " " + tag).toLowerCase();
+    a.addEventListener("click", () => addRecent(id));
+    if (session) a.dataset.session = session;
+    if (service) a.dataset.service = service;
+
+    const head = document.createElement("div");
+    head.className = "card__head";
+    head.innerHTML = iconSvg(id);
+
+    const actions = document.createElement("div");
+    actions.className = "card__actions";
+
+    const t = document.createElement("span");
+    t.className = "card__tag" + (tagClass ? " " + tagClass : "");
+    t.textContent = tag;
+
+    if (session || service) {
+      const power = document.createElement("button");
+      power.type = "button";
+      power.className = "power";
+      power.title = "Включить";
+      power.setAttribute("aria-pressed", "false");
+      power.innerHTML = '<svg viewBox="0 0 8 8" width="13" height="13" shape-rendering="crispEdges" aria-hidden="true">' +
+        '<path d="M4 1v3" stroke="currentColor" stroke-width="1"/>' +
+        '<path d="M2.1 3.2a3 3 0 1 0 3.8 0" fill="none" stroke="currentColor" stroke-width="1"/>' +
+        "</svg>";
+      power.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const on = a.classList.contains("is-live");
+        power.disabled = true;
+        try {
+          if (session) {
+            await fetch("/api/sessions/" + (on ? "kill" : "start") +
+              "?name=" + encodeURIComponent(session), {method: "POST"});
+          } else {
+            await fetch("/api/power?service=" + encodeURIComponent(service) +
+              "&action=" + (on ? "stop" : "start"), {method: "POST"});
+          }
+        } finally {
+          power.disabled = false;
+          renderRecent();
+  refreshSessions();
+        }
+      });
+      actions.append(power);
+    }
+
+    actions.append(t);
+    head.append(actions);
+
+    const row = document.createElement("div");
+    row.className = "card__name-row";
+
+    if (session || service) {
+      const dot = document.createElement("span");
+      dot.className = "card__dot";
+      dot.title = "запущено";
+      row.append(dot);
+    }
+
+    const n = document.createElement("span");
+    n.className = "card__name";
+    n.textContent = name;
+    row.append(n);
+
+    const h = document.createElement("span");
+    h.className = "card__hint";
+    h.textContent = hint;
+
+    a.append(head, row, h);
+    names.set(id, {name, href});
+    return a;
+  }
+
+  for (const [id, name, hint] of cliTools) {
+    document.getElementById("cli").appendChild(card({
+      id,
+      href: cliBase + "?arg=" + encodeURIComponent(id),
+      name,
+      hint,
+      tag: "CLI",
+      session: id
+    }));
+  }
+
+  for (const [id, name, hint, href, service] of guiApps) {
+    document.getElementById("gui").appendChild(card({
+      id, href, name, hint, service,
+      tag: "GUI",
+      tagClass: "card__tag--gui"
+    }));
+  }
+
+  const liveCount = document.getElementById("cli-live");
+  const search = document.getElementById("search");
+  const RECENT_KEY = "agentbox:recent";
+
+  function applyVisibility() {
+    const q = search.value.trim().toLowerCase();
+    document.querySelectorAll(".card").forEach((el) => {
+      const missing = el.dataset.missing === "1";
+      const match = !q || (el.dataset.name || "").includes(q);
+      el.hidden = missing || !match;
+    });
+  }
+
+  function getRecent() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); }
+    catch (e) { return []; }
+  }
+
+  function addRecent(id) {
+    const list = getRecent().filter((x) => x !== id);
+    list.unshift(id);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 5)));
+    renderRecent();
+  }
+
+  function renderRecent() {
+    const box = document.getElementById("recent");
+    box.textContent = "";
+    for (const id of getRecent()) {
+      const item = names.get(id);
+      if (!item) continue;
+      const a = document.createElement("a");
+      a.href = item.href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = item.name;
+      box.append(a);
+    }
+  }
+
+  search.addEventListener("input", applyVisibility);
+
+  async function refreshSessions() {
+    try {
+      const res = await fetch("/api/sessions", {cache: "no-store"});
+      if (!res.ok) return;
+      const data = await res.json();
+      const live = new Set(data.sessions || []);
+      const avail = Array.isArray(data.available) ? new Set(data.available) : null;
+
+      let active = 0;
+      document.querySelectorAll(".card[data-session]").forEach((el) => {
+        const ok = !avail || avail.has(el.dataset.session);
+        el.dataset.missing = ok ? "" : "1";
+        if (!ok) { el.hidden = true; return; }
+
+        const on = live.has(el.dataset.session);
+        el.classList.toggle("is-live", on);
+        const btn = el.querySelector(".power");
+        if (btn) {
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          btn.title = on ? "Выключить и освободить память" : "Включить";
+        }
+        if (on) active += 1;
+      });
+
+      const services = data.services || {};
+      document.querySelectorAll(".card[data-service]").forEach((el) => {
+        el.classList.toggle("is-live", !!services[el.dataset.service]);
+      });
+
+      liveCount.textContent = active ? active + " активн." : "";
+      applyVisibility();
+    } catch (e) {
+      /* API недоступен — просто не показываем статус */
+    }
+  }
+
+  refreshSessions();
+  setInterval(refreshSessions, 8000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshSessions();
+  });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+</script>
+</body>
+</html>

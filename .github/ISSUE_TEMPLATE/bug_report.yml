@@ -1,0 +1,27 @@
+name: Bug report
+description: Что-то не работает
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия / commit
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи
+      description: "`docker compose logs --tail=100` (без секретов)"
+      render: shell

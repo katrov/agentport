@@ -1,0 +1,26 @@
+#!/bin/sh
+# Вход CLI-вкладки: имя инструмента приходит из URL (?arg=claude).
+# Белый список — чтобы через ?arg нельзя было запустить что угодно.
+set -e
+
+tool="${1:-shell}"
+
+case "$tool" in
+  shell)
+    exec tmux new -A -s shell
+    ;;
+  claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|opencode)
+    # -A: если сессия уже есть — подключиться к ней, а не создавать новую
+    exec tmux new -A -s "$tool" "bash -lc '$tool; exec bash'"
+    ;;
+  hermes)
+    # --native: вывод в обычный скроллбек, чтобы работало колесо и тач
+    exec tmux new -A -s hermes "bash -lc 'hermes chat --tui --native; exec bash'"
+    ;;
+  *)
+    echo "Неизвестный инструмент: $tool"
+    echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm opencode hermes shell"
+    sleep 3
+    exec tmux new -A -s shell
+    ;;
+esac

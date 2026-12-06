@@ -1,0 +1,27 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compose config
+        run: |
+          cp .env.example .env
+          docker compose config >/dev/null
+
+      - name: Shell syntax
+        run: |
+          for f in install.sh backup.sh restore.sh update.sh scripts/install-agents.sh; do
+            bash -n "$f"
+          done
+
+      - name: Python syntax
+        run: |
+          python3 -m py_compile sessions/api.py power/api.py dsh/gate.py desktop/app-launcher.py

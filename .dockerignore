@@ -1,0 +1,13 @@
+.git
+.github
+docs
+demo
+backups
+*.md
+*.png
+*.bundle
+*.tar.gz
+*.zip
+.env
+.docker
+__pycache__

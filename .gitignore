@@ -1,0 +1,19 @@
+# секреты и сгенерированные конфиги
+.env
+authelia/configuration.yml
+authelia/users_database.yml
+authelia/db.sqlite3
+authelia/notifications.txt
+portal/hosts.js
+
+# локальные артефакты
+.docker/
+backups/
+*.bundle
+*.tar.gz
+*.zip
+__pycache__/
+*.pyc
+
+# демо-мусор
+demo/backups/
