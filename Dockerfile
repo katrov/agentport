@@ -54,13 +54,13 @@ RUN set -eux; \
     rm -rf /tmp/glab.tgz /tmp/bin
 
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
-COPY tools.conf /opt/agentbox/tools.conf
-COPY scripts/install-agents.sh /opt/agentbox/install-agents.sh
+COPY tools.conf /opt/agentport/tools.conf
+COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
 COPY glm /usr/local/bin/glm
-RUN chmod +x /opt/agentbox/install-agents.sh
+RUN chmod +x /opt/agentport/install-agents.sh
 ARG CURSOR_VERSION=2026.04.08-a41fba1
 RUN CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
-    /opt/agentbox/install-agents.sh /opt/agentbox/tools.conf
+    /opt/agentport/install-agents.sh /opt/agentport/tools.conf
 
 ENV PATH="/root/.local/bin:${PATH}"
 

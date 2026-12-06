@@ -1,13 +1,13 @@
-# agentbox
+# agentport
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![checks](https://github.com/katrov/agentbox/actions/workflows/checks.yml/badge.svg)](https://github.com/katrov/agentbox/actions/workflows/checks.yml)
-[![images](https://github.com/katrov/agentbox/actions/workflows/images.yml/badge.svg)](https://github.com/katrov/agentbox/actions/workflows/images.yml)
+[![checks](https://github.com/katrov/agentport/actions/workflows/checks.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/checks.yml)
+[![images](https://github.com/katrov/agentport/actions/workflows/images.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/images.yml)
 
 Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с TOTP,
 портал инструментов, терминалы с root внутри контейнера, GUI-приложения и веб-интерфейсы агентов.
 
-![Портал agentbox](docs/screenshots/portal.png)
+![Портал agentport](docs/screenshots/portal.png)
 
 ## Что умеет
 
@@ -106,8 +106,8 @@ Authelia проверяет пользователя до того, как за�
 ## Быстрый старт
 
 ```sh
-git clone https://github.com/katrov/agentbox.git
-cd agentbox
+git clone https://github.com/katrov/agentport.git
+cd agentport
 ./install.sh
 ```
 
@@ -116,14 +116,14 @@ cd agentbox
 Неинтерактивно:
 
 ```sh
-DOMAIN=agentbox.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh
+DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh
 ```
 
 ### DNS
 
 ```
-A   agentbox.example.com        <IP>
-A   *.agentbox.example.com      <IP>
+A   agentport.example.com        <IP>
+A   *.agentport.example.com      <IP>
 ```
 
 Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
@@ -182,7 +182,7 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `DOMAIN`, `ACME_EMAIL` | домен и email для Let's Encrypt |
 | `APP_HOST`…`AUTH_HOST` | хосты сервисов |
 | `TZ` | часовой пояс |
-| `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentbox`) |
+| `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
 | `GLM_API_KEY` | необязательный ключ Z.ai |
 | `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
 

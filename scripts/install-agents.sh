@@ -2,7 +2,7 @@
 # Устанавливает CLI-агентов по флагам из tools.conf.
 set -eu
 
-CONF="${1:-/opt/agentbox/tools.conf}"
+CONF="${1:-/opt/agentport/tools.conf}"
 ARCH="${TARGETARCH:-amd64}"
 
 get() {

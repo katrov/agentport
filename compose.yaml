@@ -1,4 +1,4 @@
-name: agentbox
+name: agentport
 
 x-logging: &default-logging
   driver: json-file
@@ -17,12 +17,12 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
   power:
-    image: ${SHELL_IMAGE:-agentbox-shell:local}
+    image: ${SHELL_IMAGE:-agentport-shell:local}
     build: .
     restart: unless-stopped
     entrypoint: ["python3", "/opt/power/api.py"]
     environment:
-      COMPOSE_PROJECT: ${COMPOSE_PROJECT:-agentbox}
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT:-agentport}
       TZ: ${TZ:-Europe/Moscow}
       SLEEP_AT: ${SLEEP_AT:-03:00}
       SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,dsh,hermes}
@@ -110,7 +110,7 @@ services:
       - ./authelia:/config
 
   shell:
-    image: ${SHELL_IMAGE:-agentbox-shell:local}
+    image: ${SHELL_IMAGE:-agentport-shell:local}
     build: .
     restart: unless-stopped
     logging:
@@ -138,7 +138,7 @@ services:
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
 
   desktop:
-    image: ${DESKTOP_IMAGE:-agentbox-desktop:local}
+    image: ${DESKTOP_IMAGE:-agentport-desktop:local}
     build: ./desktop
     restart: unless-stopped
     logging:
@@ -177,7 +177,7 @@ services:
       - workspace:/srv
 
   hermes:
-    image: ${SHELL_IMAGE:-agentbox-shell:local}
+    image: ${SHELL_IMAGE:-agentport-shell:local}
     build: .
     restart: unless-stopped
     logging:
@@ -196,14 +196,14 @@ services:
     entrypoint: ["/bin/sh", "/opt/hermes-web/entrypoint.sh"]
     environment:
       HERMES_PUBLIC_URL: https://${HERMES_HOST}
-      HERMES_WEB_USER: agentbox
+      HERMES_WEB_USER: agentport
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
     volumes:
       - hermeshome:/root
       - ./hermes-web:/opt/hermes-web:ro
 
   dsh:
-    image: ${SHELL_IMAGE:-agentbox-shell:local}
+    image: ${SHELL_IMAGE:-agentport-shell:local}
     build: .
     restart: unless-stopped
     logging:

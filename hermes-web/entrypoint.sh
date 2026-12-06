@@ -13,7 +13,7 @@ hermes config set webapp.public_url "$HERMES_PUBLIC_URL"
 # логин Hermes (поверх Authelia): ставим один раз, дальше хеш в config.yaml
 if [ -z "$(hermes config get dashboard.basic_auth.password_hash 2>/dev/null || true)" ]; then
   printf '%s\n' "$HERMES_WEB_PASSWORD" \
-    | hermes dashboard password --username "${HERMES_WEB_USER:-agentbox}" --password-stdin
+    | hermes dashboard password --username "${HERMES_WEB_USER:-agentport}" --password-stdin
 fi
 
 # бандл webapp собирается один раз (~2 минуты) и живёт в volume /root

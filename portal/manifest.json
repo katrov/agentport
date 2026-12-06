@@ -1,6 +1,6 @@
 {
-  "name": "agentbox",
-  "short_name": "agentbox",
+  "name": "agentport",
+  "short_name": "agentport",
   "description": "Инструменты агентов в браузере",
   "start_url": "/",
   "scope": "/",

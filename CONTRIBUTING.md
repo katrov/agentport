@@ -13,8 +13,8 @@
 Нужны Docker и домен (или поддомены `lvh.me`, которые резолвятся в `127.0.0.1`).
 
 ```sh
-git clone https://github.com/katrov/agentbox.git
-cd agentbox
+git clone https://github.com/katrov/agentport.git
+cd agentport
 ./install.sh
 ```
 

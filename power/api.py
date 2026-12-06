@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 PROXY = os.environ.get("DOCKER_PROXY", "http://docker-proxy:2375")
-PROJECT = os.environ.get("COMPOSE_PROJECT", "agentbox")
+PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "dsh", "hermes"}
 SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()

@@ -10,7 +10,7 @@ log:
   level: info
 
 totp:
-  issuer: agentbox
+  issuer: agentport
   period: 30
   skew: 1
 

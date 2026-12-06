@@ -2,7 +2,7 @@
 # Бэкап volume'ов и конфигов проекта.
 # Использование:
 #   ./backup.sh                 # проект рядом со скриптом
-#   ./backup.sh /opt/agentbox   # другой каталог проекта
+#   ./backup.sh /opt/agentport   # другой каталог проекта
 #   KEEP=14 BACKUP_DIR=/mnt/bak ./backup.sh
 set -euo pipefail
 

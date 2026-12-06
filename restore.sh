@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Восстановление volume'ов и конфигов из бэкапа.
 #   CONFIRM=1 ./restore.sh backups/20261206-120000
-#   CONFIRM=1 ONLY="workspace" ./restore.sh <dir> /opt/agentbox
+#   CONFIRM=1 ONLY="workspace" ./restore.sh <dir> /opt/agentport
 #   CONFIRM=1 RESTORE_CONFIG=1 ./restore.sh <dir>
 set -euo pipefail
 

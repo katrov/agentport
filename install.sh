@@ -14,7 +14,7 @@ ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 TZ="${TZ:-Europe/Moscow}"
 
-[ -n "$DOMAIN" ] || read -rp "Домен (например agentbox.example.com): " DOMAIN
+[ -n "$DOMAIN" ] || read -rp "Домен (например agentport.example.com): " DOMAIN
 [ -n "$ACME_EMAIL" ] || read -rp "Email для Let's Encrypt: " ACME_EMAIL
 if [ -z "$ADMIN_PASSWORD" ]; then
   read -rsp "Пароль для $ADMIN_USER: " ADMIN_PASSWORD
@@ -81,7 +81,7 @@ EOF
 chmod 600 authelia/configuration.yml authelia/users_database.yml
 
 cat > portal/hosts.js <<EOF
-window.AGENTBOX_HOSTS = {
+window.AGENTPORT_HOSTS = {
   app: "$APP_HOST",
   cli: "$CLI_HOST",
   gui: "$GUI_HOST",
@@ -114,7 +114,7 @@ cat <<EOF
   Логин:  $ADMIN_USER
   Пароль: тот, что ты ввёл.
 
-  Hermes Desktop: agentbox / $HERMES_WEB_PASSWORD
+  Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
 
   При первом входе Authelia предложит привязать TOTP —
   отсканируй QR в Google Authenticator / Aegis / 1Password.
