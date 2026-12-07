@@ -13,7 +13,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 ## Что умеет
 
-- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, Hermes, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
+- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor и Antigravity, запуск конкретного приложения из портала.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop, каждый за своим шлюзом входа.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
@@ -304,6 +304,7 @@ CONFIRM=1 ./restore.sh backups/20261206-120000
 | Kimi | `kimi login` — device-code |
 | Cursor | `cursor-agent login` — открыть ссылку, CLI ждёт |
 | OpenCode | `opencode auth login` |
+| oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
 | Hermes CLI | `hermes portal login --no-browser` |
 | Devin | `devin auth login` |

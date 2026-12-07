@@ -4,6 +4,7 @@ set -eu
 
 CONF="${1:-/opt/agentport/tools.conf}"
 ARCH="${TARGETARCH:-amd64}"
+OMP_VERSION="${OMP_VERSION:-v19.4.7}"
 
 get() {
   v="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([01]\)[[:space:]]*$/\1/p" "$CONF" 2>/dev/null | tail -1)"
@@ -52,6 +53,28 @@ if [ "$(get agy)" = "1" ]; then
   curl -fsSL https://antigravity.google/cli/install.sh | bash || echo "WARN: antigravity installer failed" >&2
 fi
 
+
+if [ "$(get omp)" = "1" ]; then
+  case "$ARCH" in
+    arm64) OMP_ARCH=arm64 ;;
+    *)     OMP_ARCH=x64 ;;
+  esac
+  OMP_URL="https://github.com/can1357/oh-my-pi/releases/download/${OMP_VERSION}/omp-linux-${OMP_ARCH}"
+  echo "Installing oh-my-pi ${OMP_VERSION} (${OMP_ARCH})"
+  if curl -fL --retry 3 --retry-delay 2 "$OMP_URL" -o /usr/local/bin/omp; then
+    chmod +x /usr/local/bin/omp
+    OMP_SUMS="$(curl -fsSL "https://github.com/can1357/oh-my-pi/releases/download/${OMP_VERSION}/SHA256SUMS.txt" || true)"
+    OMP_SUM="$(printf '%s\n' "$OMP_SUMS" | awk -v f="omp-linux-${OMP_ARCH}" '$2==f {print $1}')"
+    if [ -n "$OMP_SUM" ]; then
+      printf '%s  %s\n' "$OMP_SUM" /usr/local/bin/omp | sha256sum -c - \
+        || { echo "WARN: oh-my-pi checksum mismatch" >&2; rm -f /usr/local/bin/omp; }
+    fi
+  else
+    echo "WARN: oh-my-pi download failed" >&2
+    rm -f /usr/local/bin/omp
+  fi
+fi
+
 mv /root/.local/bin/* /usr/local/bin/ 2>/dev/null || true
 
 if [ "$(get hermes)" = "1" ]; then
@@ -65,7 +88,7 @@ if [ "$(get glm)" != "1" ]; then
 fi
 
 echo "--- selected agents ---"
-for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode hermes; do
+for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp hermes; do
   if command -v "$c" >/dev/null 2>&1; then
     printf '%-14s %s\n' "$c" "$(command -v "$c")"
   else

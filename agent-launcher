@@ -9,7 +9,7 @@ case "$tool" in
   shell)
     exec tmux new -A -s shell
     ;;
-  claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|opencode)
+  claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|opencode|omp)
     # -A: если сессия уже есть — подключиться к ней, а не создавать новую
     exec tmux new -A -s "$tool" "bash -lc '$tool; exec bash'"
     ;;
@@ -19,7 +19,7 @@ case "$tool" in
     ;;
   *)
     echo "Неизвестный инструмент: $tool"
-    echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm opencode hermes shell"
+    echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp hermes shell"
     sleep 3
     exec tmux new -A -s shell
     ;;

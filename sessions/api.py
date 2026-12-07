@@ -19,7 +19,8 @@ from urllib.parse import parse_qs, urlparse
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
     "cursor-agent": "cursor-agent", "kimi": "kimi", "devin": "devin",
-    "agy": "agy", "glm": "glm", "opencode": "opencode", "hermes": "hermes",
+    "agy": "agy", "glm": "glm", "opencode": "opencode", "omp": "omp",
+    "hermes": "hermes",
     "shell": "bash",
 }
 
@@ -32,7 +33,7 @@ SERVICES = {
 
 ALLOWED = {
     "claude", "codex", "qwen", "dsh", "cursor-agent", "kimi",
-    "devin", "agy", "glm", "opencode", "hermes", "shell",
+    "devin", "agy", "glm", "opencode", "omp", "hermes", "shell",
 }
 
 
