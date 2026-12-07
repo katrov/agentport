@@ -10,13 +10,29 @@
 """
 import http.server
 import shlex
+import shutil
 import subprocess
 import urllib.parse
+
+BROWSER = (
+    shutil.which("google-chrome")
+    or shutil.which("google-chrome-stable")
+    or shutil.which("chromium")
+    or shutil.which("chromium-browser")
+)
 
 APPS = {
     "cursor": ["/usr/bin/cursor", "--no-sandbox"],
     "antigravity": ["/usr/bin/antigravity", "--no-sandbox"],
 }
+if BROWSER:
+    APPS["browser"] = [
+        BROWSER,
+        "--no-sandbox",
+        "--new-window",
+        "--no-first-run",
+        "--no-default-browser-check",
+    ]
 
 SESSION_ENV = "DISPLAY=:1 XAUTHORITY=/config/.XDG/Xauthority HOME=/config"
 
@@ -29,10 +45,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
-        app = (urllib.parse.parse_qs(url.query).get("app") or ["desktop"])[0]
+        query = urllib.parse.parse_qs(url.query)
+        app = (query.get("app") or ["desktop"])[0]
+        target = (query.get("url") or [""])[0].strip()
 
-        if app in APPS:
-            cmd = " ".join(shlex.quote(part) for part in APPS[app])
+        parts = list(APPS.get(app, []))
+        if app == "browser" and parts:
+            if target:
+                parsed = urllib.parse.urlparse(target)
+                if (parsed.scheme not in ("http", "https")
+                        or not parsed.netloc
+                        or len(target) > 2000
+                        or "\n" in target):
+                    target = ""
+            parts.append(target or "about:blank")
+
+        if parts:
+            cmd = " ".join(shlex.quote(part) for part in parts)
             subprocess.Popen(
                 ["su", "-s", "/bin/sh", "abc", "-c",
                  f"{SESSION_ENV} setsid {cmd} >/dev/null 2>&1 &"],

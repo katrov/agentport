@@ -14,7 +14,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 ## Что умеет
 
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
-- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor и Antigravity, запуск конкретного приложения из портала.
+- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chrome, запуск конкретного приложения из портала.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop, каждый за своим шлюзом входа.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
 - **Один вход** — Authelia с паролем и TOTP на все поддомены.
@@ -311,6 +311,16 @@ CONFIRM=1 ./restore.sh backups/20261206-120000
 | GLM | `glm` — ключ Z.ai при первом запуске |
 
 Токены сохраняются в `/root` (volume `agenthome`).
+
+### Ссылки из CLI
+
+Из терминала агента можно открыть ссылку в браузере на GUI-рабочем столе:
+
+```sh
+open-url https://github.com/katrov/agentport
+```
+
+Нужен запущенный `desktop`; если он выключен, команда вернёт ошибку.
 
 ## Структура
 

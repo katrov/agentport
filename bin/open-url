@@ -1,0 +1,21 @@
+#!/bin/sh
+# Открывает ссылку в Chrome внутри GUI-контейнера.
+#   open-url https://github.com/katrov/agentport
+set -eu
+
+if [ $# -lt 1 ]; then
+  echo "usage: open-url <url>" >&2
+  exit 1
+fi
+
+url="$1"
+case "$url" in
+  http://*|https://*) ;;
+  *) url="https://$url" ;;
+esac
+
+encoded="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$url")"
+if ! curl -fsS --max-time 8 "http://desktop:8090/launch?app=browser&url=$encoded" >/dev/null; then
+  echo "open-url: GUI-контейнер недоступен (desktop выключен?)" >&2
+  exit 1
+fi

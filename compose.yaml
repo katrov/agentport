@@ -131,6 +131,7 @@ services:
       - ./tmux.conf:/etc/tmux.conf:ro
       - ./agent-launcher:/usr/local/bin/agent-launcher:ro
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
+      - ./bin/open-url:/usr/local/bin/open-url:ro
 
   desktop:
     image: ${DESKTOP_IMAGE:-agentport-desktop:local}
@@ -156,6 +157,7 @@ services:
       TZ: ${TZ:-Europe/Moscow}
     volumes:
       - desktop_home:/config
+      - ./desktop/app-launcher.py:/usr/local/bin/app-launcher.py:ro
 
   files:
     image: sigoden/dufs:v0.47.0

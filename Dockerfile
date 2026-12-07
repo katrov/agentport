@@ -64,9 +64,10 @@ RUN CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
 
 ENV PATH="/root/.local/bin:${PATH}"
 
+COPY bin/open-url /usr/local/bin/open-url
 COPY agent-launcher /usr/local/bin/agent-launcher
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
 
 WORKDIR /workspace
 EXPOSE 7681
