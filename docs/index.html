@@ -217,6 +217,56 @@
     }
     .code pre { padding-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
   }
+
+  .mode {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+    align-items: center;
+    background: var(--panel);
+    border: 3px solid var(--line);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 var(--line);
+    padding: 22px;
+    margin: 0 0 44px;
+  }
+  .mode__eyebrow {
+    display: inline-block;
+    font-family: var(--pixel);
+    font-size: .74rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: #1b2410;
+    background: var(--accent);
+    border: 2px solid var(--line);
+    border-radius: 3px;
+    padding: 3px 8px;
+    margin-bottom: 10px;
+  }
+  .mode h2 {
+    font-family: var(--pixel);
+    font-size: clamp(1.3rem, 3vw, 1.7rem);
+    letter-spacing: .04em;
+    margin: 0 0 10px;
+  }
+  .mode p { color: var(--muted); margin: 0 0 12px; font-size: .94rem; }
+  .mode ul { margin: 0 0 16px; padding: 0; list-style: none; color: var(--muted); font-size: .9rem; }
+  .mode li { margin: 6px 0; padding-left: 18px; position: relative; }
+  .mode li::before {
+    content: "";
+    position: absolute; left: 0; top: .45em;
+    width: 8px; height: 8px; background: var(--accent);
+    border: 2px solid var(--line);
+  }
+  .mode__shot {
+    width: 100%; height: auto;
+    border: 3px solid var(--line);
+    border-radius: 4px;
+    box-shadow: 6px 6px 0 rgba(0, 0, 0, .35);
+  }
+  @media (max-width: 760px) {
+    .mode { grid-template-columns: 1fr; padding: 18px; }
+  }
 </style>
 </head>
 <body>
@@ -228,7 +278,7 @@
     <p class="tagline">Рабочее место для AI-агентов в браузере</p>
     <p class="sub">
       Self-hosted: CLI-агенты, GUI с Cursor и Antigravity, веб-интерфейсы
-      и один вход по TOTP. Всё на своём сервере и своём домене.
+      и один вход по TOTP. Два режима интерфейса — сетка и workspace с сайдбаром.
     </p>
     <div class="actions">
       <a class="btn btn--primary" href="https://github.com/katrov/agentport">GitHub</a>
@@ -237,6 +287,25 @@
   </header>
 
   <img class="shot" src="screenshots/portal-grid.png" alt="Портал agentport: терминалы, GUI и статусы сервисов">
+
+  <section class="mode">
+    <div class="mode__copy">
+      <span class="mode__eyebrow">новый режим</span>
+      <h2>Workspace: всё в одном окне</h2>
+      <p>
+        Кроме привычной сетки есть режим workspace: слева — все агенты и приложения,
+        справа — активный инструмент. Переключение не перезагружает терминал.
+      </p>
+      <ul>
+        <li> сайдбар сворачивается до иконок; </li>
+        <li> поиск, статусы и кнопки питания; </li>
+        <li> активное приложение — в теле страницы. </li>
+      </ul>
+      <a class="btn btn--primary" href="https://github.com/katrov/agentport#два-режима-портала">Как включить</a>
+    </div>
+    <img class="mode__shot" src="mockups/workspace-real.png" alt="agentport в режиме workspace: сайдбар и активный терминал">
+  </section>
+
 
   <section class="features">
     <div class="card">
