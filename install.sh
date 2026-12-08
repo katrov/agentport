@@ -3,6 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+LOCAL=0
+for arg in "$@"; do
+  case "$arg" in
+    --local) LOCAL=1 ;;
+    *) echo "Неизвестный аргумент: $arg (доступен только --local)"; exit 1 ;;
+  esac
+done
+
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Нужен $1"; exit 1; }; }
 need docker
 docker compose version >/dev/null 2>&1 || { echo "Нужен docker compose v2"; exit 1; }
@@ -18,6 +26,12 @@ ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 TZ="${TZ:-Europe/Moscow}"
 CADDY_GLOBAL="${CADDY_GLOBAL:-}"
+
+if [ "$LOCAL" = 1 ]; then
+  DOMAIN="${DOMAIN:-agentport.localhost}"
+  ACME_EMAIL="${ACME_EMAIL:-admin@localhost}"
+  CADDY_GLOBAL="local_certs"
+fi
 
 [ -n "$DOMAIN" ] || read -rp "Домен (например agentport.example.com): " DOMAIN
 [ -n "$ACME_EMAIL" ] || read -rp "Email для Let's Encrypt: " ACME_EMAIL
@@ -77,7 +91,7 @@ preflight() {
     fi
   fi
 
-  if command -v getent >/dev/null 2>&1 && ! getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
+  if [ "$LOCAL" != 1 ] && command -v getent >/dev/null 2>&1 && ! getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
     echo "Предупреждение: $DOMAIN пока не резолвится — Caddy не выпустит сертификат до появления DNS."
   fi
 
@@ -215,8 +229,35 @@ smoke() {
 
 smoke || exit 1
 
+if [ "$LOCAL" = 1 ]; then
+  echo "Устанавливаю локальный CA в систему и браузеры..."
+  bash scripts/trust-local-ca.sh "$DOMAIN" || \
+    echo "WARN: не удалось установить CA автоматически — см. README" >&2
+fi
 
-cat <<EOF
+
+if [ "$LOCAL" = 1 ]; then
+  cat <<EOF
+
+Готово.
+
+  Открой https://$APP_HOST
+  Локальный CA уже установлен в систему и /etc/hosts.
+  Перезапусти браузер, если он был открыт.
+
+  Логин:  $ADMIN_USER
+  Пароль: тот, что ты ввёл.
+
+  Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
+
+  При первом входе Authelia предложит привязать TOTP —
+  отсканируй QR в Google Authenticator / Aegis / 1Password.
+
+  Обновление: ./update.sh
+  Логи: docker compose logs -f caddy
+EOF
+else
+  cat <<EOF
 
 Готово.
 
@@ -244,3 +285,4 @@ cat <<EOF
   Обновление: ./update.sh
   Логи: docker compose logs -f caddy
 EOF
+fi

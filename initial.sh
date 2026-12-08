@@ -69,13 +69,13 @@ install_base() {
   case "$FAMILY" in
     debian)
       run apt-get update -qq
-      run apt-get install -y -qq ca-certificates curl gnupg jq openssl git ufw rsync
+      run apt-get install -y -qq ca-certificates curl gnupg jq openssl git ufw rsync libnss3-tools
       ;;
     rhel)
-      run dnf -y install ca-certificates curl gnupg2 jq openssl git firewalld rsync chrony
+      run dnf -y install ca-certificates curl gnupg2 jq openssl git firewalld rsync chrony nss-tools
       ;;
     arch)
-      run pacman -Sy --needed --noconfirm docker docker-compose jq curl openssl git ufw rsync
+      run pacman -Sy --needed --noconfirm docker docker-compose jq curl openssl git ufw rsync nss
       ;;
   esac
 }
