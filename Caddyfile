@@ -43,6 +43,7 @@
 # CLI: терминал, ?arg=<инструмент>
 {$CLI_HOST} {
 	import secure
+	header -X-Frame-Options
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -53,6 +54,7 @@
 # DSH web: шлюз входа по токену, дальше — сам интерфейс
 {$DSH_HOST} {
 	import secure
+	header -X-Frame-Options
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -70,6 +72,7 @@
 # GUI: удалённый рабочий стол + запуск конкретного приложения
 {$GUI_HOST} {
 	import secure
+	header -X-Frame-Options
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -88,6 +91,7 @@
 # файловый менеджер над тем же volume, что видят агенты
 {$FILES_HOST} {
 	import secure
+	header -X-Frame-Options
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -99,6 +103,7 @@
 # Hermes Webapp (браузерный рабочий стол агента)
 {$HERMES_HOST} {
 	import secure
+	header -X-Frame-Options
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
