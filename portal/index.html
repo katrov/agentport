@@ -86,6 +86,15 @@
     font-size:.98rem;
   }
 
+  .subrow{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    margin-top:14px;
+  }
+  .subrow .sub{margin:0}
+
   .btn{
     font-family:var(--font);
     font-size:.86rem;
@@ -481,10 +490,12 @@
       </svg>
       <h1>agentport</h1>
     </div>
-    <button class="btn" id="to-workspace" type="button" title="Открыть workspace">▦ Workspace</button>
     <a class="btn" id="logout" href="#">Выйти</a>
   </div>
-  <p class="sub">Выбери инструмент. Он откроется в новой вкладке и продолжит работать, даже если вкладку закрыть.</p>
+  <div class="subrow">
+    <p class="sub">Выберите инструмент. Он откроется в новой вкладке и продолжит работать, даже если вкладку закрыть.</p>
+    <button class="btn" id="to-workspace" type="button" title="Открыть workspace">▦ Workspace</button>
+  </div>
   <div class="tools">
     <input id="search" class="search" type="search" autocomplete="off"
            placeholder="Поиск: claude, kimi, файлы…">
@@ -527,7 +538,7 @@
     <header class="ws-top">
       <button class="ws-iconbtn" id="ws-menu" type="button" title="Меню">☰</button>
       <div class="ws-title">
-        <h2 id="ws-app-title">Выбери инструмент</h2>
+        <h2 id="ws-app-title">Выберите инструмент</h2>
         <span id="ws-app-sub">слева — все агенты и приложения</span>
       </div>
       <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
@@ -540,7 +551,7 @@
     <div class="ws-body">
       <div class="ws-empty" id="ws-empty">
         <img src="/icon-192.png" alt="">
-        <h3>Выбери инструмент</h3>
+        <h3>Выберите инструмент</h3>
         <p>Агент или приложение откроется здесь, без перезагрузки страницы.<br>Сайдбар можно свернуть до иконок.</p>
       </div>
       <div class="ws-frames" id="ws-frames"></div>
