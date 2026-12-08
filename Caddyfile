@@ -1,5 +1,6 @@
 {
 	email {$ACME_EMAIL}
+	{$CADDY_GLOBAL}
 }
 
 (secure) {

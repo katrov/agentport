@@ -17,6 +17,7 @@ ACME_EMAIL="${ACME_EMAIL:-}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 TZ="${TZ:-Europe/Moscow}"
+CADDY_GLOBAL="${CADDY_GLOBAL:-}"
 
 [ -n "$DOMAIN" ] || read -rp "Домен (например agentport.example.com): " DOMAIN
 [ -n "$ACME_EMAIL" ] || read -rp "Email для Let's Encrypt: " ACME_EMAIL
@@ -108,6 +109,7 @@ cat > .env <<EOF
 DOMAIN=$DOMAIN
 ACME_EMAIL=$ACME_EMAIL
 TZ=$TZ
+CADDY_GLOBAL=$CADDY_GLOBAL
 APP_HOST=$APP_HOST
 CLI_HOST=$CLI_HOST
 GUI_HOST=$GUI_HOST

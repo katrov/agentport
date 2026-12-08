@@ -46,6 +46,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
+      CADDY_GLOBAL: ${CADDY_GLOBAL:-}
       APP_HOST: ${APP_HOST}
       CLI_HOST: ${CLI_HOST}
       GUI_HOST: ${GUI_HOST}
