@@ -231,39 +231,7 @@ sudo ./install.sh --local
 сертификате не будет. Если браузер был открыт, перезапусти его.
 
 Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
-RHEL/Fedora). На macOS и Windows CA нужно установить вручную.
-
-## macOS
-
-Локальный запуск на Mac:
-
-1. Установи **Docker Desktop** и запусти его. Для бэкапов желательно `brew install jq`.
-2. Склонируй репозиторий и запусти **без sudo** (иначе Docker Desktop не найдёт сокет):
-
-   ```sh
-   ./install.sh --local
-   ```
-
-3. Скрипт создаст домен `agentport.localhost`, добавит записи в `/etc/hosts`
-   и установит корневой CA Caddy в **Keychain** (попросит пароль администратора).
-4. Открой `https://agentport.localhost`. Chrome и Safari предупреждать не будут.
-5. Для Firefox установи `brew install nss` и перезапусти скрипт — он добавит CA
-   в профили Firefox.
-
-**Apple Silicon:** GUI-десктоп собирается под x86_64 (Cursor и Antigravity —
-только amd64). Для ARM используй:
-
-```sh
-WITH_IDES=0 ./install.sh --local
-```
-
-Тогда поднимется XFCE-рабочий стол и Chrome без Cursor/Antigravity; CLI-агенты,
-VS Code, DSH, Hermes и файлы работают нативно. Полный GUI с IDE — только через
-`DOCKER_DEFAULT_PLATFORM=linux/amd64` (медленно) или на Intel Mac.
-
-Если Docker Desktop не может занять 80/443, включи
-**Settings → Resources → Network → Allow privileged port mapping** и перезапусти
-Docker Desktop.
+RHEL/Fedora). Проект рассчитан на Linux.
 
 ## Доступ из локальной сети
 

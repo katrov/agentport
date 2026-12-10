@@ -1,6 +1,6 @@
 FROM lscr.io/linuxserver/webtop:debian-xfce
 
-# 0 — не ставить Cursor/Antigravity (например, на Apple Silicon)
+# 0 — не ставить Cursor/Antigravity (например, на ARM Linux)
 ARG WITH_IDES=1
 
 ENV DEBIAN_FRONTEND=noninteractive

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Устанавливает корневой CA Caddy в системное хранилище и браузеры,
-# добавляет локальные имена в /etc/hosts.
-# Linux: system CA + NSS (Chrome/Firefox).
-# macOS: Keychain + Firefox (если установлен certutil).
+# Устанавливает корневой CA Caddy в системное хранилище Linux и NSS
+# (Chrome/Chromium и Firefox), добавляет локальные имена в /etc/hosts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,7 +11,6 @@ if [ "${1:-}" = "--ca" ]; then
 fi
 DOMAIN="${1:-agentport.localhost}"
 HOSTS="$DOMAIN cli.$DOMAIN gui.$DOMAIN dsh.$DOMAIN files.$DOMAIN hermes.$DOMAIN code.$DOMAIN auth.$DOMAIN"
-OS="$(uname -s)"
 
 if [ "$(id -u)" -ne 0 ]; then
   if [ -z "$CA_IN" ]; then
@@ -29,11 +26,7 @@ if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ]; then
 fi
 TARGET_HOME=""
 if [ -n "$TARGET_USER" ]; then
-  if command -v getent >/dev/null 2>&1; then
-    TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
-  else
-    TARGET_HOME="$(eval echo "~$TARGET_USER")"
-  fi
+  TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 fi
 
 if [ -z "$CA_IN" ]; then
@@ -43,7 +36,7 @@ fi
 CA="$CA_IN"
 trap 'rm -f "$CA"' EXIT
 
-# /etc/hosts: переносимо между GNU и BSD sed
+# /etc/hosts
 TMP_HOSTS="$(mktemp)"
 sed '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts > "$TMP_HOSTS"
 {
@@ -54,21 +47,7 @@ sed '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts > "$TMP_
 } > /etc/hosts
 rm -f "$TMP_HOSTS"
 
-if [ "$OS" = "Darwin" ]; then
-  security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$CA"
-  if [ -n "$TARGET_HOME" ] && command -v certutil >/dev/null 2>&1; then
-    for db in "$TARGET_HOME/Library/Application Support/Firefox/Profiles"/*/cert9.db; do
-      [ -e "$db" ] || continue
-      certutil -A -d "sql:$(dirname "$db")" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
-    done
-  else
-    echo "Firefox на macOS: установи nss (brew install nss) и перезапусти скрипт, если нужен Firefox." >&2
-  fi
-  echo "CA добавлен в Keychain. Перезапусти браузер."
-  exit 0
-fi
-
-# Linux: системное хранилище
+# системное хранилище
 if [ -f /etc/debian_version ]; then
   install -m 644 "$CA" /usr/local/share/ca-certificates/agentport-local-ca.crt
   update-ca-certificates >/dev/null
@@ -82,7 +61,7 @@ else
   echo "Неизвестный дистрибутив: установи $CA в системное хранилище вручную" >&2
 fi
 
-# Linux: NSS для Chrome/Chromium и Firefox
+# NSS для Chrome/Chromium и Firefox
 if [ -n "$TARGET_HOME" ]; then
   if command -v certutil >/dev/null 2>&1; then
     NSSDB="$TARGET_HOME/.pki/nssdb"
