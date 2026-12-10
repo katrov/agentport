@@ -1,5 +1,5 @@
 #!/bin/sh
-# Открывает ссылку в Chrome внутри GUI-контейнера.
+# Открывает ссылку в Chromium внутри GUI-контейнера.
 #   open-url https://github.com/katrov/agentport
 set -eu
 
