@@ -101,6 +101,16 @@
 }
 
 # Hermes Webapp (браузерный рабочий стол агента)
+{$CODE_HOST} {
+	import secure
+	header -X-Frame-Options
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	reverse_proxy code:3000
+}
+
 {$HERMES_HOST} {
 	import secure
 	header -X-Frame-Options

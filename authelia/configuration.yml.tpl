@@ -48,6 +48,8 @@ access_control:
       policy: two_factor
     - domain: '__HERMES_HOST__'
       policy: two_factor
+    - domain: '__CODE_HOST__'
+      policy: two_factor
 
 session:
   name: authelia_session

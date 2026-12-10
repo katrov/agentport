@@ -9,13 +9,14 @@
 Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с TOTP,
 портал инструментов, терминалы с root внутри контейнера, GUI-приложения и веб-интерфейсы агентов.
 
-![Портал agentport: сетка](docs/screenshots/portal-grid.png)
+![Портал agentport: сетка](docs/screenshots/portal-grid-vscode.png)
 
 ## Что умеет
 
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chrome, запуск конкретного приложения из портала.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop, каждый за своим шлюзом входа.
+- **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
 - **Один вход** — Authelia с паролем и TOTP на все поддомены.
 - **Портал** — поиск, недавние, статусы сервисов, кнопки питания, тумблеры агентов.
@@ -29,13 +30,13 @@ Self-hosted браузерное рабочее место для AI-агент�
   инструмент открывается в теле страницы; сайдбар сворачивается до иконок.
 
 Переключение кнопкой `Workspace` / `Сетка`, выбор запоминается в localStorage.
-![Workspace: сайдбар и активное приложение](docs/mockups/workspace-real.png)
+![Workspace: сайдбар и активное приложение](docs/mockups/workspace-vscode.png)
 
 Прямая ссылка: `/?view=workspace`. Терминалы и приложения остаются живыми
 при переключении — iframe скрывается, а не перезагружается.
 
-Для встраивания Caddy снимает `X-Frame-Options` с `cli`, `gui`, `dsh`, `files`
-и `hermes`. Если сервис всё равно запрещает iframe через CSP, используйте
+Для встраивания Caddy снимает `X-Frame-Options` с `cli`, `gui`, `dsh`, `files`,
+`hermes` и `code`. Если сервис всё равно запрещает iframe через CSP, используйте
 кнопку «В новой вкладке».
 
 ## Архитектура
@@ -253,7 +254,7 @@ RHEL/Fedora). На macOS и Windows CA нужно установить вруч�
    ```
 
    Если роутер не умеет wildcard — добавь семь записей:
-   `agentport.lan`, `cli.`, `gui.`, `dsh.`, `files.`, `hermes.`, `auth.`.
+   `agentport.lan`, `cli.`, `gui.`, `dsh.`, `files.`, `hermes.`, `code.`, `auth.`.
 
 3. Запусти установку:
 
@@ -287,6 +288,7 @@ RHEL/Fedora). На macOS и Windows CA нужно установить вруч�
 | `dsh.DOMAIN` | DeepSeek Harness |
 | `files.DOMAIN` | dufs |
 | `hermes.DOMAIN` | Hermes Desktop |
+| `code.DOMAIN` | VS Code (OpenVSCode Server) |
 | `auth.DOMAIN` | Authelia |
 
 Домен может быть любым и любой вложенности. Другой пользователь просто указывает

@@ -62,6 +62,7 @@ GUI_HOST="${GUI_HOST:-gui.$DOMAIN}"
 DSH_HOST="${DSH_HOST:-dsh.$DOMAIN}"
 FILES_HOST="${FILES_HOST:-files.$DOMAIN}"
 HERMES_HOST="${HERMES_HOST:-hermes.$DOMAIN}"
+CODE_HOST="${CODE_HOST:-code.$DOMAIN}"
 AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
 
 preflight() {
@@ -130,6 +131,7 @@ GUI_HOST=$GUI_HOST
 DSH_HOST=$DSH_HOST
 FILES_HOST=$FILES_HOST
 HERMES_HOST=$HERMES_HOST
+CODE_HOST=$CODE_HOST
 AUTH_HOST=$AUTH_HOST
 HERMES_WEB_PASSWORD=$HERMES_WEB_PASSWORD
 EOF
@@ -145,6 +147,7 @@ sed -e "s|__DOMAIN__|$DOMAIN|g" \
     -e "s|__DSH_HOST__|$DSH_HOST|g" \
     -e "s|__FILES_HOST__|$FILES_HOST|g" \
     -e "s|__HERMES_HOST__|$HERMES_HOST|g" \
+    -e "s|__CODE_HOST__|$CODE_HOST|g" \
     -e "s|__AUTH_HOST__|$AUTH_HOST|g" \
     -e "s|__SESSION_SECRET__|$SESSION_SECRET|g" \
     -e "s|__STORAGE_KEY__|$STORAGE_KEY|g" \
@@ -178,6 +181,7 @@ window.AGENTPORT_HOSTS = {
   dsh: "$DSH_HOST",
   files: "$FILES_HOST",
   hermes: "$HERMES_HOST",
+  code: "$CODE_HOST",
   auth: "$AUTH_HOST"
 };
 EOF
@@ -194,7 +198,7 @@ fi
 if ! docker run --rm \
      -e DOMAIN="$DOMAIN" -e APP_HOST="$APP_HOST" -e CLI_HOST="$CLI_HOST" \
      -e GUI_HOST="$GUI_HOST" -e DSH_HOST="$DSH_HOST" -e FILES_HOST="$FILES_HOST" \
-     -e HERMES_HOST="$HERMES_HOST" -e AUTH_HOST="$AUTH_HOST" -e ACME_EMAIL="$ACME_EMAIL" \
+     -e HERMES_HOST="$HERMES_HOST" -e CODE_HOST="$CODE_HOST" -e AUTH_HOST="$AUTH_HOST" -e ACME_EMAIL="$ACME_EMAIL" \
      -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9 \
      caddy validate --config /etc/caddy/Caddyfile >/tmp/agentport-caddy.log 2>&1; then
   echo "Ошибка конфигурации Caddy:"; tail -20 /tmp/agentport-caddy.log; exit 1
@@ -270,6 +274,7 @@ else
        $DSH_HOST
        $FILES_HOST
        $HERMES_HOST
+       $CODE_HOST
        $AUTH_HOST
   2. Открыты порты 80 и 443.
   3. Открой https://$APP_HOST после получения сертификата (10–60 секунд).

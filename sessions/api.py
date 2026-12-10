@@ -29,6 +29,7 @@ SERVICES = {
     "dsh": "http://dsh:3080/",
     "hermes": "http://hermes:9120/",
     "files": "http://files:5000/",
+    "code": "http://code:3000/",
 }
 
 ALLOWED = {

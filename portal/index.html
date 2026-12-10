@@ -571,6 +571,7 @@
       dsh: "dsh." + base,
       files: "files." + base,
       hermes: "hermes." + base,
+      code: "code." + base,
       auth: "auth." + base
     };
   })();
@@ -584,6 +585,7 @@
   const dshBase = url("dsh");
   const filesBase = url("files");
   const hermesBase = url("hermes");
+  const codeBase = url("code");
 
   document.getElementById("logout").href = authBase + "logout";
 
@@ -697,6 +699,16 @@
       "..####..",
       "...##...",
       "........"
+    ],
+    "code": [
+      "##....##",
+      "##....##",
+      ".######.",
+      "..#..#..",
+      "..#..#..",
+      ".######.",
+      "##....##",
+      "##....##"
     ],
     "browser": [
       "..####..",
@@ -812,6 +824,7 @@
     "opencode": ["#e6e9ef", "#93c84f"],
     "omp": ["#f59e42", "#ffd8a8"],
     "hermes": ["#c084fc", "#e9d5ff"],
+    "code": ["#23a8f2", "#9ad8ff"],
     "browser": ["#4fc3f7", "#b3e5fc"],
     "files": ["#d9a441", "#f0c464"],
     "shell": ["#c3c7d1", "#f6f7f9"],
@@ -858,6 +871,7 @@
     ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
     ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
     ["antigravity", "Antigravity", "IDE от Google", guiBase + "launch?app=antigravity", "desktop"],
+    ["code", "VS Code", "редактор в браузере", codeBase, "code"],
     ["browser", "Браузер", "Chrome в рабочем столе", guiBase + "launch?app=browser", "desktop"],
     ["files", "Файлы", "менеджер файлов", filesBase, "files"],
     ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
