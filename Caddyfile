@@ -33,6 +33,10 @@
 		reverse_proxy shell:8092
 	}
 
+	handle /api/git* {
+		reverse_proxy shell:8094
+	}
+
 	handle {
 		encode zstd gzip
 		root * /srv/portal

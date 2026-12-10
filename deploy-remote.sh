@@ -222,6 +222,8 @@ DOMAIN=$(q "$DOMAIN")
 ACME_EMAIL=$(q "$ACME_EMAIL")
 ADMIN_PASSWORD=$(q "$ADMIN_PASSWORD")
 TZ=$(q "${TZ:-Europe/Moscow}")
+GUI=$(q "${GUI:-0}")
+WITH_IDES=$(q "${WITH_IDES:-1}")
 EOF
 
 echo "==> Подготовка хоста и установка (это может занять 15–25 минут)"

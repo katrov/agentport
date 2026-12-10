@@ -16,7 +16,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$DEST_ROOT/$STAMP"
 mkdir -p "$OUT"
 
-CONFIG="$(docker compose config --format json)"
+CONFIG="$(docker compose --profile gui config --format json)"
 NAME="$(printf '%s' "$CONFIG" | jq -r '.name')"
 
 echo "project: $NAME"

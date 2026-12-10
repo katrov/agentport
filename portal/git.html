@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Git · SSH — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b;
+    --panel:#48484f;
+    --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16);
+    --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9;
+    --muted:#c3c7d1;
+    --grass:#7fb238;
+    --grass-dark:#4e7a29;
+    --line:#17171b;
+    --accent:#93c84f;
+    --warn:#f0a35e;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.7;letter-spacing:.1px;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3Cg fill='%231f1f24'%3E%3Crect x='4' y='5' width='1' height='1'/%3E%3Crect x='10' y='2' width='1' height='1'/%3E%3Crect x='14' y='7' width='1' height='1'/%3E%3Crect x='2' y='11' width='1' height='1'/%3E%3Crect x='7' y='9' width='1' height='1'/%3E%3Crect x='12' y='14' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  ::selection{background:var(--grass);color:#16260a}
+  .wrap{max-width:760px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:56px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5));flex:none}
+  h1{font-family:var(--font);font-size:2rem;line-height:1.2;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;max-width:620px;font-size:.98rem}
+  .grass{height:16px;margin-top:24px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+
+  .btn{
+    font-family:var(--font);font-size:.84rem;letter-spacing:.4px;display:inline-block;
+    padding:9px 14px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:active{box-shadow:inset -3px -3px 0 var(--panel-light),inset 3px 3px 0 var(--panel-dark)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--accent:hover{background:#5c8c2e}
+  .btn--ghost{background:#3a3a42}
+
+  .card{
+    margin-top:22px;padding:18px 20px;background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+  }
+  .card__head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .card__title{font-family:var(--font);font-size:1.05rem;font-weight:600;letter-spacing:.3px;display:flex;align-items:center;gap:10px}
+  .dot{width:10px;height:10px;flex:none;background:#2c2c33;border:2px solid var(--line);box-shadow:inset 0 0 0 1px #3a3a42}
+  .dot.is-on{background:var(--grass);box-shadow:0 0 8px var(--accent)}
+  .dot.is-busy{background:var(--warn);box-shadow:0 0 8px var(--warn);animation:pulse 1s steps(2) infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  .status{color:var(--muted);font-size:.9rem}
+  .status.is-on{color:var(--accent)}
+
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+
+  .pubkey{
+    width:100%;margin-top:12px;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.78rem;line-height:1.5;
+    color:var(--ink);background:#232328;border:3px solid var(--line);border-radius:4px;padding:10px 12px;
+    resize:vertical;min-height:64px;outline:none;
+    box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),inset -2px -2px 0 rgba(255,255,255,.08);
+    word-break:break-all;
+  }
+  .hint{color:var(--muted);font-size:.85rem}
+
+  .flow{border:3px solid var(--line);border-radius:4px;background:rgba(0,0,0,.22);padding:14px 16px;margin-top:14px}
+  .flow[hidden]{display:none}
+  .code{
+    font-family:var(--font);font-size:1.7rem;letter-spacing:.18em;color:var(--accent);
+    background:#17171b;border:3px solid var(--line);border-radius:4px;padding:10px 16px;
+    display:inline-block;text-shadow:2px 2px 0 rgba(0,0,0,.6);
+  }
+  .url{color:var(--muted);word-break:break-all;font-size:.88rem}
+  .error{color:#ffb3a0;font-size:.88rem;margin-top:10px}
+  .error[hidden]{display:none}
+
+  .transcript{
+    margin-top:12px;width:100%;min-height:56px;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.72rem;line-height:1.5;
+    color:#8b93a7;background:#17171b;border:2px solid var(--line);border-radius:3px;padding:8px 10px;
+    white-space:pre-wrap;word-break:break-all;resize:vertical;
+  }
+  .transcript:empty{display:none}
+
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.82rem;text-align:center}
+  @media (max-width:560px){body{font-size:16px}h1{font-size:1.6rem}.code{font-size:1.35rem;letter-spacing:.1em}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Git · SSH</h1>
+    </div>
+    <a class="btn btn--ghost" href="/">← Назад</a>
+  </div>
+  <p class="sub">SSH-ключ для git-операций и вход в GitHub / GitLab CLI. Авторизация идёт по device-code: откройте ссылку в браузере и введите код.</p>
+</header>
+
+<div class="grass"></div>
+
+<main class="wrap">
+
+  <section class="card" id="ssh-card">
+    <div class="card__head">
+      <div class="card__title"><span class="dot" id="ssh-dot"></span>SSH-ключ</div>
+      <span class="status" id="ssh-status"></span>
+    </div>
+    <p class="hint" id="ssh-hint">Ключ ed25519 хранится в <code>~/.ssh</code> контейнера агентов и переживает перезапуск.</p>
+    <div class="row" id="ssh-fingerprint" hidden></div>
+    <textarea class="pubkey" id="ssh-pub" readonly spellcheck="false" placeholder="Публичный ключ появится здесь…" hidden></textarea>
+    <div class="actions">
+      <button class="btn btn--accent" id="ssh-gen" type="button">Выпустить ключ</button>
+      <button class="btn" id="ssh-copy" type="button" hidden>Скопировать публичный</button>
+      <button class="btn btn--ghost" id="ssh-regen" type="button" hidden>Перевыпустить</button>
+    </div>
+  </section>
+
+  <section class="card" id="gh-card">
+    <div class="card__head">
+      <div class="card__title"><span class="dot" id="gh-dot"></span>GitHub</div>
+      <span class="status" id="gh-status"></span>
+    </div>
+    <div class="actions">
+      <button class="btn btn--accent" id="gh-auth" type="button">Авторизоваться</button>
+    </div>
+    <div class="flow" id="gh-flow" hidden>
+      <div>Код: <span class="code" id="gh-code"></span></div>
+      <div class="url" id="gh-url"></div>
+      <div class="actions">
+        <button class="btn" id="gh-copy" type="button">Скопировать код</button>
+        <button class="btn" id="gh-open" type="button">Открыть ссылку</button>
+        <button class="btn btn--ghost" id="gh-cancel" type="button">Отмена</button>
+      </div>
+      <p class="hint">Откройте ссылку, войдите и введите код. Страница обновится сама.</p>
+      <div class="error" id="gh-error" hidden></div>
+      <div class="transcript" id="gh-transcript"></div>
+    </div>
+  </section>
+
+  <section class="card" id="glab-card">
+    <div class="card__head">
+      <div class="card__title"><span class="dot" id="glab-dot"></span>GitLab</div>
+      <span class="status" id="glab-status"></span>
+    </div>
+    <div class="actions">
+      <button class="btn btn--accent" id="glab-auth" type="button">Авторизоваться</button>
+    </div>
+    <div class="flow" id="glab-flow" hidden>
+      <div>Код: <span class="code" id="glab-code"></span></div>
+      <div class="url" id="glab-url"></div>
+      <div class="actions">
+        <button class="btn" id="glab-copy" type="button">Скопировать код</button>
+        <button class="btn" id="glab-open" type="button">Открыть ссылку</button>
+        <button class="btn btn--ghost" id="glab-cancel" type="button">Отмена</button>
+      </div>
+      <p class="hint">Откройте ссылку, войдите и введите код. Страница обновится сама.</p>
+      <div class="error" id="glab-error" hidden></div>
+      <div class="transcript" id="glab-transcript"></div>
+    </div>
+  </section>
+
+  <footer>Изменения применяются к контейнеру агентов и сохраняются в его home.</footer>
+</main>
+
+<script>
+  const API = "/api/git";
+  const $ = (id) => document.getElementById(id);
+  let pollTimer = null;
+  let lastState = {};
+
+  async function request(path, opts) {
+    const res = await fetch(API + path, Object.assign({cache: "no-store"}, opts));
+    return res.json();
+  }
+
+  async function copyText(text, btn) {
+    if (!text) return;
+    const original = btn.textContent;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      btn.textContent = "Скопировано ✓";
+    } catch (e) {
+      btn.textContent = "Ошибка";
+    }
+    setTimeout(() => { btn.textContent = original; }, 1500);
+  }
+
+  function setDot(el, state) {
+    el.classList.toggle("is-on", state === "on");
+    el.classList.toggle("is-busy", state === "busy");
+  }
+
+  function renderSsh(ssh) {
+    setDot($("ssh-dot"), ssh.exists ? "on" : "off");
+    $("ssh-status").textContent = ssh.exists ? "готов" : "нет ключа";
+    $("ssh-status").classList.toggle("is-on", ssh.exists);
+
+    const pub = $("ssh-pub");
+    pub.hidden = !ssh.public_key;
+    pub.value = ssh.public_key || "";
+    $("ssh-copy").hidden = !ssh.public_key;
+    $("ssh-regen").hidden = !ssh.exists;
+
+    const fp = $("ssh-fingerprint");
+    if (ssh.fingerprint) {
+      fp.hidden = false;
+      fp.textContent = "Отпечаток: " + ssh.fingerprint;
+    } else {
+      fp.hidden = true;
+      fp.textContent = "";
+    }
+  }
+
+  function renderAuth(provider, info) {
+    const p = provider; // "gh" | "glab"
+    const dot = $(p + "-dot");
+    const status = $(p + "-status");
+    const btn = $(p + "-auth");
+    const flow = $(p + "-flow");
+    const err = $(p + "-error");
+
+    const f = info.flow;
+    const active = !!(f && f.active);
+    const finished = !!(f && f.done);
+
+    if (active) {
+      setDot(dot, "busy");
+      status.textContent = "ожидание подтверждения…";
+      status.classList.remove("is-on");
+      btn.textContent = "Перезапустить";
+    } else if (info.authed) {
+      setDot(dot, "on");
+      status.textContent = info.login ? ("вход: " + info.login) : "авторизован";
+      status.classList.add("is-on");
+      btn.textContent = "Переподключить";
+    } else {
+      setDot(dot, "off");
+      status.textContent = "не авторизован";
+      status.classList.remove("is-on");
+      btn.textContent = "Авторизоваться";
+    }
+
+    // Показываем поток, пока он активен, либо если последний завершился ошибкой.
+    flow.hidden = !(active || (finished && !info.authed));
+
+    if (active) {
+      $(p + "-code").textContent = f.code || "…";
+      $(p + "-url").textContent = f.url || "";
+      $(p + "-open").hidden = !f.url;
+      $(p + "-copy").disabled = !f.code;
+      $(p + "-transcript").textContent = (f.transcript || []).join("\n");
+    }
+
+    if (f && f.error) {
+      err.hidden = false;
+      err.textContent = "Ошибка: " + f.error;
+    } else {
+      err.hidden = true;
+    }
+  }
+
+  function render(state) {
+    lastState = state || {};
+    renderSsh(state.ssh || {});
+    renderAuth("gh", state.gh || {});
+    renderAuth("glab", state.glab || {});
+
+    const busy = (state.gh && state.gh.flow && state.gh.flow.active) ||
+                 (state.glab && state.glab.flow && state.glab.flow.active);
+    if (busy) {
+      if (!pollTimer) pollTimer = setInterval(refresh, 3000);
+    } else if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function refresh() {
+    try {
+      render(await request(""));
+    } catch (e) {
+      /* API недоступен — статус просто не обновляется */
+    }
+  }
+
+  async function doAction(path, btn) {
+    btn.disabled = true;
+    try {
+      const data = await request(path, {method: "POST"});
+      if (data.ok === false) {
+        alert(data.error || "Не удалось выполнить действие");
+      } else {
+        render(data);
+      }
+    } catch (e) {
+      alert("Сервис недоступен");
+    } finally {
+      btn.disabled = false;
+      refresh();
+    }
+  }
+
+  $("ssh-gen").addEventListener("click", (e) => doAction("/ssh", e.currentTarget));
+  $("ssh-regen").addEventListener("click", (e) => {
+    if (confirm("Перевыпустить ключ? Старый ключ перестанет работать в GitHub/GitLab.")) {
+      doAction("/ssh?force=1", e.currentTarget);
+    }
+  });
+  $("ssh-copy").addEventListener("click", (e) => copyText($("ssh-pub").value, e.currentTarget));
+
+  function authClick(provider, btn) {
+    const info = lastState[provider] || {};
+    const active = !!(info.flow && info.flow.active);
+    const path = "/auth/" + provider + (info.authed || active ? "?force=1" : "");
+    doAction(path, btn);
+  }
+
+  $("gh-auth").addEventListener("click", (e) => authClick("gh", e.currentTarget));
+  $("glab-auth").addEventListener("click", (e) => authClick("glab", e.currentTarget));
+
+  $("gh-copy").addEventListener("click", (e) => copyText($("gh-code").textContent, e.currentTarget));
+  $("glab-copy").addEventListener("click", (e) => copyText($("glab-code").textContent, e.currentTarget));
+
+  $("gh-open").addEventListener("click", () => {
+    const u = $("gh-url").textContent;
+    if (u) window.open(u, "_blank", "noopener");
+  });
+  $("glab-open").addEventListener("click", () => {
+    const u = $("glab-url").textContent;
+    if (u) window.open(u, "_blank", "noopener");
+  });
+
+  $("gh-cancel").addEventListener("click", () => doAction("/auth/cancel?provider=gh", $("gh-cancel")));
+  $("glab-cancel").addEventListener("click", () => doAction("/auth/cancel?provider=glab", $("glab-cancel")));
+
+  refresh();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh();
+  });
+</script>
+</body>
+</html>

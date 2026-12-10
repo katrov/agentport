@@ -17,13 +17,18 @@ cd "$PROJECT_DIR"
 ONLY="${ONLY:-}"
 RESTORE_CONFIG="${RESTORE_CONFIG:-0}"
 
-CONFIG="$(docker compose config --format json)"
+GUI="$(sed -n 's/^GUI=//p' .env 2>/dev/null | tail -1)"
+GUI="${GUI:-0}"
+PROFILE_ARGS=()
+[ "$GUI" = 1 ] && PROFILE_ARGS=(--profile gui)
+
+CONFIG="$(docker compose --profile gui config --format json)"
 NAME="$(printf '%s' "$CONFIG" | jq -r '.name')"
 
 echo "project: $NAME"
 echo "source:  $SRC"
 
-docker compose down
+docker compose "${PROFILE_ARGS[@]}" down
 
 for file in "$SRC"/*.tgz; do
   [ -e "$file" ] || continue
@@ -44,5 +49,5 @@ if [ "$RESTORE_CONFIG" = "1" ] && [ -f "$SRC/config.tgz" ]; then
   echo "  restored: config"
 fi
 
-docker compose up -d
+docker compose "${PROFILE_ARGS[@]}" up -d
 echo "done"

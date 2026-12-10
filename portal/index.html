@@ -511,6 +511,9 @@
 
   <h2>Приложения · GUI</h2>
   <div class="grid" id="gui"></div>
+
+  <h2>Git · SSH</h2>
+  <div class="grid" id="git"></div>
 </main>
 
 <footer>
@@ -779,6 +782,16 @@
       "...##...",
       "..####..",
       "........"
+    ],
+    "git": [
+      "..####..",
+      ".#....#.",
+      ".#....#.",
+      "..####..",
+      ".....#..",
+      ".....#..",
+      "...##...",
+      "........"
     ]
   };
 
@@ -831,7 +844,8 @@
     "dsh": ["#4f8cff", "#a9c7ff"],
     "cursor": ["#c3c7d1", "#93c84f"],
     "antigravity": ["#f0a3ff", "#ffd8ff"],
-    "desktop": ["#8b93a7", "#d4d9e3"]
+    "desktop": ["#8b93a7", "#d4d9e3"],
+    "git": ["#6ea8fe", "#b9d2ff"]
   };
 
   function iconSvg(id) {
@@ -978,6 +992,14 @@
     }));
   }
 
+  document.getElementById("git").appendChild(card({
+    id: "git",
+    href: "/git.html",
+    name: "Git и SSH",
+    hint: "ключи и вход в GitHub / GitLab",
+    tag: "Git"
+  }));
+
   const liveCount = document.getElementById("cli-live");
   const search = document.getElementById("search");
   const RECENT_KEY = "agentport:recent";
@@ -1075,6 +1097,10 @@
       key: "app:" + id, id, name, hint, kind: "gui", href, service
     });
   }
+  wsTools.set("app:git", {
+    key: "app:git", id: "git", name: "Git и SSH",
+    hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
+  });
 
   let wsActive = null;
   let wsBuilt = false;
@@ -1178,7 +1204,8 @@
     const nav = document.getElementById("ws-nav");
     const groups = [
       ["ТЕРМИНАЛ", cliTools.map((t) => "cli:" + t[0])],
-      ["ПРИЛОЖЕНИЯ", guiApps.map((t) => "app:" + t[0])]
+      ["ПРИЛОЖЕНИЯ", guiApps.map((t) => "app:" + t[0])],
+      ["НАСТРОЙКИ", ["app:git"]]
     ];
     groups.forEach(([title, keys]) => {
       const wrap = document.createElement("div");

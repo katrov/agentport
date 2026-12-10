@@ -4,10 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 LOCAL=0
+GUI="${GUI:-0}"
 for arg in "$@"; do
   case "$arg" in
     --local) LOCAL=1 ;;
-    *) echo "Неизвестный аргумент: $arg (доступен только --local)"; exit 1 ;;
+    --with-gui) GUI=1 ;;
+    --without-gui) GUI=0 ;;
+    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --without-gui)"; exit 1 ;;
   esac
 done
 
@@ -70,7 +73,7 @@ preflight() {
   local arch mem_mb disk_gb ports ntp docker_enabled
 
   arch="$(uname -m)"
-  if [ "$arch" != "x86_64" ]; then
+  if [ "$arch" != "x86_64" ] && [ "$GUI" = 1 ]; then
     echo "Предупреждение: $arch — GUI-часть (Cursor/Antigravity) собрана только под x86_64."
   fi
 
@@ -127,6 +130,7 @@ ACME_EMAIL=$ACME_EMAIL
 TZ=$TZ
 CADDY_GLOBAL=$CADDY_GLOBAL
 WITH_IDES=$WITH_IDES
+GUI=$GUI
 APP_HOST=$APP_HOST
 CLI_HOST=$CLI_HOST
 GUI_HOST=$GUI_HOST
@@ -189,8 +193,13 @@ window.AGENTPORT_HOSTS = {
 EOF
 chmod 644 portal/hosts.js
 
+PROFILE_ARGS=()
+if [ "$GUI" = 1 ]; then
+  PROFILE_ARGS=(--profile gui)
+fi
+
 echo "Проверяю конфигурацию..."
-docker compose config >/dev/null
+docker compose "${PROFILE_ARGS[@]}" config >/dev/null
 
 if ! docker run --rm -v "$PWD/authelia:/config" authelia/authelia:4.39.28 \
      authelia validate-config >/tmp/agentport-authelia.log 2>&1; then
@@ -208,9 +217,9 @@ fi
 
 echo "Запускаю стек (первая сборка может занять 15–25 минут)..."
 if docker compose up --help 2>&1 | grep -q -- "--wait"; then
-  docker compose up -d --build --wait --wait-timeout 900
+  docker compose "${PROFILE_ARGS[@]}" up -d --build --wait --wait-timeout 900
 else
-  docker compose up -d --build
+  docker compose "${PROFILE_ARGS[@]}" up -d --build
   sleep 20
 fi
 
@@ -292,4 +301,10 @@ else
   Обновление: ./update.sh
   Логи: docker compose logs -f caddy
 EOF
+fi
+
+if [ "$GUI" != 1 ]; then
+  echo
+  echo "GUI не установлен (по умолчанию). Включить:"
+  echo "  docker compose --profile gui up -d --build"
 fi

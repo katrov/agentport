@@ -1,4 +1,4 @@
-.PHONY: up down logs ps backup update initial
+.PHONY: up gui down logs ps backup update initial
 
 up:
 	docker compose up -d --build
@@ -23,3 +23,6 @@ initial:
 
 deploy:
 	./deploy-remote.sh $(HOST) $(DOMAIN) $(EMAIL)
+
+gui:
+	docker compose --profile gui up -d --build

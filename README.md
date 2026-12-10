@@ -20,6 +20,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
 - **Один вход** — Authelia с паролем и TOTP на все поддомены.
 - **Портал** — поиск, недавние, статусы сервисов, кнопки питания, тумблеры агентов.
+- **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного и вход в GitHub / GitLab CLI по device-code.
 - **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
@@ -128,7 +129,8 @@ Authelia проверяет пользователя до того, как за�
 
 ```sh
 sudo ./initial.sh              # Docker, время, swap, sysctl, firewall
-sudo ./initial.sh --install    # и сразу запустить install.sh
+sudo ./initial.sh --install    # и сразу install.sh (без GUI)
+GUI=1 sudo ./initial.sh --install  # сразу с GUI
 ./initial.sh --dry-run         # показать, что будет сделано
 ```
 
@@ -150,7 +152,15 @@ SSH-конфиг скрипт не меняет. Порт SSH определяе
 ```sh
 git clone https://github.com/katrov/agentport.git
 cd agentport
-./install.sh
+./install.sh                 # лёгкий стек: CLI + VS Code + веб, без GUI
+./install.sh --with-gui      # + Cursor, Antigravity и XFCE-десктоп
+```
+
+По умолчанию GUI **не** собирается: это быстрее, легче и не требует x86_64.
+Включить позже можно одной командой:
+
+```sh
+docker compose --profile gui up -d --build
 ```
 
 Скрипт проверит окружение (порты, DNS, NTP, RAM/диск, автозапуск Docker),
@@ -160,7 +170,7 @@ cd agentport
 Неинтерактивно:
 
 ```sh
-DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh
+DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh --with-gui
 ```
 
 ### Что проверяется до старта
@@ -169,7 +179,7 @@ DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./in
 - резолвится ли `DOMAIN`;
 - синхронизировано ли время (важно для TOTP);
 - хватает ли RAM и диска;
-- архитектура — GUI только x86_64;
+- архитектура — GUI только x86_64 (проверяется, если включён `--with-gui`);
 - включён ли Docker в автозапуск;
 - активен ли ufw и открыты ли 80/443.
 
@@ -216,7 +226,8 @@ URL и пароль (один раз).
 Если agentport нужен только на этом компьютере, без сети:
 
 ```sh
-sudo ./install.sh --local
+sudo ./install.sh --local                 # без GUI
+sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 ```
 
 Режим сам:
@@ -422,6 +433,7 @@ authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
 desktop/               webtop + Cursor/Antigravity
 sessions/              API статуса и управления tmux
+git/                   API SSH-ключей и авторизации gh/glab
 power/                 управление контейнерами и автосон
 dsh/, hermes-web/      шлюзы веб-интерфейсов
 ```
