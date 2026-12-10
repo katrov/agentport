@@ -13,6 +13,11 @@
 - GUI вынесен в профиль `gui`; по умолчанию ставится лёгкий стек без десктопа.
 - GUI-контейнер видит общий `/workspace` (ACL для uid 1000); Cursor/Antigravity открывают его.
 - Опциональный SSH (`compose.ssh.yaml`) для Cursor Remote SSH.
+- Шифрованные бэкапы (`BACKUP_PASSPHRASE`, AES-256).
+- Безопасное обновление `--upgrade`/`scripts/upgrade.sh` без сброса секретов.
+- Проверка `.env` (`scripts/check-env.sh`) и аудит секретов (`make audit`).
+- Trivy и Dependabot в CI.
+- Мобильные клавиши, поиск/копирование вывода и загрузка файлов в workspace.
 
 ## v1.0.0 — 2026-12-06
 

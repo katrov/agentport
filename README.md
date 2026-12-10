@@ -183,9 +183,18 @@ DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./in
 - включён ли Docker в автозапуск;
 - активен ли ufw и открыты ли 80/443.
 
+Для автоматических security-обновлений ОС: `ENABLE_UNATTENDED=1 ./initial.sh`.
+
 Если порты заняты или уже есть `.env`, установка остановится.
-Повторная установка поверх — только с `FORCE=1 ./install.sh` (перезапишет секреты
-и сбросит сессии Authelia).
+Для обновления существующей установки используй:
+
+```sh
+./scripts/upgrade.sh
+```
+
+Он добавит новые переменные, перегенерирует конфиги и **не тронет** сессии
+Authelia, 2FA и пароль администратора. `FORCE=1 ./install.sh` — только полная
+переустановка с новыми секретами.
 
 ### DNS
 
@@ -288,6 +297,17 @@ export COMPOSE_FILE=compose.yaml:compose.ssh.yaml
 или запускай update с тем же `-f`. Host-ключи
 лежат в volume `agenthome` и переживают пересоздание контейнера.
 
+### С телефона
+
+В workspace на узком экране появляется панель клавиш: **Esc, Tab, Ctrl+C,
+стрелки, Enter**. Кнопка **Вывод** открывает захваченный текст терминала с
+поиском и копированием, **Файл** загружает файл в `/workspace`.
+
+![Мобильный workspace](docs/mockups/workspace-mobile.png)
+
+Прямая вкладка `cli.DOMAIN` панель не показывает — для телефона используй
+workspace-режим.
+
 ## Общий `/workspace` в GUI
 
 GUI-контейнер монтирует тот же `workspace`, что и CLI-агенты, а Cursor и
@@ -389,10 +409,13 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | Переменная | Назначение |
 |---|---|
 | `DOMAIN`, `ACME_EMAIL` | домен и email для Let's Encrypt |
-| `APP_HOST`…`AUTH_HOST` | хосты сервисов |
+| `APP_HOST`…`AUTH_HOST` | хосты сервисов (включая `CODE_HOST`) |
 | `TZ` | часовой пояс |
 | `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
 | `GLM_API_KEY` | необязательный ключ Z.ai |
+| `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
+| `WITH_IDES` | `0` — GUI без Cursor/Antigravity (ARM Linux) |
+| `SSH_PORT` | порт SSH для Cursor Remote SSH |
 | `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
 
 Пример — [.env.example](.env.example).
@@ -406,6 +429,10 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
   для `desktop`, `dsh`, `hermes`. Он вынесен в отдельную `internal`-сеть,
   куда не подключены контейнеры агентов; универсального Docker API в стеке нет;
 - секреты (`.env`, `authelia/`) не коммитятся и должны иметь `chmod 600`;
+- проверка: `make audit` — права, tracked-файлы, явные ключи;
+- образы и репозиторий сканируются Trivy в CI, обновления зависимостей — Dependabot;
+- SSH для Remote SSH работает только по ключам; порт 2222 лучше не публиковать
+  без firewall/Tailscale;
 - проект рассчитан на одного владельца. Многопользовательской изоляции нет.
 
 Если нашёл уязвимость — [SECURITY.md](SECURITY.md).
@@ -413,11 +440,14 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 ## Эксплуатация
 
 ```sh
-make up        # собрать и запустить
+make up        # собрать и запустить (без GUI)
+make gui       # добавить GUI-десктоп
 make logs      # логи
 make ps        # статус
 make backup    # бэкап
 make update    # обновление с защитой сессий
+make upgrade   # миграция + обновление без сброса секретов
+make audit     # аудит секретов и прав
 ```
 
 ### Обновление и сессии
@@ -430,6 +460,12 @@ make update    # обновление с защитой сессий
 командами `claude --resume`, `codex resume`, `opencode --continue`,
 `kimi --continue`, `hermes --resume`.
 
+Для обновления с миграцией `.env` и конфигов:
+
+```sh
+./scripts/upgrade.sh
+```
+
 ### Бэкап и восстановление
 
 ```sh
@@ -437,6 +473,16 @@ make update    # обновление с защитой сессий
 KEEP=14 BACKUP_DIR=/mnt/bak ./backup.sh
 CONFIRM=1 ./restore.sh backups/20261206-120000
 ```
+
+Шифрованный бэкап (AES-256, пароль не хранится в репозитории):
+
+```sh
+BACKUP_PASSPHRASE='длинный пароль' ./backup.sh
+BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/20261206-120000
+```
+
+Файлы получают расширение `.tgz.enc`. Пароль храни отдельно от бэкапа.
+Без пароля restore зашифрованных файлов откажется работать.
 
 ### Автосон
 

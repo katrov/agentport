@@ -1,5 +1,6 @@
 Port 22
 HostKey /root/.ssh-host/ssh_host_ed25519_key
+StrictModes no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password

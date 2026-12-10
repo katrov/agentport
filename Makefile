@@ -1,4 +1,4 @@
-.PHONY: up gui down logs ps backup update initial
+.PHONY: up gui down logs ps backup update upgrade audit initial
 
 up:
 	docker compose up -d --build
@@ -17,6 +17,12 @@ backup:
 
 update:
 	./update.sh
+
+upgrade:
+	./scripts/upgrade.sh
+
+audit:
+	./scripts/audit-secrets.sh
 
 initial:
 	./initial.sh

@@ -468,10 +468,73 @@
     body.ws-collapsed .ws-brand { justify-content: flex-start; padding: 14px 12px 12px; }
     body.ws-collapsed .ws-item { justify-content: flex-start; padding: 8px 10px; }
     body.ws-collapsed .ws-group__title { height: auto; padding: 0 10px 6px; margin: 8px 0 4px; background: none; color: #8f93a0; }
-    .ws-actions .ws-btn { padding: 7px 8px; }
+    .ws-top {
+      height: auto; flex: 0 0 auto; flex-wrap: wrap;
+      gap: 8px; padding: 8px 10px;
+    }
+    .ws-title { flex: 1 1 auto; }
+    .ws-title h2 { font-size: .85rem; }
+    .ws-title span { display: none; }
+    .ws-badge { display: none; }
+    .ws-actions {
+      flex: 1 1 100%; margin-left: 0;
+      justify-content: flex-end; gap: 6px;
+    }
+    .ws-actions .ws-btn { padding: 6px 7px; font-size: .65rem; }
     .ws-actions .ws-btn#ws-open { display: none; }
   }
 
+
+  .ws-keys {
+    position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+    display: none; gap: 6px; flex-wrap: wrap; justify-content: center;
+    max-width: calc(100% - 32px);
+    padding: 8px; background: var(--panel);
+    border: 3px solid var(--line); border-radius: 4px;
+    box-shadow: 4px 4px 0 rgba(0,0,0,.35); z-index: 4;
+  }
+  .ws-keys.is-on { display: flex; }
+  .ws-keys button {
+    min-width: 40px; height: 36px;
+    font-family: var(--font); font-size: .8rem;
+    color: var(--ink); background: var(--panel-hover);
+    border: 2px solid var(--line); border-radius: 3px;
+    cursor: pointer;
+  }
+  .ws-keys button:active { background: var(--accent); color: #1b2410; }
+  @media (min-width: 761px) { .ws-keys { display: none !important; } }
+
+  .ws-modal {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.6); padding: 20px;
+  }
+  .ws-modal__box {
+    width: min(900px, 100%); max-height: 80vh;
+    display: flex; flex-direction: column;
+    background: #2b2b31; border: 3px solid var(--line); border-radius: 4px;
+    box-shadow: 8px 8px 0 rgba(0,0,0,.35);
+  }
+  .ws-modal__box header {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 10px; border-bottom: 2px solid var(--line);
+  }
+  .ws-modal__box header strong { font-family: var(--font); margin-right: auto; }
+  .ws-modal__box input {
+    flex: 1 1 160px; min-width: 120px;
+    background: #1d1d22; color: var(--ink);
+    border: 2px solid var(--line); border-radius: 3px; padding: 7px 9px;
+  }
+  .ws-modal__box pre {
+    margin: 0; padding: 14px; overflow: auto; flex: 1;
+    font: 12px/1.55 var(--mono); color: #d7dbe2; white-space: pre-wrap;
+  }
+  .ws-toast {
+    position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
+    background: var(--panel); border: 3px solid var(--line); border-radius: 4px;
+    padding: 10px 14px; color: var(--ink); z-index: 45;
+    box-shadow: 4px 4px 0 rgba(0,0,0,.35); font-size: .85rem;
+  }
 </style>
 </head>
 <body>
@@ -546,6 +609,8 @@
       </div>
       <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
       <div class="ws-actions">
+        <button class="ws-btn" id="ws-output" type="button" hidden>Вывод</button>
+        <label class="ws-btn" id="ws-upload-label" hidden>Файл<input id="ws-upload" type="file" hidden></label>
         <button class="ws-btn" id="ws-power" type="button" hidden>Питание</button>
         <a class="ws-btn" id="ws-open" href="#" target="_blank" rel="noopener" hidden>↗ В новой вкладке</a>
         <button class="ws-btn ws-btn--accent" id="ws-grid" type="button">▦ Сетка</button>
@@ -558,8 +623,31 @@
         <p>Агент или приложение откроется здесь, без перезагрузки страницы.<br>Сайдбар можно свернуть до иконок.</p>
       </div>
       <div class="ws-frames" id="ws-frames"></div>
+      <div class="ws-keys" id="ws-keys">
+        <button type="button" data-key="esc">Esc</button>
+        <button type="button" data-key="tab">Tab</button>
+        <button type="button" data-key="ctrl-c">Ctrl+C</button>
+        <button type="button" data-key="up">↑</button>
+        <button type="button" data-key="down">↓</button>
+        <button type="button" data-key="left">←</button>
+        <button type="button" data-key="right">→</button>
+        <button type="button" data-key="enter">Enter</button>
+      </div>
     </div>
   </section>
+
+  <div class="ws-modal" id="ws-modal" hidden>
+    <div class="ws-modal__box">
+      <header>
+        <strong>Вывод терминала</strong>
+        <input id="ws-output-search" type="search" placeholder="Поиск…" autocomplete="off">
+        <button class="ws-btn" id="ws-output-copy" type="button">Копировать</button>
+        <button class="ws-btn" id="ws-output-close" type="button">×</button>
+      </header>
+      <pre id="ws-output-text"></pre>
+    </div>
+  </div>
+  <div class="ws-toast" id="ws-toast" hidden></div>
 </div>
 
 <script src="/hosts.js"></script>
@@ -1123,6 +1211,9 @@
       badge.hidden = true;
       power.hidden = true;
       open.hidden = true;
+      document.getElementById("ws-output").hidden = true;
+      document.getElementById("ws-upload-label").hidden = true;
+      document.getElementById("ws-keys").classList.remove("is-on");
       return;
     }
     const on = wsIsOn(t);
@@ -1135,6 +1226,11 @@
     power.textContent = on ? "Выключить" : "Включить";
     open.hidden = false;
     open.href = t.href;
+
+    const isCli = t.kind === "cli";
+    document.getElementById("ws-output").hidden = !isCli;
+    document.getElementById("ws-upload-label").hidden = !isCli;
+    document.getElementById("ws-keys").classList.toggle("is-on", isCli);
     document.getElementById("ws-app-title").textContent = t.name;
     document.getElementById("ws-app-sub").textContent = t.kind === "cli"
       ? "tmux-сессия · " + t.hint
@@ -1260,6 +1356,86 @@
     document.body.classList.toggle("ws-collapsed", value);
     localStorage.setItem(WS_COLLAPSE_KEY, value ? "1" : "0");
   }
+
+
+  function wsToast(message) {
+    const el = document.getElementById("ws-toast");
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(wsToast._t);
+    wsToast._t = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+
+  async function wsSendKey(key) {
+    if (!wsActive || wsActive.kind !== "cli") return;
+    try {
+      await fetch("/api/sessions/send?name=" + encodeURIComponent(wsActive.id) +
+        "&key=" + encodeURIComponent(key), {method: "POST"});
+    } catch (e) {
+      wsToast("Не удалось отправить клавишу");
+    }
+  }
+
+  document.querySelectorAll("#ws-keys [data-key]").forEach((btn) => {
+    btn.addEventListener("click", () => wsSendKey(btn.dataset.key));
+  });
+
+  let wsOutputRaw = "";
+
+  function renderOutput() {
+    const q = document.getElementById("ws-output-search").value.trim().toLowerCase();
+    const lines = wsOutputRaw.split("\n");
+    const filtered = q ? lines.filter((line) => line.toLowerCase().includes(q)) : lines;
+    document.getElementById("ws-output-text").textContent = filtered.join("\n");
+  }
+
+  document.getElementById("ws-output").addEventListener("click", async () => {
+    if (!wsActive || wsActive.kind !== "cli") return;
+    try {
+      const res = await fetch("/api/sessions/capture?name=" +
+        encodeURIComponent(wsActive.id) + "&lines=3000", {cache: "no-store"});
+      const data = await res.json();
+      wsOutputRaw = data.output || "";
+      document.getElementById("ws-output-search").value = "";
+      renderOutput();
+      document.getElementById("ws-modal").hidden = false;
+    } catch (e) {
+      wsToast("Не удалось получить вывод");
+    }
+  });
+  document.getElementById("ws-output-close").addEventListener("click", () => {
+    document.getElementById("ws-modal").hidden = true;
+  });
+  document.getElementById("ws-modal").addEventListener("click", (event) => {
+    if (event.target.id === "ws-modal") document.getElementById("ws-modal").hidden = true;
+  });
+  document.getElementById("ws-output-search").addEventListener("input", renderOutput);
+  document.getElementById("ws-output-copy").addEventListener("click", async () => {
+    const text = document.getElementById("ws-output-text").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      wsToast("Скопировано");
+    } catch (e) {
+      wsToast("Браузер не дал доступ к буферу");
+    }
+  });
+
+  document.getElementById("ws-upload").addEventListener("change", async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const res = await fetch("/api/sessions/upload?name=" + encodeURIComponent(file.name), {
+        method: "PUT",
+        body: file
+      });
+      const data = await res.json();
+      if (data.status === "ok") wsToast("Загружено: " + data.path);
+      else wsToast("Ошибка загрузки: " + (data.message || res.status));
+    } catch (e) {
+      wsToast("Ошибка загрузки файла");
+    }
+  });
 
   document.getElementById("to-workspace").addEventListener("click", () => setView("workspace"));
   document.getElementById("ws-grid").addEventListener("click", () => setView("grid"));

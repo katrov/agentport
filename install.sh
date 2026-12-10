@@ -4,15 +4,21 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 LOCAL=0
+UPGRADE=0
 GUI="${GUI:-0}"
 for arg in "$@"; do
   case "$arg" in
     --local) LOCAL=1 ;;
     --with-gui) GUI=1 ;;
     --without-gui) GUI=0 ;;
-    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --without-gui)"; exit 1 ;;
+    --upgrade) UPGRADE=1 ;;
+    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --without-gui, --upgrade)"; exit 1 ;;
   esac
 done
+
+if [ "$UPGRADE" = 1 ]; then
+  exec ./scripts/upgrade.sh
+fi
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Нужен $1"; exit 1; }; }
 need docker
@@ -30,6 +36,7 @@ ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 TZ="${TZ:-Europe/Moscow}"
 CADDY_GLOBAL="${CADDY_GLOBAL:-}"
 WITH_IDES="${WITH_IDES:-1}"
+SSH_PORT="${SSH_PORT:-2222}"
 
 if [ "$LOCAL" = 1 ]; then
   DOMAIN="${DOMAIN:-agentport.localhost}"
@@ -56,7 +63,8 @@ case "$ACME_EMAIL" in *@*.*) ;; *) echo "Некорректный email: $ACME_E
 if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
   echo "В каталоге уже есть .env — похоже, agentport уже установлен."
   echo "Повторная установка перезапишет секреты и сбросит сессии Authelia."
-  echo "Если это действительно нужно: FORCE=1 ./install.sh"
+  echo "Безопасное обновление: ./scripts/upgrade.sh"
+  echo "Полная переустановка с новыми секретами: FORCE=1 ./install.sh"
   exit 1
 fi
 
@@ -131,6 +139,7 @@ TZ=$TZ
 CADDY_GLOBAL=$CADDY_GLOBAL
 WITH_IDES=$WITH_IDES
 GUI=$GUI
+SSH_PORT=$SSH_PORT
 APP_HOST=$APP_HOST
 CLI_HOST=$CLI_HOST
 GUI_HOST=$GUI_HOST
@@ -142,6 +151,7 @@ AUTH_HOST=$AUTH_HOST
 HERMES_WEB_PASSWORD=$HERMES_WEB_PASSWORD
 EOF
 chmod 600 .env
+bash scripts/check-env.sh
 
 SESSION_SECRET="$(openssl rand -hex 32)"
 STORAGE_KEY="$(openssl rand -base64 32)"

@@ -11,6 +11,8 @@ cd "$PROJECT_DIR"
 
 KEEP="${KEEP:-7}"
 ONLY="${ONLY:-}"
+BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-}"
+export BACKUP_PASSPHRASE
 DEST_ROOT="${BACKUP_DIR:-$PROJECT_DIR/backups}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$DEST_ROOT/$STAMP"
@@ -30,22 +32,36 @@ for vol in $(printf '%s' "$CONFIG" | jq -r '.volumes | keys[]'); do
   if ! docker volume inspect "$full" >/dev/null 2>&1; then
     continue
   fi
-  docker run --rm -v "$full:/data:ro" -v "$OUT:/backup" alpine \
-    sh -c "cd /data && tar czf /backup/${vol}.tgz ."
+  if [ -n "$BACKUP_PASSPHRASE" ]; then
+    docker run --rm -v "$full:/data:ro" alpine tar czf - -C /data . | \
+      openssl enc -aes-256-cbc -salt -pbkdf2 -pass env:BACKUP_PASSPHRASE > "$OUT/${vol}.tgz.enc"
+    chmod 600 "$OUT/${vol}.tgz.enc"
+  else
+    docker run --rm -v "$full:/data:ro" -v "$OUT:/backup" alpine \
+      sh -c "cd /data && tar czf /backup/${vol}.tgz ."
+  fi
   echo "  volume: $vol"
 done
 
 FILES=()
-for f in compose.yaml Caddyfile portal authelia tools.conf tmux.conf \
-         Dockerfile desktop dsh sessions hermes-web auth-proxy scripts .env; do
+for f in compose.yaml compose.ssh.yaml Caddyfile portal authelia tools.conf tmux.conf \
+         Dockerfile desktop dsh sessions hermes-web auth-proxy scripts ssh/sshd_config .env; do
   [ -e "$f" ] && FILES+=("$f")
 done
 
 if [ "${#FILES[@]}" -gt 0 ] && [ -z "$ONLY" ]; then
   # от root: часть файлов Authelia принадлежит nobody и недоступна хосту
-  docker run --rm -v "$PROJECT_DIR:/src:ro" -v "$OUT:/backup" alpine \
-    sh -c 'cd /src && tar czf /backup/config.tgz --exclude=backups --exclude=.docker "$@"' \
-    sh "${FILES[@]}"
+  if [ -n "$BACKUP_PASSPHRASE" ]; then
+    docker run --rm -v "$PROJECT_DIR:/src:ro" alpine \
+      sh -c 'cd /src && tar czf - --exclude=backups --exclude=.docker "$@"' \
+      sh "${FILES[@]}" | \
+      openssl enc -aes-256-cbc -salt -pbkdf2 -pass env:BACKUP_PASSPHRASE > "$OUT/config.tgz.enc"
+    chmod 600 "$OUT/config.tgz.enc"
+  else
+    docker run --rm -v "$PROJECT_DIR:/src:ro" -v "$OUT:/backup" alpine \
+      sh -c 'cd /src && tar czf /backup/config.tgz --exclude=backups --exclude=.docker "$@"' \
+      sh "${FILES[@]}"
+  fi
   echo "  config: ${#FILES[@]} entries"
 fi
 

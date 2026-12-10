@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Добавляет новые ключи в .env и перегенерирует конфиги, не меняя секреты.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ENV_FILE=.env
+[ -f "$ENV_FILE" ] || { echo "Нет .env — это не обновление" >&2; exit 1; }
+
+get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
+set_key() {
+  local key="$1" value="$2"
+  if grep -q "^${key}=" "$ENV_FILE"; then
+    sed -i "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"
+  fi
+}
+
+DOMAIN="$(get DOMAIN)"
+APP_HOST="$(get APP_HOST)"; APP_HOST="${APP_HOST:-$DOMAIN}"
+CLI_HOST="$(get CLI_HOST)"; CLI_HOST="${CLI_HOST:-cli.$DOMAIN}"
+GUI_HOST="$(get GUI_HOST)"; GUI_HOST="${GUI_HOST:-gui.$DOMAIN}"
+DSH_HOST="$(get DSH_HOST)"; DSH_HOST="${DSH_HOST:-dsh.$DOMAIN}"
+FILES_HOST="$(get FILES_HOST)"; FILES_HOST="${FILES_HOST:-files.$DOMAIN}"
+HERMES_HOST="$(get HERMES_HOST)"; HERMES_HOST="${HERMES_HOST:-hermes.$DOMAIN}"
+CODE_HOST="$(get CODE_HOST)"; CODE_HOST="${CODE_HOST:-code.$DOMAIN}"
+AUTH_HOST="$(get AUTH_HOST)"; AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
+GUI="$(get GUI)"; GUI="${GUI:-1}"
+WITH_IDES="$(get WITH_IDES)"; WITH_IDES="${WITH_IDES:-1}"
+SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
+CADDY_GLOBAL="$(get CADDY_GLOBAL)"
+ACME_EMAIL="$(get ACME_EMAIL)"
+TZ="$(get TZ)"; TZ="${TZ:-Europe/Moscow}"
+
+set_key CODE_HOST "$CODE_HOST"
+set_key GUI "$GUI"
+set_key WITH_IDES "$WITH_IDES"
+set_key SSH_PORT "$SSH_PORT"
+chmod 600 "$ENV_FILE"
+
+[ -f authelia/configuration.yml ] || { echo "Нет authelia/configuration.yml" >&2; exit 1; }
+SESSION="$(sed -n "s/^  secret: '\(.*\)'/\1/p" authelia/configuration.yml | head -1)"
+STORAGE="$(sed -n "s/^  encryption_key: '\(.*\)'/\1/p" authelia/configuration.yml | head -1)"
+[ -n "$SESSION" ] || { echo "Не удалось извлечь session secret" >&2; exit 1; }
+[ -n "$STORAGE" ] || { echo "Не удалось извлечь storage key" >&2; exit 1; }
+
+sed -e "s|__DOMAIN__|$DOMAIN|g" \
+    -e "s|__APP_HOST__|$APP_HOST|g" \
+    -e "s|__CLI_HOST__|$CLI_HOST|g" \
+    -e "s|__GUI_HOST__|$GUI_HOST|g" \
+    -e "s|__DSH_HOST__|$DSH_HOST|g" \
+    -e "s|__FILES_HOST__|$FILES_HOST|g" \
+    -e "s|__HERMES_HOST__|$HERMES_HOST|g" \
+    -e "s|__CODE_HOST__|$CODE_HOST|g" \
+    -e "s|__AUTH_HOST__|$AUTH_HOST|g" \
+    -e "s|__SESSION_SECRET__|$SESSION|g" \
+    -e "s|__STORAGE_KEY__|$STORAGE|g" \
+    authelia/configuration.yml.tpl > authelia/configuration.yml
+chmod 600 authelia/configuration.yml
+
+cat > portal/hosts.js <<EOF
+window.AGENTPORT_HOSTS = {
+  app: "$APP_HOST",
+  cli: "$CLI_HOST",
+  gui: "$GUI_HOST",
+  dsh: "$DSH_HOST",
+  files: "$FILES_HOST",
+  hermes: "$HERMES_HOST",
+  code: "$CODE_HOST",
+  auth: "$AUTH_HOST"
+};
+EOF
+chmod 644 portal/hosts.js
+
+bash scripts/check-env.sh
+echo "Конфигурация обновлена без смены секретов."
