@@ -1,0 +1,6 @@
+# Опциональный SSH для Cursor Remote SSH.
+#   docker compose -f compose.yaml -f compose.ssh.yaml up -d shell
+services:
+  shell:
+    ports:
+      - "${SSH_PORT:-2222}:22"

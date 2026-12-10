@@ -11,6 +11,8 @@
 - VS Code в браузере: OpenVSCode Server на `code.DOMAIN` с общим `/workspace`.
 - macOS-поддержка удалена: проект ориентирован на Linux.
 - GUI вынесен в профиль `gui`; по умолчанию ставится лёгкий стек без десктопа.
+- GUI-контейнер видит общий `/workspace` (ACL для uid 1000); Cursor/Antigravity открывают его.
+- Опциональный SSH (`compose.ssh.yaml`) для Cursor Remote SSH.
 
 ## v1.0.0 — 2026-12-06
 

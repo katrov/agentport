@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       tmux git curl ca-certificates ripgrep jq less nano sudo procps \
       openssh-client python3 python3-pip python3-venv unzip xz-utils \
-      bash-completion tini locales \
+      bash-completion tini locales acl openssh-server \
  && rm -rf /var/lib/apt/lists/*
 
 # ttyd — веб-терминал, бинарник под архитектуру сервера
@@ -65,6 +65,7 @@ RUN CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
 ENV PATH="/root/.local/bin:${PATH}"
 
 COPY bin/open-url /usr/local/bin/open-url
+COPY ssh/sshd_config /etc/ssh/sshd_config.d/agentport.conf
 COPY agent-launcher /usr/local/bin/agent-launcher
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh

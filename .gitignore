@@ -17,3 +17,5 @@ __pycache__/
 
 # демо-мусор
 demo/backups/
+
+ssh/authorized_keys

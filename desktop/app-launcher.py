@@ -22,8 +22,8 @@ BROWSER = (
 )
 
 APPS = {
-    "cursor": ["/usr/bin/cursor", "--no-sandbox"],
-    "antigravity": ["/usr/bin/antigravity", "--no-sandbox"],
+    "cursor": ["/usr/bin/cursor", "--no-sandbox", "/workspace"],
+    "antigravity": ["/usr/bin/antigravity", "--no-sandbox", "/workspace"],
 }
 if BROWSER:
     APPS["browser"] = [

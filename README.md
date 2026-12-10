@@ -244,6 +244,63 @@ sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
 RHEL/Fedora). Проект рассчитан на Linux.
 
+## Cursor Remote SSH
+
+Опциональный SSH-доступ к контейнеру `shell` — для Cursor на ноутбуке, без
+видеопотока и браузера.
+
+1. Сгенерируй ключ и положи публичную часть:
+
+   ```sh
+   ssh-keygen -t ed25519 -f ~/.ssh/agentport -N ""
+   mkdir -p ssh
+   cp ~/.ssh/agentport.pub ssh/authorized_keys
+   ```
+
+   `ssh/authorized_keys` в `.gitignore` и в образ не попадает.
+
+2. Подними shell с SSH-портом:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.ssh.yaml up -d shell
+   ```
+
+3. Проверь вход:
+
+   ```sh
+   ssh -p 2222 root@DOMAIN
+   ```
+
+4. В Cursor: **Remote SSH** → `root@DOMAIN:2222` → открой `/workspace`.
+
+SSH работает только по ключам, пароль отключён, root — только с ключом.
+Порт 2222 лучше не публиковать в интернет без firewall/Tailscale: это
+полноценный root-доступ к контейнеру.
+
+`sshd` стартует только если `ssh/authorized_keys` не пуст.
+
+Чтобы `update.sh` не пересоздал shell без SSH-порта, экспортируй:
+
+```sh
+export COMPOSE_FILE=compose.yaml:compose.ssh.yaml
+```
+
+или запускай update с тем же `-f`. Host-ключи
+лежат в volume `agenthome` и переживают пересоздание контейнера.
+
+## Общий `/workspace` в GUI
+
+GUI-контейнер монтирует тот же `workspace`, что и CLI-агенты, а Cursor и
+Antigravity запускаются с папкой `/workspace`.
+
+Файлы создаются от root, поэтому shell-контейнер при старте выдаёт uid 1000
+(`abc`) ACL на `/workspace` и default ACL на каталоги. Если файловая система
+не поддерживает ACL, GUI-редактор сможет читать, но не писать — проверь:
+
+```sh
+getfacl /workspace
+```
+
 ## Доступ из локальной сети
 
 Если agentport стоит на домашнем компьютере и нужен доступ только с устройств

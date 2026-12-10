@@ -1,0 +1,10 @@
+Port 22
+HostKey /root/.ssh-host/ssh_host_ed25519_key
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+AuthorizedKeysFile /root/.ssh/authorized_keys
+AllowTcpForwarding yes
+X11Forwarding no
+ClientAliveInterval 60
