@@ -9,6 +9,7 @@
 - режим одного ПК: `install.sh --local`, локальный CA и автоматическое доверие в системе и браузерах.
 - второй режим портала: workspace с сайдбаром, сворачиванием и iframe.
 - VS Code в браузере: OpenVSCode Server на `code.DOMAIN` с общим `/workspace`.
+- macOS: `install.sh --local` ставит CA в Keychain; `WITH_IDES=0` для Apple Silicon без Cursor/Antigravity.
 
 ## v1.0.0 — 2026-12-06
 

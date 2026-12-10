@@ -137,7 +137,10 @@ services:
 
   desktop:
     image: ${DESKTOP_IMAGE:-agentport-desktop:local}
-    build: ./desktop
+    build:
+      context: ./desktop
+      args:
+        WITH_IDES: ${WITH_IDES:-1}
     restart: unless-stopped
     logging:
       driver: json-file
