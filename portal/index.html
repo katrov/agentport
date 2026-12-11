@@ -486,22 +486,39 @@
 
 
   .ws-keys {
-    position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
-    display: none; gap: 6px; flex-wrap: wrap; justify-content: center;
-    max-width: calc(100% - 32px);
-    padding: 8px; background: var(--panel);
-    border: 3px solid var(--line); border-radius: 4px;
-    box-shadow: 4px 4px 0 rgba(0,0,0,.35); z-index: 4;
+    position: absolute; left: 50%; bottom: 12px;
+    transform: translate(calc(-50% + var(--kx, 0px)), var(--ky, 0px));
+    display: none; flex-direction: column; gap: 2px;
+    max-width: calc(100% - 16px);
+    padding: 3px 5px 4px; background: var(--panel);
+    border: 2px solid var(--line); border-radius: 4px;
+    box-shadow: 3px 3px 0 rgba(0,0,0,.35); z-index: 5;
+    touch-action: none; user-select: none;
   }
   .ws-keys.is-on { display: flex; }
+  .ws-keys__handle {
+    height: 13px; width: 64px; margin: 0 auto 1px;
+    cursor: grab; touch-action: none;
+    background:
+      radial-gradient(circle, #7d818c 1px, transparent 1.5px) center / 8px 8px repeat-x;
+    opacity: .8;
+  }
+  .ws-keys__handle:active { cursor: grabbing; }
+  .ws-keys__row { display: flex; flex-wrap: nowrap; gap: 3px; }
   .ws-keys button {
-    min-width: 40px; height: 36px;
-    font-family: var(--font); font-size: .8rem;
+    min-width: 32px; height: 29px; padding: 0 5px;
+    font-family: var(--font); font-size: .72rem; line-height: 1;
     color: var(--ink); background: var(--panel-hover);
     border: 2px solid var(--line); border-radius: 3px;
     cursor: pointer;
   }
+  .ws-keys button[data-key="ctrl-c"] { min-width: 38px; }
+  .ws-keys button[data-key="enter"] { min-width: 43px; }
   .ws-keys button:active { background: var(--accent); color: #1b2410; }
+  @media (max-width: 360px) {
+    .ws-keys { max-width: calc(100% - 8px); padding: 2px 3px 3px; }
+    .ws-keys button { min-width: 28px; padding: 0 3px; font-size: .66rem; }
+  }
   @media (min-width: 761px) { .ws-keys { display: none !important; } }
 
   .ws-modal {
@@ -624,14 +641,17 @@
       </div>
       <div class="ws-frames" id="ws-frames"></div>
       <div class="ws-keys" id="ws-keys">
-        <button type="button" data-key="esc">Esc</button>
-        <button type="button" data-key="tab">Tab</button>
-        <button type="button" data-key="ctrl-c">Ctrl+C</button>
-        <button type="button" data-key="up">↑</button>
-        <button type="button" data-key="down">↓</button>
-        <button type="button" data-key="left">←</button>
-        <button type="button" data-key="right">→</button>
-        <button type="button" data-key="enter">Enter</button>
+        <span class="ws-keys__handle" id="ws-keys-handle" title="Перетащи панель, двойной тап — сброс"></span>
+        <div class="ws-keys__row">
+          <button type="button" data-key="esc">Esc</button>
+          <button type="button" data-key="tab">Tab</button>
+          <button type="button" data-key="ctrl-c">C-c</button>
+          <button type="button" data-key="left">←</button>
+          <button type="button" data-key="down">↓</button>
+          <button type="button" data-key="up">↑</button>
+          <button type="button" data-key="right">→</button>
+          <button type="button" data-key="enter">Enter</button>
+        </div>
       </div>
     </div>
   </section>
@@ -1389,6 +1409,77 @@
     document.getElementById("ws-output-text").textContent = filtered.join("\n");
   }
 
+
+  const wsKeys = document.getElementById("ws-keys");
+  const wsKeysHandle = document.getElementById("ws-keys-handle");
+  let wsKeysPos = { kx: 0, ky: 0 };
+  let wsKeysDrag = null;
+
+  function wsKeysClamp(pos) {
+    const body = wsKeys.parentElement;
+    if (!body || !wsKeys.offsetWidth) return pos;
+    const maxX = Math.max(0, (body.clientWidth - wsKeys.offsetWidth) / 2 - 8);
+    const maxY = Math.max(0, body.clientHeight - wsKeys.offsetHeight - 16);
+    return {
+      kx: Math.min(maxX, Math.max(-maxX, pos.kx)),
+      ky: Math.min(0, Math.max(-maxY, pos.ky))
+    };
+  }
+
+  function wsKeysApply(pos) {
+    wsKeysPos = wsKeysClamp(pos);
+    wsKeys.style.setProperty("--kx", wsKeysPos.kx + "px");
+    wsKeys.style.setProperty("--ky", wsKeysPos.ky + "px");
+  }
+
+  function wsKeysSave() {
+    try { localStorage.setItem("agentport.keys.pos", JSON.stringify(wsKeysPos)); } catch (e) {}
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem("agentport.keys.pos") || "null");
+    if (saved && Number.isFinite(saved.kx) && Number.isFinite(saved.ky)) wsKeysPos = saved;
+  } catch (e) {}
+
+  wsKeys.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("button")) return;
+    event.preventDefault();
+    wsKeys.setPointerCapture(event.pointerId);
+    wsKeysDrag = { x: event.clientX, y: event.clientY, base: { ...wsKeysPos } };
+    wsKeysHandle.style.cursor = "grabbing";
+  });
+
+  wsKeys.addEventListener("pointermove", (event) => {
+    if (!wsKeysDrag) return;
+    event.preventDefault();
+    wsKeysApply({
+      kx: wsKeysDrag.base.kx + event.clientX - wsKeysDrag.x,
+      ky: wsKeysDrag.base.ky + event.clientY - wsKeysDrag.y
+    });
+  });
+
+  function wsKeysEnd() {
+    if (!wsKeysDrag) return;
+    wsKeysDrag = null;
+    wsKeysHandle.style.cursor = "";
+    wsKeysSave();
+  }
+  wsKeys.addEventListener("pointerup", wsKeysEnd);
+  wsKeys.addEventListener("pointercancel", wsKeysEnd);
+
+  wsKeys.addEventListener("dblclick", (event) => {
+    if (event.target.closest("button")) return;
+    wsKeysApply({ kx: 0, ky: 0 });
+    wsKeysSave();
+  });
+
+  window.addEventListener("resize", () => wsKeysApply(wsKeysPos));
+
+  // восстановить позицию после появления панели
+  const wsKeysObserver = new MutationObserver(() => {
+    if (wsKeys.classList.contains("is-on")) wsKeysApply(wsKeysPos);
+  });
+  wsKeysObserver.observe(wsKeys, { attributes: true, attributeFilter: ["class"] });
   document.getElementById("ws-output").addEventListener("click", async () => {
     if (!wsActive || wsActive.kind !== "cli") return;
     try {
