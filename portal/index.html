@@ -1480,6 +1480,7 @@
     if (wsKeys.classList.contains("is-on")) wsKeysApply(wsKeysPos);
   });
   wsKeysObserver.observe(wsKeys, { attributes: true, attributeFilter: ["class"] });
+  wsKeysApply(wsKeysPos);
   document.getElementById("ws-output").addEventListener("click", async () => {
     if (!wsActive || wsActive.kind !== "cli") return;
     try {
