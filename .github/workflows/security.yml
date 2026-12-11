@@ -43,3 +43,6 @@ jobs:
           severity: CRITICAL
           exit-code: "1"
           ignore-unfixed: true
+          # bundled handlebars@1.0.0 в gitpod/openvscode-server (upstream),
+          # см. .github/trivyignore с датой пересмотра
+          trivyignores: .github/trivyignore

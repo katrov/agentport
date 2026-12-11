@@ -1,0 +1,8 @@
+# Bundled handlebars@1.0.0 inside gitpod/openvscode-server (upstream image).
+# 1.105.1 is the latest stable tag; the image hasn't been rebuilt with a
+# patched handlebars. Deployment is single-owner behind Authelia and does not
+# compile untrusted templates. Revisit when a newer openvscode-server image is
+# published or the dependency is removed upstream.
+CVE-2019-19919 exp:2027-06-01
+CVE-2021-23369 exp:2027-06-01
+CVE-2021-23383 exp:2027-06-01
