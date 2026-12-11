@@ -37,6 +37,7 @@ jobs:
           - sigoden/dufs:v0.47.0
           - gitpod/openvscode-server:1.105.1
     steps:
+      - uses: actions/checkout@v7
       - uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: ${{ matrix.image }}
