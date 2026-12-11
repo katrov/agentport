@@ -1,0 +1,24 @@
+#!/bin/sh
+# agentport-status — выставляет статус текущей tmux-сессии для портала.
+#
+# Вызывается хуками агентов:
+#   agentport-status working   # агент обрабатывает запрос
+#   agentport-status waiting   # ждёт ответа/разрешения пользователя
+#   agentport-status done      # закончил ход, простаивает
+#   agentport-status unknown   # сброс
+#
+# Сессию определяет сам (через tmux), API — sessions-сервис в том же
+# контейнере. Ошибки глушим: статус не должен ломать агента.
+
+state="${1:-unknown}"
+case "$state" in
+  working|waiting|done|unknown) ;;
+  *) state="unknown" ;;
+esac
+
+session="${AGENTPORT_SESSION:-}"
+[ -n "$session" ] || session="$(tmux display-message -p '#S' 2>/dev/null || true)"
+[ -n "$session" ] || exit 0
+
+api="${AGENTPORT_API:-http://127.0.0.1:8092}"
+curl -fsS -m 2 -X POST "$api/api/status?name=${session}&state=${state}" >/dev/null 2>&1 || true

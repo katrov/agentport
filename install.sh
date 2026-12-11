@@ -6,13 +6,19 @@ cd "$(dirname "$0")"
 LOCAL=0
 UPGRADE=0
 GUI="${GUI:-0}"
+NO_WIZARD=0
+DRY_RUN=0
+ASSUME_YES=0
 for arg in "$@"; do
   case "$arg" in
     --local) LOCAL=1 ;;
     --with-gui) GUI=1 ;;
     --without-gui) GUI=0 ;;
     --upgrade) UPGRADE=1 ;;
-    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --without-gui, --upgrade)"; exit 1 ;;
+    --no-wizard) NO_WIZARD=1 ;;
+    --dry-run) DRY_RUN=1 ;;
+    --yes|-y) ASSUME_YES=1 ;;
+    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --without-gui, --upgrade, --no-wizard, --dry-run, --yes)"; exit 1 ;;
   esac
 done
 
@@ -29,26 +35,65 @@ command -v jq >/dev/null 2>&1 || echo "Предупреждение: jq не н�
 docker info >/dev/null 2>&1 || { echo "Docker daemon не запущен или нет доступа к /var/run/docker.sock"; exit 1; }
 umask 077
 
+# ---------- интерактивный мастер ----------
+# В терминале (и если конфигурация не задана через переменные окружения)
+# запускается мастер из scripts/setup-wizard.sh. Отключить: --no-wizard.
+source ./scripts/setup-wizard.sh
+
 DOMAIN="${DOMAIN:-}"
 ACME_EMAIL="${ACME_EMAIL:-}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
-TZ="${TZ:-Europe/Moscow}"
+TZ="${TZ:-}"
 CADDY_GLOBAL="${CADDY_GLOBAL:-}"
 WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="${SSH_PORT:-2222}"
 
-if [ "$LOCAL" = 1 ]; then
-  DOMAIN="${DOMAIN:-agentport.localhost}"
-  ACME_EMAIL="${ACME_EMAIL:-admin@localhost}"
-  CADDY_GLOBAL="local_certs"
+INTERACTIVE=0
+if [ "$NO_WIZARD" != 1 ] && [ "${AGENTPORT_NONINTERACTIVE:-0}" != 1 ] && [ -t 0 ] && [ -t 1 ]; then
+  if [ -z "$DOMAIN" ] || [ -z "$ACME_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
+    INTERACTIVE=1
+  fi
 fi
 
-[ -n "$DOMAIN" ] || read -rp "Домен (например agentport.example.com): " DOMAIN
-[ -n "$ACME_EMAIL" ] || read -rp "Email для Let's Encrypt: " ACME_EMAIL
-if [ -z "$ADMIN_PASSWORD" ]; then
-  read -rsp "Пароль для $ADMIN_USER: " ADMIN_PASSWORD
-  echo
+if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
+  if [ "$INTERACTIVE" = 1 ]; then
+    _say ""
+    _warn "В каталоге уже есть .env — agentport уже установлен."
+    _choice=$(_ask_choice "Что сделать?" 3 \
+      "Обновить безопасно (./scripts/upgrade.sh)" \
+      "Переустановить с новыми секретами (FORCE=1)" \
+      "Выйти")
+    case "$_choice" in
+      *Обновить*) exec ./scripts/upgrade.sh ;;
+      *Переустановить*) FORCE=1 ;;
+      *) exit 0 ;;
+    esac
+  else
+    echo "В каталоге уже есть .env — похоже, agentport уже установлен."
+    echo "Повторная установка перезапишет секреты и сбросит сессии Authelia."
+    echo "Безопасное обновление: ./scripts/upgrade.sh"
+    echo "Полная переустановка с новыми секретами: FORCE=1 ./install.sh"
+    exit 1
+  fi
+fi
+
+if [ "$INTERACTIVE" = 1 ]; then
+  WIZARD_DEFAULT_MODE=1
+  [ "$LOCAL" = 1 ] && WIZARD_DEFAULT_MODE=2
+  WIZARD_APPLY=1
+  run_wizard
+  WIZARD_APPLY=0
+else
+  if [ "$LOCAL" = 1 ]; then
+    DOMAIN="${DOMAIN:-agentport.localhost}"
+    ACME_EMAIL="${ACME_EMAIL:-admin@localhost}"
+    CADDY_GLOBAL="local_certs"
+  fi
+  if [ -z "$DOMAIN" ] || [ -z "$ACME_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
+    echo "Неинтерактивный режим: задай DOMAIN, ACME_EMAIL и ADMIN_PASSWORD (или запусти ./install.sh в терминале)."
+    exit 1
+  fi
 fi
 [ -n "$ADMIN_PASSWORD" ] || { echo "Пустой пароль не годится"; exit 1; }
 
@@ -58,14 +103,8 @@ if ! [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
   echo "Некорректный домен: $DOMAIN"
   exit 1
 fi
-case "$ACME_EMAIL" in *@*.*) ;; *) echo "Некорректный email: $ACME_EMAIL"; exit 1 ;; esac
-
-if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
-  echo "В каталоге уже есть .env — похоже, agentport уже установлен."
-  echo "Повторная установка перезапишет секреты и сбросит сессии Authelia."
-  echo "Безопасное обновление: ./scripts/upgrade.sh"
-  echo "Полная переустановка с новыми секретами: FORCE=1 ./install.sh"
-  exit 1
+if [ "$LOCAL" != 1 ]; then
+  case "$ACME_EMAIL" in *@*.*) ;; *) echo "Некорректный email: $ACME_EMAIL"; exit 1 ;; esac
 fi
 
 APP_HOST="${APP_HOST:-$DOMAIN}"
@@ -104,8 +143,10 @@ preflight() {
     fi
   fi
 
-  if [ "$LOCAL" != 1 ] && command -v getent >/dev/null 2>&1 && ! getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
-    echo "Предупреждение: $DOMAIN пока не резолвится — Caddy не выпустит сертификат до появления DNS."
+  if [ "$LOCAL" != 1 ] && command -v getent >/dev/null 2>&1; then
+    if ! timeout 5 getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
+      echo "Предупреждение: $DOMAIN пока не резолвится — Caddy не выпустит сертификат до появления DNS."
+    fi
   fi
 
   if command -v timedatectl >/dev/null 2>&1; then
@@ -129,6 +170,27 @@ preflight() {
 }
 
 preflight
+
+if [ -z "$TZ" ]; then
+  TZ="$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo Europe/Moscow)"
+fi
+
+if [ "$INTERACTIVE" = 1 ]; then
+  wizard_summary
+  if [ "$DRY_RUN" = 1 ]; then
+    _say ""
+    _dim "Предпросмотр: установка не запускалась."
+    exit 0
+  fi
+  if [ "$ASSUME_YES" != 1 ]; then
+    wizard_confirm
+  fi
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+  echo "Dry run — установка не запускалась."
+  exit 0
+fi
 
 HERMES_WEB_PASSWORD="$(openssl rand -hex 12)"
 

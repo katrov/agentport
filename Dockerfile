@@ -53,6 +53,12 @@ RUN set -eux; \
     install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
     rm -rf /tmp/glab.tgz /tmp/bin
 
+# tmux-resurrect + tmux-continuum — автосейв и восстановление сессий/скроллбека
+RUN set -eux; \
+    mkdir -p /opt/tmux-plugins; \
+    git clone --depth 1 https://github.com/tmux-plugins/tmux-resurrect /opt/tmux-plugins/tmux-resurrect; \
+    git clone --depth 1 https://github.com/tmux-plugins/tmux-continuum /opt/tmux-plugins/tmux-continuum
+
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
 COPY tools.conf /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
@@ -65,10 +71,11 @@ RUN CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
 ENV PATH="/root/.local/bin:${PATH}"
 
 COPY bin/open-url /usr/local/bin/open-url
+COPY bin/agentport-status /usr/local/bin/agentport-status
 COPY ssh/sshd_config /etc/ssh/sshd_config.d/agentport.conf
 COPY agent-launcher /usr/local/bin/agent-launcher
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
 
 WORKDIR /workspace
 EXPOSE 7681

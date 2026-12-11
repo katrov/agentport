@@ -2,10 +2,13 @@
 """
 Мини-API статуса и управления tmux-сессиями агентов.
 
-GET  /                          -> {"sessions": [...], "available": [...], "services": {...}}
+GET  /                          -> {"sessions": [...], "available": [...], "services": {...},
+                                    "statuses": {...}, "activity": {...}}
 POST /kill?name=                -> убить сессию
 POST /start?name=               -> создать сессию
 POST /send?name=&key=           -> отправить клавишу в tmux
+POST /status?name=&state=       -> статус агента: working|waiting|done|unknown
+POST /restore                   -> восстановить сессии и агентов с resume
 GET  /capture?name=&lines=200   -> текст последнего вывода
 PUT  /upload?name=file.txt      -> загрузить файл в /workspace
 
@@ -15,6 +18,8 @@ import json
 import os
 import shutil
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,6 +56,22 @@ SEND_KEYS = {
 
 UPLOAD_DIR = "/workspace"
 MAX_UPLOAD = 200 * 1024 * 1024
+
+# Статусы агентов: working / waiting / done / unknown.
+STATES = {"working", "waiting", "done", "unknown"}
+STATUSES = {}
+STATUS_LOCK = threading.Lock()
+
+# Восстановление сессий после рестарта.
+STATE_FILE = os.environ.get("AGENTPORT_STATE", "/root/.agentport/sessions.json")
+RESURRECT_RESTORE = "/opt/tmux-plugins/tmux-resurrect/scripts/restore.sh"
+RESUME = {
+    "claude": "claude --resume",
+    "codex": "codex resume",
+    "opencode": "opencode --continue",
+    "kimi": "kimi --continue",
+    "hermes": "hermes --resume",
+}
 
 
 def tmux(*args):
@@ -89,15 +110,149 @@ def running_sessions():
     return [line.strip() for line in res.stdout.splitlines() if line.strip()]
 
 
+def session_activity():
+    """Время последней активности по каждой tmux-сессии (epoch)."""
+    res = tmux("list-sessions", "-F", "#{session_name} #{session_activity}")
+    out = {}
+    if res is None or res.returncode != 0:
+        return out
+    for line in res.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            try:
+                out[parts[0]] = int(parts[-1])
+            except ValueError:
+                pass
+    return out
+
+
+def statuses_snapshot():
+    with STATUS_LOCK:
+        return {name: dict(value) for name, value in STATUSES.items()}
+
+
+def status_payload():
+    sessions = running_sessions()
+    _persist_running(sessions)
+    return {
+        "sessions": sessions,
+        "available": available_tools(),
+        "services": services_status(),
+        "statuses": statuses_snapshot(),
+        "activity": session_activity(),
+    }
+
+
+def set_status(name, state):
+    with STATUS_LOCK:
+        STATUSES[name] = {"state": state, "updated": int(time.time())}
+
+
+def clear_status(name):
+    with STATUS_LOCK:
+        STATUSES.pop(name, None)
+
+
 def kill_session(name):
     tmux("kill-session", "-t", name)
+    clear_status(name)
+    _forget_saved(name)
 
 
-def start_session(name):
+def start_session(name, resume=False):
     if name in running_sessions():
         return
-    cmd = "bash -lc '" + name + "; exec bash'"
+    clear_status(name)
+    tool = RESUME.get(name) if resume else None
+    if not tool:
+        tool = BINARIES.get(name, name)
+    cmd = "bash -lc '" + tool + "; exec bash'"
     tmux("new-session", "-d", "-s", name, cmd)
+
+
+def _read_saved():
+    try:
+        with open(STATE_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+        sessions = data.get("sessions") if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return []
+    return [name for name in (sessions or []) if name in ALLOWED]
+
+
+def _write_saved(sessions):
+    try:
+        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+        with open(STATE_FILE, "w", encoding="utf-8") as fh:
+            json.dump({"sessions": sessions, "updated": int(time.time())}, fh)
+    except OSError:
+        pass
+
+
+def _persist_running(sessions):
+    if sessions:
+        _write_saved(sessions)
+
+
+def _forget_saved(name):
+    saved = _read_saved()
+    if name in saved:
+        _write_saved([n for n in saved if n != name])
+
+
+def _pane_command(name):
+    res = tmux("display-message", "-p", "-t", name, "#{pane_current_command}")
+    if res is None or res.returncode != 0:
+        return ""
+    return res.stdout.strip()
+
+
+def _resume_in_pane(name):
+    if _pane_command(name) not in ("bash", "sh", "dash", "zsh", "fish"):
+        return
+    command = RESUME.get(name)
+    if not command:
+        return
+    tmux("send-keys", "-t", name, command)
+    tmux("send-keys", "-t", name, "Enter")
+
+
+def restore_layout():
+    """Восстанавливает раскладку/скроллбек из tmux-resurrect (best-effort)."""
+    if not os.path.isfile(RESURRECT_RESTORE):
+        return False
+    marker = "/tmp/agentport-restore.done"
+    try:
+        os.remove(marker)
+    except OSError:
+        pass
+    cmd = "sh -c 'bash %s >/tmp/resurrect-restore.log 2>&1; touch %s'" % (
+        RESURRECT_RESTORE, marker)
+    tmux("new-session", "-d", "-s", "__agentport_restore__", cmd)
+    for _ in range(40):
+        if os.path.exists(marker):
+            break
+        time.sleep(0.25)
+    tmux("kill-session", "-t", "__agentport_restore__")
+    return os.path.exists(marker)
+
+
+def restore_sessions():
+    """Поднимает раскладку и перезапускает агентов с resume-командами."""
+    restore_layout()
+    running = set(running_sessions())
+    for name in list(running):
+        if name.startswith("__agentport"):
+            tmux("kill-session", "-t", name)
+            running.discard(name)
+    for name in _read_saved():
+        if name.startswith("__agentport"):
+            continue
+        if name in running:
+            _resume_in_pane(name)
+        else:
+            start_session(name, resume=True)
+    _persist_running(running_sessions())
 
 
 def capture_session(name, lines):
@@ -124,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         path = urlparse(self.path).path
         if path in ("/", "/api/sessions", "/api/sessions/"):
-            self._send({"sessions": running_sessions(), "available": available_tools(), "services": services_status()})
+            self._send(status_payload())
             return
         if path.endswith("/capture"):
             q = self._qs()
@@ -147,13 +302,33 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         url = urlparse(self.path)
         path = url.path
-        if path.startswith("/api/sessions"):
+        if path == "/api/status":
+            path = "/status"
+        elif path.startswith("/api/sessions"):
             path = path[len("/api/sessions"):] or "/"
+
+        if path == "/restore":
+            try:
+                restore_sessions()
+            except Exception as exc:  # noqa: BLE001
+                self._send({"status": "error", "message": str(exc)}, 500)
+                return
+            self._send(status_payload())
+            return
 
         q = parse_qs(url.query)
         name = (q.get("name") or [""])[0]
         if name not in ALLOWED:
             self._send({"status": "error", "message": "unknown agent"}, 400)
+            return
+
+        if path == "/status":
+            state = (q.get("state") or ["unknown"])[0].lower()
+            if state not in STATES:
+                self._send({"status": "error", "message": "unknown state"}, 400)
+                return
+            set_status(name, state)
+            self._send({"status": "ok", "name": name, "state": state})
             return
 
         if path == "/kill":
@@ -173,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
-        self._send({"sessions": running_sessions(), "available": available_tools(), "services": services_status()})
+        self._send(status_payload())
 
     def do_PUT(self):  # noqa: N802
         path = urlparse(self.path).path
@@ -226,4 +401,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", 8092), Handler).serve_forever()
+    BIND = os.environ.get("BIND", "0.0.0.0")
+    PORT = int(os.environ.get("PORT", "8092"))
+    ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()

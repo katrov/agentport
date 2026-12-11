@@ -21,5 +21,51 @@ if [ -s /root/.ssh/authorized_keys ]; then
   /usr/sbin/sshd -D -e >/var/log/sshd.log 2>&1 &
 fi
 
+# ---- статусы агентов: хуки Claude Code ----
+# Идемпотентно добавляем в ~/.claude/settings.json команды agentport-status.
+# Чужие хуки сохраняем; свои предыдущие записи заменяем.
+setup_agent_hooks() {
+  command -v jq >/dev/null 2>&1 || return 0
+  mkdir -p /root/.claude || return 0
+  _f=/root/.claude/settings.json
+  _tmp="$(mktemp)"
+  if [ -s "$_f" ] && jq -e . "$_f" >/dev/null 2>&1; then
+    if jq '
+      def addhook($ev; $cmd):
+        .hooks[$ev] = (
+          ((.hooks[$ev] // []) | map(select((.hooks // []) | any((.command // "") | test("agentport-status")) | not)))
+          + [{"matcher": "", "hooks": [{"type": "command", "command": $cmd}]}]
+        );
+      .hooks = (.hooks // {}) |
+      addhook("UserPromptSubmit"; "agentport-status working >/dev/null 2>&1 || true") |
+      addhook("Notification"; "agentport-status waiting >/dev/null 2>&1 || true") |
+      addhook("Stop"; "agentport-status done >/dev/null 2>&1 || true")
+    ' "$_f" > "$_tmp" 2>/dev/null; then
+      mv "$_tmp" "$_f"
+    fi
+  else
+    cat > "$_tmp" <<'JSON'
+{
+  "hooks": {
+    "UserPromptSubmit": [{"matcher": "", "hooks": [{"type": "command", "command": "agentport-status working >/dev/null 2>&1 || true"}]}],
+    "Notification": [{"matcher": "", "hooks": [{"type": "command", "command": "agentport-status waiting >/dev/null 2>&1 || true"}]}],
+    "Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "agentport-status done >/dev/null 2>&1 || true"}]}]
+  }
+}
+JSON
+    mv "$_tmp" "$_f"
+  fi
+  rm -f "$_tmp"
+  chmod 600 "$_f" 2>/dev/null || true
+}
+setup_agent_hooks
+
+# ---- авто-восстановление сессий после рестарта ----
+# Поднимает сохранённый набор сессий и запускает агентов с resume-командами.
+# Отключить: AGENTPORT_AUTO_RESTORE=0.
+if [ "${AGENTPORT_AUTO_RESTORE:-1}" != "0" ]; then
+  ( sleep 3; curl -fsS -m 20 -X POST http://127.0.0.1:8092/api/sessions/restore >/dev/null 2>&1 || true ) &
+fi
+
 # -a: ttyd передаёт ?arg=<tool> в agent-launcher
 exec ttyd -W -p 7681 -a -t scrollback=10000 /usr/local/bin/agent-launcher

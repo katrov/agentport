@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- статусы агентов `working / waiting / done`: `agentport-status`, хуки Claude Code,
+  `POST /api/status` и бейджи в карточках/workspace с браузерным уведомлением.
+- страница «Все сессии»: статусы, последняя активность, открыть в workspace,
+  стоп/запуск, фильтр «только ждущие».
+- восстановление сессий: tmux-resurrect + tmux-continuum (автосейв 5 мин),
+  resume-команды и `POST /api/sessions/restore` + кнопка «Восстановить».
+- интерактивный мастер установки (`scripts/setup-wizard.sh`): режим доступа,
+  домен, email, TZ, администратор, GUI и набор агентов; флаги `--dry-run`,
+  `--no-wizard`, `--yes`.
+- отдельный экран «Git · SSH»: выпуск SSH-ключа с копированием публичного и
+  вход в GitHub / GitLab CLI по device-code.
+- preflight больше не зависает на медленном DNS (`getent` с таймаутом).
 - добавлен **oh-my-pi** (`omp`): бинарник из GitHub Releases с проверкой SHA-256,
   карточка в портале, `omp login` для авторизации.
 - карточка «Браузер» (Chromium из webtop) и команда `open-url` для ссылок из CLI.

@@ -94,6 +94,7 @@
     margin-top:14px;
   }
   .subrow .sub{margin:0}
+  .sub-actions{display:flex;gap:8px;flex:none}
 
   .btn{
     font-family:var(--font);
@@ -264,12 +265,29 @@
     box-shadow:0 0 8px var(--accent);
   }
 
+  .card__status{
+    margin-left:auto;
+    font-family:var(--font); font-size:.58rem; letter-spacing:.06em;
+    text-transform:uppercase; padding:1px 5px 2px;
+    border:2px solid var(--line); border-radius:3px; white-space:nowrap;
+    flex:none;
+  }
+  .card__status[data-state="working"]{ background:#2f4a22; color:#a6e05a; }
+  .card__status[data-state="waiting"]{ background:var(--dirt); color:#ffe0a8; }
+  .card__status[data-state="done"]{ background:#3a3a42; color:#9aa0aa; }
+  .card__status[hidden]{ display:none; }
+
   .card__name{
     font-family:var(--font);
     font-size:1.08rem;
     font-weight:600;
     letter-spacing:.3px;
     line-height:1.3;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    min-width:0;
+    flex:1;
   }
 
   .card__hint{
@@ -377,6 +395,9 @@
     border-radius: 50%; background: #6b6b75;
   }
   .ws-dot.is-on { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
+  .ws-dot[data-state="working"] { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
+  .ws-dot[data-state="waiting"] { background: #f0a35e; box-shadow: 0 0 0 2px rgba(240,163,94,.25); }
+  .ws-dot[data-state="done"] { background: #5a5a64; }
   body.ws-collapsed .ws-item { justify-content: center; padding: 10px 0; }
   body.ws-collapsed .ws-item__label, body.ws-collapsed .ws-dot { display: none; }
   body.ws-collapsed .ws-item.is-active::before { left: -8px; }
@@ -574,7 +595,11 @@
   </div>
   <div class="subrow">
     <p class="sub">Выберите инструмент. Он откроется в новой вкладке и продолжит работать, даже если вкладку закрыть.</p>
-    <button class="btn" id="to-workspace" type="button" title="Открыть workspace">▦ Workspace</button>
+    <div class="sub-actions">
+      <button class="btn" id="notify" type="button" title="Включить уведомления о статусах">🔔</button>
+      <a class="btn" href="/sessions.html" title="Все сессии">☰ Сессии</a>
+      <button class="btn" id="to-workspace" type="button" title="Открыть workspace">▦ Workspace</button>
+    </div>
   </div>
   <div class="tools">
     <input id="search" class="search" type="search" autocomplete="off"
@@ -1072,6 +1097,13 @@
     n.textContent = name;
     row.append(n);
 
+    if (session) {
+      const st = document.createElement("span");
+      st.className = "card__status";
+      st.hidden = true;
+      row.append(st);
+    }
+
     const h = document.createElement("span");
     h.className = "card__hint";
     h.textContent = hint;
@@ -1150,6 +1182,26 @@
 
   search.addEventListener("input", applyVisibility);
 
+  const STATUS_LABEL = { working: "работает", waiting: "ждёт", done: "готово" };
+  let lastStatuses = null;
+
+  function handleStatusNotifications(statuses) {
+    if (!statuses) return;
+    if (lastStatuses === null) { lastStatuses = Object.assign({}, statuses); return; }
+    Object.keys(statuses).forEach((name) => {
+      const state = statuses[name].state;
+      const prev = lastStatuses[name] ? lastStatuses[name].state : null;
+      if (state === "waiting" && prev !== "waiting") {
+        const msg = name + " ждёт ответа";
+        if (typeof wsToast === "function") wsToast(msg);
+        if ("Notification" in window && Notification.permission === "granted") {
+          try { new Notification("agentport", { body: msg, tag: "agentport-" + name }); } catch (e) { /* ignore */ }
+        }
+      }
+    });
+    lastStatuses = Object.assign({}, statuses);
+  }
+
   async function refreshSessions() {
     try {
       const res = await fetch("/api/sessions", {cache: "no-store"});
@@ -1157,6 +1209,7 @@
       const data = await res.json();
       const live = new Set(data.sessions || []);
       const avail = Array.isArray(data.available) ? new Set(data.available) : null;
+      const statuses = data.statuses || {};
 
       let active = 0;
       document.querySelectorAll(".card[data-session]").forEach((el) => {
@@ -1171,6 +1224,15 @@
           btn.setAttribute("aria-pressed", on ? "true" : "false");
           btn.title = on ? "Выключить и освободить память" : "Включить";
         }
+        const st = el.querySelector(".card__status");
+        if (st) {
+          const info = statuses[el.dataset.session];
+          const state = info ? info.state : "";
+          const label = STATUS_LABEL[state] || "";
+          st.hidden = !label;
+          st.dataset.state = state;
+          st.textContent = label;
+        }
         if (on) active += 1;
       });
 
@@ -1179,6 +1241,7 @@
         el.classList.toggle("is-live", !!services[el.dataset.service]);
       });
       updateWorkspaceStatus(data);
+      handleStatusNotifications(statuses);
 
       liveCount.textContent = active ? active + " активн." : "";
       applyVisibility();
@@ -1213,7 +1276,7 @@
   let wsActive = null;
   let wsBuilt = false;
   let wsQuery = "";
-  let wsStatus = { sessions: [], available: null, services: {} };
+  let wsStatus = { sessions: [], available: null, services: {}, statuses: {} };
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -1239,7 +1302,11 @@
     const on = wsIsOn(t);
     badge.hidden = false;
     badge.classList.toggle("is-off", !on);
-    document.getElementById("ws-badge-text").textContent = on ? "запущено" : "остановлено";
+    const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[t.id] : null;
+    const stLabel = stInfo ? (STATUS_LABEL[stInfo.state] || "") : "";
+    document.getElementById("ws-badge-text").textContent = on
+      ? (stLabel ? "запущено · " + stLabel : "запущено")
+      : "остановлено";
 
     const powerable = t.kind === "cli" || ["desktop", "dsh", "hermes"].includes(t.service);
     power.hidden = !powerable;
@@ -1290,7 +1357,8 @@
     wsStatus = {
       sessions: data.sessions || [],
       available: Array.isArray(data.available) ? new Set(data.available) : null,
-      services: data.services || {}
+      services: data.services || {},
+      statuses: data.statuses || {}
     };
     document.querySelectorAll(".ws-item").forEach((el) => {
       const tool = wsTools.get(el.dataset.key);
@@ -1298,7 +1366,13 @@
       const missing = tool.kind === "cli" && wsStatus.available && !wsStatus.available.has(tool.id);
       el.dataset.missing = missing ? "1" : "";
       const dot = el.querySelector(".ws-dot");
-      if (dot) dot.classList.toggle("is-on", wsIsOn(tool));
+      if (dot) {
+        dot.classList.toggle("is-on", wsIsOn(tool));
+        const info = tool.kind === "cli" ? wsStatus.statuses[tool.id] : null;
+        const state = info ? info.state : "";
+        dot.dataset.state = state;
+        dot.title = STATUS_LABEL[state] || "";
+      }
     });
     filterWorkspace();
     updateActiveChrome();
@@ -1530,6 +1604,24 @@
   });
 
   document.getElementById("to-workspace").addEventListener("click", () => setView("workspace"));
+
+  const notifyBtn = document.getElementById("notify");
+  function renderNotifyBtn() {
+    if (!("Notification" in window)) { notifyBtn.hidden = true; return; }
+    const granted = Notification.permission === "granted";
+    notifyBtn.textContent = granted ? "🔔 Вкл" : "🔔";
+    notifyBtn.title = granted
+      ? "Уведомления включены"
+      : "Включить уведомления: агент ждёт ответа";
+  }
+  notifyBtn.addEventListener("click", async () => {
+    if (!("Notification" in window)) return;
+    if (Notification.permission !== "granted") {
+      try { await Notification.requestPermission(); } catch (e) { /* ignore */ }
+    }
+    renderNotifyBtn();
+  });
+  renderNotifyBtn();
   document.getElementById("ws-grid").addEventListener("click", () => setView("grid"));
   document.getElementById("ws-collapse").addEventListener("click", () => {
     setCollapsed(!document.body.classList.contains("ws-collapsed"));
