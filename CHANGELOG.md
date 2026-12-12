@@ -11,8 +11,9 @@
 - `/2fa.html`: гайд по Google Authenticator (QR/Secret/URI, Firefox-воркэраунд).
 - тема входа: читаемые OTP-ячейки, QR без `image-rendering: pixelated`.
 - установщик спрашивает про 2FA (`TWO_FACTOR=0` — только пароль, по умолчанию включена).
-- страница `/env.html`: просмотр/создание/редактирование/удаление `.env`; сохранение
-  перегенерирует конфиги и пересоздаёт сервисы (кроме `shell`).
+- страница `/env.html`: просмотр/создание/редактирование/удаление `.env`
+  (включая `HERMES`, `SHELL_IMAGE`, `SHELL_TARGET`); сохранение перегенерирует
+  конфиги, подтягивает образы и пересоздаёт сервисы (кроме `shell`).
 - сетка: инструмент открывается на весь экран (overlay), Ctrl/средний клик — новая вкладка.
 - workspace: до 4 панелей, раскладки 1/2/3/4, каждая панель на всю свою зону.
 - `./start.sh`: одна команда без флагов — интерактивная подготовка хоста/Docker,
@@ -48,7 +49,8 @@
 - PWA: кнопка установки (Chrome/Android `beforeinstallprompt`, iOS-подсказка),
   iOS-мета, бейдж с числом ждущих агентов, уведомления на `waiting`/`done`
   и Web Push (VAPID + отправка).
-- CI: unittest для sessions/git API, shellcheck, hadolint и `docker buildx --check`.
+- CI: unittest для sessions/git/power env, shellcheck, hadolint и `docker buildx --check`.
+- CI `images`: матрица shell/shell-hermes/power/desktop и кеш GHA.
 - статусы агентов `working / waiting / done`: `agentport-status`, хуки Claude Code,
   `POST /api/status` и бейджи в карточках/workspace с браузерным уведомлением.
 - страница «Все сессии»: статусы, последняя активность, открыть в workspace,

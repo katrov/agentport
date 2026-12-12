@@ -6,7 +6,7 @@
 [![release](https://img.shields.io/github/v/release/katrov/agentport)](https://github.com/katrov/agentport/releases)
 [![landing](https://img.shields.io/badge/landing-katrov.github.io%2Fagentport-93c84f)](https://katrov.github.io/agentport/)
 
-Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с TOTP,
+Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с 2FA (TOTP),
 портал инструментов, терминалы с root внутри контейнера, GUI-приложения и веб-интерфейсы агентов.
 
 ![Портал agentport: сетка](docs/screenshots/portal-grid-vscode.png)
@@ -15,7 +15,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium, запуск конкретного приложения из портала.
-- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop, каждый за своим шлюзом входа.
+- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа.
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
 - **Один вход** — Authelia с паролем и TOTP на все поддомены.
@@ -43,6 +43,8 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
 - **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
 - **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
+- **Переменные** (`/env.html`) — просмотр и правка `.env` из интерфейса.
+- **2FA и Google Authenticator** (`/2fa.html`) — пошаговая привязка, QR/Secret и воркэраунд для Firefox.
 
 Переключение `Workspace` / `Сетка` запоминается в localStorage.
 ![Workspace: четыре панели](docs/screenshots/workspace-4-panes.png)
@@ -50,9 +52,9 @@ Self-hosted браузерное рабочее место для AI-агент�
 Прямая ссылка: `/?view=workspace`. Терминалы и приложения остаются живыми
 при переключении — iframe скрывается, а не перезагружается.
 
-Для встраивания Caddy снимает `X-Frame-Options` с `cli`, `gui`, `dsh`, `files`,
-`hermes` и `code`. Если сервис всё равно запрещает iframe через CSP, используйте
-кнопку «В новой вкладке».
+Для встраивания Caddy снимает `X-Frame-Options` и CSP (`frame-ancestors`) с `cli`,
+`gui`, `dsh`, `files`, `hermes` и `code`. Если сервис всё равно не встраивается,
+используйте кнопку «В новой вкладке».
 
 ## Статусы, сессии и восстановление
 
@@ -88,7 +90,7 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
 - **Уведомления** — на `waiting` и `working → done`; разрешение по кнопке 🔔.
 - **Web Push** — после включения уведомлений портал подписывается, а `shell` присылает push даже с закрытой вкладкой. VAPID-ключи генерируются один раз в `/root/.agentport/vapid.json`.
 
-![Статус сервера](docs/screenshots/portal-sys.png)
+![PWA: установка](docs/screenshots/portal-pwa.png)
 
 ## Архитектура
 
@@ -106,10 +108,12 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
 
 Authelia проверяет пользователя до того, как запрос попадёт в сервис.
 Сессии агентов живут в tmux внутри `shell`; состояние — в volume'ах.
+`power` — отдельный маленький контейнер (Docker CLI + API); `hermes` — профиль
+`hermes` и вариант образа `shell-hermes`.
 
 ## Требования
 
-- Linux x86_64 с Docker и compose v2;
+- Linux x86_64 с Docker и compose v2 (`./start.sh` поставит их сам; готовые образы — из GHCR);
 - домен (портал — сам `DOMAIN`, сервисы — его поддомены);
 - открытые 80/443;
 - 8 ГБ RAM (GUI + IDE), 2 vCPU, ~50 ГБ диска (образы крупные: агенты и Electron-IDE);
@@ -165,7 +169,7 @@ Authelia проверяет пользователя до того, как за�
 ### Локальный сандбокс
 
 Если поднимаешь копию стека локально (например, на `lvh.me` с локальным TLS),
-закладывай те же ~19 ГБ образов и ~13 ГБ томов. Для машины разработчика
+закладывай ~17 ГБ образов без Hermes (~20 ГБ с ним) и ~13 ГБ томов. Для машины разработчика
 комфортно 8–16 ГБ RAM и 40–50 ГБ свободного диска; GUI-часть всё ещё требует x86_64.
 
 ### Прочее
@@ -185,6 +189,9 @@ sudo ./initial.sh --install    # и сразу install.sh (без GUI)
 GUI=1 sudo ./initial.sh --install  # сразу с GUI
 ./initial.sh --dry-run         # показать, что будет сделано
 ```
+
+Обычно достаточно `./start.sh` (см. «Быстрый старт»): он сам поставит Docker и
+спросит ресурсы. `initial.sh` — если хочешь подготовить хост отдельно/скриптом.
 
 Скрипт:
 
@@ -222,7 +229,7 @@ cd agentport
 ```sh
 ./install.sh --with-hermes      # Hermes CLI + Desktop
 ./install.sh --build            # собрать образы локально
-docker compose --profile gui up -d --build   # GUI
+docker compose --profile gui up -d desktop   # GUI (готовый образ)
 ```
 
 Готовые образы: `ghcr.io/katrov/agentport/{shell,shell-hermes,power,desktop}:latest`.
@@ -248,6 +255,7 @@ localhost / локальная сеть), домен, email, SSH-порт, ча�
 
 ```sh
 DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh --with-gui
+DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh --with-hermes --build
 ```
 
 ### Что проверяется до старта
@@ -280,7 +288,7 @@ A   agentport.example.com        <IP>
 A   *.agentport.example.com      <IP>
 ```
 
-Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
+Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `code`, `auth`.
 Можно и отдельными записями — `install.sh` печатает оба варианта.
 
 ### Вход
@@ -378,8 +386,8 @@ sudo: `AGENTPORT_NO_SUDO=1 ./scripts/trust-local-ca.sh agentport.localhost`. Д�
 GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол и IDE не
 собираются, и портал не показывает их плитки. Включить:
 `sudo ./install.sh --local --with-gui` или для уже установленного —
-`GUI=1` в `.env`, `docker compose --profile gui up -d --build desktop`,
-затем `./scripts/migrate.sh`.
+`GUI=1` в `.env`, `docker compose --profile gui up -d desktop` (готовый образ;
+`--build` — если собираешь сам), затем `./scripts/migrate.sh`.
 
 Если стек поднимали вручную (`docker compose up`) без `install.sh`, hosts и CA
 не настроены — выполни `./scripts/trust-local-ca.sh agentport.localhost`
@@ -538,8 +546,10 @@ codex=1
 hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 ```
 
-`1` — ставить, `0` — пропустить. После правки: `docker compose up -d --build`.
-Портал сам скроет карточки инструментов, которых нет в образе.
+`1` — ставить, `0` — пропустить. После правки: `./install.sh --build` или
+`BUILD=1 ./update.sh`. Hermes в `tools.conf` управляет вариантом образа
+(`shell`/`shell-hermes`) и профилем. Портал сам скроет карточки инструментов,
+которых нет в образе.
 
 ### Переменные `.env`
 
@@ -551,6 +561,7 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
 | `HERMES` | `1` — Hermes CLI + Desktop (profile `hermes`), `0` — без него |
 | `SHELL_IMAGE`, `SHELL_TARGET` | образ и таргет shell (`shell` или `shell-hermes`) |
+| `POWER_IMAGE`, `DESKTOP_IMAGE` | образы power и GUI (по умолчанию GHCR) |
 | `GLM_API_KEY` | необязательный ключ Z.ai |
 | `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
 | `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
@@ -566,8 +577,8 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 ## Переменные окружения в UI
 
 `/env.html` (⚙ в шапке портала) показывает конфигурацию из `.env`: домен, email,
-TZ, 2FA, GUI, ресурсы, SSH-порт, автосон и секреты (пароль Hermes, GLM key — в
-полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
+TZ, 2FA, `HERMES`, образы, ресурсы, SSH-порт, автосон и секреты (пароль Hermes,
+GLM key — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
 для чтения.
 
 Сохранение/создание/удаление:
@@ -576,22 +587,25 @@ TZ, 2FA, GUI, ресурсы, SSH-порт, автосон и секреты (п
 2. прогоняет `scripts/check-env.sh` (невалидное не применяется);
 3. прогоняет `scripts/migrate.sh` — перегенерирует конфиги Authelia/Caddy и
    `portal/hosts.js`;
-4. пересоздаёт сервисы (`docker compose up -d --no-build`).
+4. подтягивает нужные образы (pull) и пересоздаёт сервисы
+   (`docker compose up -d --no-build`, профили `gui`/`hermes`).
 
 `shell` с агентами намеренно не перезапускается, чтобы не убить tmux-сессии —
 его изменения (например, `TZ` или `SHELL_MEM`) применятся при следующем
-`./update.sh`. `power` тоже не пересоздаёт сам себя.
+`./update.sh`. `power` тоже не пересоздаёт сам себя. `HERMES` переключает
+`shell`/`shell-hermes` и профиль `hermes`.
 
 ![Переменные окружения](docs/screenshots/env.png)
 
 ## Безопасность
 
-- вход только через Authelia, политика `two_factor` для всех сервисов;
+- вход через Authelia; по умолчанию `two_factor` для всех сервисов (при `TWO_FACTOR=0` — `one_factor`, только пароль);
 - агенты имеют root **внутри контейнера**, но не на хосте;
 - `ttyd`, `dufs`, `dsh`, `hermes` не публикуются наружу — только через Caddy;
-- `power` работает с `docker.sock` напрямую и умеет только `start`/`stop`
-  для `desktop`, `dsh`, `hermes`. Он вынесен в отдельную `internal`-сеть,
-  куда не подключены контейнеры агентов; универсального Docker API в стеке нет;
+- `power` работает с `docker.sock` и репозиторием (для `/env.html`): правит `.env`,
+  перегенерирует конфиги и пересоздаёт фиксированный набор сервисов. API доступен
+  только через Caddy + Authelia; контейнер в отдельной сети `powernet`, куда не
+  подключены агенты. Универсального Docker API наружу нет — только этот сценарий;
 - секреты (`.env`, `authelia/`) не коммитятся и должны иметь `chmod 600`;
 - проверка: `make audit` — права, tracked-файлы, явные ключи;
 - образы и репозиторий сканируются Trivy в CI, обновления зависимостей — Dependabot;
@@ -615,6 +629,8 @@ make audit     # аудит секретов и прав
 make test      # юнит-тесты Python-API
 make check-tls # локальный TLS: hosts, CA, NSS
 make trust-ca  # переустановить CA Caddy
+make 2fa-code  # код подтверждения TOTP из notifications.txt
+make check-env # проверить .env
 ```
 
 CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --check`.
@@ -676,7 +692,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
-| Hermes CLI | `hermes portal login --no-browser` |
+| Hermes CLI | `hermes portal login --no-browser` (при `HERMES=1`) |
 | Devin | `devin auth login` |
 | GLM | `glm` — ключ Z.ai при первом запуске |
 
@@ -706,24 +722,24 @@ open-url https://github.com/katrov/agentport
 ```
 Caddyfile              маршруты и TLS
 compose.yaml           сервисы
-Dockerfile             shell-образ: ttyd, tmux, агенты
+Dockerfile             multi-stage: base / shell / shell-hermes
 tools.conf             какие агенты собирать
 initial.sh             подготовка чистого хоста
 deploy-remote.sh       деплой на удалённый сервер одной командой
-start.sh               одна команда: хост + ресурсы + конфигурация + установка
-install.sh             установка (тонкая обёртка start.sh)
+start.sh               тонкая обёртка: запускает install.sh
+install.sh             хост + ресурсы + конфигурация + установка
 update.sh              обновление с защитой сессий
 backup.sh / restore.sh бэкап и восстановление
-portal/                статический портал (PWA)
+portal/                портал (PWA), env.html, 2fa.html
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
 desktop/               webtop + Cursor/Antigravity
 sessions/              API статуса и управления tmux
 git/                   API SSH-ключей и авторизации gh/glab
-power/                 управление контейнерами и автосон (+ свой Dockerfile)
+power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
 bin/                   agentport-status, open-url
-scripts/               мастер установки, хелперы, push-sender.js
-tests/                 unittest для sessions/git API
+scripts/               мастер, хелперы, install-hermes.sh, push-sender.js
+tests/                 unittest для sessions/git/power env
 dsh/, hermes-web/      шлюзы веб-интерфейсов
 ```
 
@@ -752,7 +768,9 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 **git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/glab`, `POST /auth/cancel`.
 
-**power** (`power:8093`, маршрут `/api/power*`): `POST /?service=&action=start|stop`, `POST /sleep`.
+**power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
+`POST /?service=&action=start|stop`, `POST /sleep`, `GET /api/env`,
+`PUT/DELETE /api/env?key=&value=`, `POST /api/env/apply`.
 
 ## CLI
 
@@ -774,7 +792,10 @@ agentport watch                                 # SSE-поток статусо�
 
 ## Диагностика
 
-- **`gui.agentport.localhost refused to connect`** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d --build desktop` (или переустановить с `--with-gui`). При `GUI=0` портал плитки GUI не показывает.
+- **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
+- **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
+- **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
+- **`gui.agentport.localhost refused to connect`** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
 - **`FAIL CA нет в ~/.pki/nssdb`** — CA попал не в ту NSS-базу (например, из `sudo -i` или `sudo make` — в `/root`). Запусти `./scripts/trust-local-ca.sh agentport.localhost` **от себя** (скрипт сам попросит sudo только для системы), закрой Chrome и повтори `make check-tls`. Если база осталась root-owned от старого запуска: `sudo chown -R "$USER" "$HOME/.pki"` и повтори.
 - **в сетке GUI открывается, а в workspace — нет** — iframe не даёт принять предупреждение о сертификате (в новой вкладке его принимают вручную). Сначала `make check-tls`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов, чтобы iframe портала не блокировался.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
@@ -790,7 +811,7 @@ agentport watch                                 # SSE-поток статусо�
 
 - один владелец, без мультитенантности;
 - GUI только x86_64;
-- Hermes добавляет ~2.8 ГБ к образу;
+- Hermes — отдельный вариант образа (+~2.8 ГБ), по умолчанию выключен;
 - полноценный GUI — это поток рабочего стола: печатать удобно, видео — нет.
 
 ## Лицензия

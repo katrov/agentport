@@ -278,7 +278,8 @@
     <p class="tagline">Рабочее место для AI-агентов в браузере</p>
     <p class="sub">
       Self-hosted: CLI-агенты, GUI с Cursor и Antigravity, VS Code в браузере, веб-интерфейсы
-      и один вход по TOTP. Два режима интерфейса, статусы агентов, PWA и Web Push.
+      и один вход с 2FA. Сетка и workspace до 4 панелей, статусы агентов, PWA/Web Push
+      и правка <code>.env</code> из интерфейса.
     </p>
     <div class="actions">
       <a class="btn btn--primary" href="https://github.com/katrov/agentport">GitHub</a>
@@ -294,12 +295,13 @@
       <h2>Workspace: всё в одном окне</h2>
       <p>
         Кроме привычной сетки есть режим workspace: слева — все агенты и приложения,
-        справа — активный инструмент. Переключение не перезагружает терминал.
+        справа — до 4 панелей с инструментами. Каждая панель занимает всю свою зону,
+        переключение не перезагружает терминал.
       </p>
       <ul>
         <li> сайдбар сворачивается до иконок; </li>
         <li> поиск, статусы и кнопки питания; </li>
-        <li> активное приложение — в теле страницы. </li>
+        <li> до 4 инструментов одновременно, раскладки 1/2/3/4; </li>
       </ul>
       <a class="btn btn--primary" href="https://github.com/katrov/agentport#портал-и-страницы">Как включить</a>
     </div>
@@ -318,7 +320,7 @@
     </div>
     <div class="card">
       <h3>Один вход</h3>
-      <p>Authelia и TOTP на все поддомены. Docker-сокет изолирован от агентов.</p>
+      <p>Authelia и 2FA (TOTP) на все поддомены. Docker-сокет изолирован от агентов.</p>
     </div>
     <div class="card">
       <h3>Статусы и сессии</h3>
@@ -332,6 +334,14 @@
       <h3>Восстановление и Git</h3>
       <p>tmux-resurrect + resume-команды после рестарта; SSH-ключ и вход в GitHub/GitLab CLI.</p>
     </div>
+    <div class="card">
+      <h3>2FA и Google Authenticator</h3>
+      <p>TOTP с QR/Secret по шагам, гайд <code>/2fa.html</code>; 2FA можно выключить при установке.</p>
+    </div>
+    <div class="card">
+      <h3>Переменные в UI</h3>
+      <p>Страница <code>/env.html</code>: правка <code>.env</code> с перегенерацией конфигов и пересозданием сервисов.</p>
+    </div>
   </section>
 
   <section class="quick">
@@ -340,7 +350,7 @@
       <button class="copy" type="button" id="copy">Скопировать</button>
       <pre id="cmd"><code>git clone https://github.com/katrov/agentport.git
 cd agentport
-sudo ./initial.sh --install</code></pre>
+./start.sh</code></pre>
     </div>
   </section>
 
