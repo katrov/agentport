@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- check-cert: флаги доверия читаются из списка `certutil -L` (был ложный
+  «без флага C»); trust-скрипты принудительно ставят `C,,` через `certutil -M`.
 - trust-ca: создаёт NSS-базу snap/flatpak Chromium, даже если она ещё не появилась
   (частый случай на Ubuntu: Chromium-snap до первого запуска).
 - `scripts/trust-ca-client.sh`: установка CA на клиентской машине (Ubuntu Chromium)

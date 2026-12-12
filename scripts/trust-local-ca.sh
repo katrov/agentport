@@ -94,6 +94,7 @@ add_to_nssdb() {
   fi
   certutil -D -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1 || true
   certutil -A -d "sql:$db" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+  certutil -M -d "sql:$db" -n "agentport local CA" -t "C,," >/dev/null 2>&1 || true
   certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1
 }
 

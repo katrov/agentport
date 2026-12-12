@@ -63,6 +63,7 @@ add_nss() {
   [ -f "$db/cert9.db" ] || certutil -N --empty-password -d "sql:$db" >/dev/null 2>&1 || true
   certutil -D -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1 || true
   certutil -A -d "sql:$db" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+  certutil -M -d "sql:$db" -n "agentport local CA" -t "C,," >/dev/null 2>&1 || true
   certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1
 }
 

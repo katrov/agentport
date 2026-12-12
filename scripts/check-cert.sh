@@ -132,7 +132,7 @@ if command -v certutil >/dev/null 2>&1 && [ -n "$TARGET_HOME" ]; then
     [ -f "$db/cert9.db" ] || continue
     if certutil -L -d "sql:$db" -n "agentport local CA" -a > "$TMP/nss.pem" 2>/dev/null && [ -s "$TMP/nss.pem" ]; then
       nfp="$(fp "$TMP/nss.pem")"
-      flags="$(certutil -L -d "sql:$db" -n "agentport local CA" 2>/dev/null | tail -1 | awk '{print $NF}')"
+      flags="$(certutil -L -d "sql:$db" 2>/dev/null | awk 'index($0,"agentport local CA")==1 {print $NF; exit}')"
       echo "ok   $db"
       echo "     SHA256: $nfp  trust: ${flags:-?}"
       case "$flags" in
