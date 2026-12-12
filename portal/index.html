@@ -469,16 +469,80 @@
   .ws-btn--accent { background: var(--accent); color: #1b2410; }
   .ws-btn--accent:hover { background: #a4d95d; }
 
-  .ws-body { flex: 1; min-height: 0; position: relative; padding: 12px; }
-  .ws-frames { position: absolute; inset: 12px; }
-  .ws-frame {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    border: 3px solid var(--line); border-radius: 4px;
-    background: #1d1d22;
-    box-shadow: 6px 6px 0 rgba(0,0,0,.35);
-    display: none;
+  .ws-body { flex: 1; min-height: 0; position: relative; }
+  .ws-panes {
+    position: absolute; inset: 0;
+    display: grid; gap: 3px; background: var(--line);
   }
-  .ws-frame.is-active { display: block; }
+  .ws-panes[data-layout="1"] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .ws-panes[data-layout="2"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+  .ws-panes[data-layout="3"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .ws-panes[data-layout="4"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .ws-panes[data-layout="3"] .ws-pane:nth-child(3) { grid-column: 1 / -1; }
+  .ws-pane {
+    position: relative; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    background: #1d1d22; overflow: hidden;
+  }
+  .ws-pane.is-active { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; }
+  .ws-pane__head {
+    height: 28px; flex: 0 0 28px;
+    display: flex; align-items: center; gap: 6px;
+    padding: 0 6px 0 8px;
+    background: #2b2b31; border-bottom: 2px solid var(--line);
+  }
+  .ws-pane__name {
+    font-family: var(--font); font-size: .64rem; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ws-pane__close {
+    margin-left: auto; width: 20px; height: 20px; padding: 0;
+    border: 0; background: transparent; color: var(--muted);
+    cursor: pointer; font-size: 1rem; line-height: 1;
+  }
+  .ws-pane__close:hover { color: var(--ink); }
+  .ws-pane__body { position: relative; flex: 1; min-height: 0; }
+  .ws-pane__frame {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 0; background: #1d1d22;
+  }
+  .ws-pane__empty {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 10px; text-align: center; color: #6b6b75; font-size: .8rem;
+  }
+  .ws-panes[data-layout="1"] .ws-pane__head { display: none; }
+  .ws-layout { display: flex; gap: 2px; }
+  .ws-layout button {
+    width: 26px; height: 26px; padding: 0;
+    font-family: var(--font); font-size: .7rem;
+    color: var(--muted); background: var(--panel);
+    border: 2px solid var(--line); border-radius: 3px;
+    box-shadow: 1px 1px 0 var(--line); cursor: pointer;
+  }
+  .ws-layout button.is-on { background: var(--accent); color: #1b2410; }
+  .ws-layout button:hover { color: var(--ink); }
+
+  .fs-overlay {
+    position: fixed; inset: 0; z-index: 10000;
+    display: flex; flex-direction: column;
+    background: #1d1d22;
+  }
+  .fs-overlay[hidden] { display: none !important; }
+  .fs-bar {
+    height: 40px; flex: 0 0 40px;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 10px;
+    background: #2b2b31; border-bottom: 3px solid var(--line);
+  }
+  .fs-bar strong {
+    flex: 1; min-width: 0;
+    font-family: var(--font); font-size: .8rem; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #fs-frame { flex: 1; width: 100%; border: 0; background: #1d1d22; }
   .ws-empty {
     position: absolute; inset: 12px;
     border: 3px dashed #45454e; border-radius: 4px;
@@ -670,6 +734,13 @@
       </div>
       <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
       <div class="ws-actions">
+        <div class="ws-layout" id="ws-layout" role="group" aria-label="Панели">
+          <button type="button" data-layout="1" class="is-on" title="1 инструмент">1</button>
+          <button type="button" data-layout="2" title="2 инструмента">2</button>
+          <button type="button" data-layout="3" title="3 инструмента">3</button>
+          <button type="button" data-layout="4" title="4 инструмента">4</button>
+        </div>
+        <button class="ws-btn" id="ws-close" type="button" hidden title="Закрыть активную панель">✕</button>
         <button class="ws-btn" id="ws-output" type="button" hidden>Вывод</button>
         <label class="ws-btn" id="ws-upload-label" hidden>Файл<input id="ws-upload" type="file" hidden></label>
         <button class="ws-btn" id="ws-power" type="button" hidden>Питание</button>
@@ -683,7 +754,7 @@
         <h3>Выберите инструмент</h3>
         <p>Агент или приложение откроется здесь, без перезагрузки страницы.<br>Сайдбар можно свернуть до иконок.</p>
       </div>
-      <div class="ws-frames" id="ws-frames"></div>
+      <div class="ws-panes" id="ws-panes" data-layout="1" hidden></div>
       <div class="ws-keys" id="ws-keys">
         <span class="ws-keys__handle" id="ws-keys-handle" title="Перетащи панель, двойной тап — сброс"></span>
         <div class="ws-keys__row">
@@ -712,6 +783,15 @@
     </div>
   </div>
   <div class="ws-toast" id="ws-toast" hidden></div>
+</div>
+
+<div class="fs-overlay" id="fs-overlay" hidden>
+  <div class="fs-bar">
+    <strong id="fs-title"></strong>
+    <a class="ws-btn" id="fs-open" href="#" target="_blank" rel="noopener">↗ В новой вкладке</a>
+    <button class="ws-btn" id="fs-close" type="button">✕ Закрыть</button>
+  </div>
+  <iframe id="fs-frame" title="" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
 </div>
 
 <script src="/hosts.js"></script>
@@ -1055,13 +1135,20 @@
     a.dataset.id = id;
     a.dataset.name = (name + " " + hint + " " + tag).toLowerCase();
     a.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
       if (service && !a.classList.contains("is-live")) {
-        event.preventDefault();
         if (typeof wsToast === "function") {
           wsToast("Сервис не запущен — включи его в workspace");
         }
+        return;
       }
       addRecent(id);
+      if (href.startsWith("/")) {
+        window.location.href = href;
+      } else {
+        openFullscreen(href, name);
+      }
     });
     if (session) a.dataset.session = session;
     if (service) a.dataset.service = service;
@@ -1341,6 +1428,7 @@
   const WS_VIEW_KEY = "agentport:view";
   const WS_COLLAPSE_KEY = "agentport:ws-collapse";
   const WS_LAST_KEY = "agentport:ws-last";
+  const WS_LAYOUT_KEY = "agentport:ws-layout";
 
   const wsTools = new Map();
   for (const [id, name, hint] of cliTools) {
@@ -1359,11 +1447,16 @@
     hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
   });
 
-  let wsActive = null;
-  let wsActiveOn = null;
   let wsBuilt = false;
+  let wsPanesBuilt = false;
   let wsQuery = "";
   let wsStatus = { sessions: [], available: null, services: {}, statuses: {} };
+  let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
+  if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
+  let wsPanes = [];
+  let wsPaneEls = [];
+  let wsActivePane = 0;
+  let wsActive = null;
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -1372,20 +1465,181 @@
       : !!wsStatus.services[tool.service];
   }
 
+  function wsLayoutButtons() {
+    document.querySelectorAll("#ws-layout [data-layout]").forEach((b) => {
+      b.classList.toggle("is-on", Number(b.dataset.layout) === wsLayout);
+    });
+  }
+
+  function wsCreatePane(i) {
+    const box = document.getElementById("ws-panes");
+    const pane = document.createElement("div");
+    pane.className = "ws-pane";
+    pane.dataset.pane = String(i);
+    const head = document.createElement("div");
+    head.className = "ws-pane__head";
+    const name = document.createElement("span");
+    name.className = "ws-pane__name";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "ws-pane__close";
+    close.textContent = "×";
+    close.title = "Закрыть";
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      wsClosePane(i);
+    });
+    head.append(name, close);
+    const body = document.createElement("div");
+    body.className = "ws-pane__body";
+    const empty = document.createElement("div");
+    empty.className = "ws-pane__empty";
+    empty.textContent = "＋ инструмент в панель";
+    body.appendChild(empty);
+    pane.append(head, body);
+    pane.addEventListener("mousedown", () => wsActivatePane(i));
+    box.appendChild(pane);
+    wsPaneEls[i] = { pane, head, name, close, body, empty, iframe: null };
+  }
+
+  function wsBuildPanes() {
+    const box = document.getElementById("ws-panes");
+    box.dataset.layout = String(wsLayout);
+    box.innerHTML = "";
+    wsPaneEls = [];
+    wsPanes = [];
+    for (let i = 0; i < wsLayout; i++) {
+      wsPanes.push(null);
+      wsCreatePane(i);
+    }
+    wsPanesBuilt = true;
+    wsSyncPanes();
+  }
+
+  function wsSetLayout(n) {
+    if (n === wsLayout) return;
+    const keep = wsPanes.filter(Boolean).map((p) => p.key).slice(0, n);
+    wsLayout = n;
+    localStorage.setItem(WS_LAYOUT_KEY, n);
+    wsLayoutButtons();
+    wsBuildPanes();
+    keep.forEach((key, i) => {
+      const tool = wsTools.get(key);
+      if (tool) wsPanes[i] = { key, tool };
+    });
+    if (wsActivePane >= n) wsActivePane = 0;
+    wsActive = wsPanes[wsActivePane] ? wsPanes[wsActivePane].tool : null;
+    wsSyncPanes();
+    updateActiveChrome();
+  }
+
+  function wsSyncPanes() {
+    const box = document.getElementById("ws-panes");
+    box.dataset.layout = String(wsLayout);
+    for (let i = 0; i < wsLayout; i++) {
+      const el = wsPaneEls[i];
+      if (!el) continue;
+      const slot = wsPanes[i];
+      el.pane.classList.toggle("is-active", i === wsActivePane);
+      if (!slot) {
+        if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        el.name.textContent = "пусто";
+        el.empty.textContent = "＋ инструмент в панель";
+        el.empty.hidden = false;
+        continue;
+      }
+      const tool = slot.tool;
+      el.name.textContent = tool.name;
+      if (tool.service && !wsIsOn(tool)) {
+        if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        el.empty.textContent = "Сервис не запущен — нажми «Включить»";
+        el.empty.hidden = false;
+        continue;
+      }
+      el.empty.hidden = true;
+      if (!el.iframe) {
+        const iframe = document.createElement("iframe");
+        iframe.className = "ws-pane__frame";
+        iframe.dataset.key = tool.key;
+        iframe.src = tool.href;
+        iframe.allow = "clipboard-read; clipboard-write; fullscreen";
+        iframe.referrerPolicy = "same-origin";
+        el.body.appendChild(iframe);
+        el.iframe = iframe;
+      } else if (el.iframe.dataset.key !== tool.key) {
+        el.iframe.dataset.key = tool.key;
+        el.iframe.src = tool.href;
+      }
+    }
+    const any = wsPanes.some(Boolean);
+    document.getElementById("ws-empty").hidden = any;
+    box.hidden = !any;
+  }
+
+  function wsActivatePane(i) {
+    if (i < 0 || i >= wsLayout) return;
+    wsActivePane = i;
+    wsActive = wsPanes[i] ? wsPanes[i].tool : null;
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
+    });
+    wsSyncPanes();
+    updateActiveChrome();
+  }
+
+  function wsOpenTool(key) {
+    const tool = wsTools.get(key);
+    if (!tool) return;
+    if (!wsPanesBuilt) wsBuildPanes();
+    let idx = wsPanes.findIndex((p) => p && p.key === key);
+    if (idx < 0) {
+      idx = wsPanes.findIndex((p) => !p);
+      if (idx < 0) idx = wsActivePane;
+      wsPanes[idx] = { key, tool };
+    }
+    wsActivePane = idx;
+    wsActive = tool;
+    localStorage.setItem(WS_LAST_KEY, key);
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.key === key);
+    });
+    wsSyncPanes();
+    updateActiveChrome();
+    document.body.classList.remove("ws-mobile-open");
+  }
+
+  function wsClosePane(i) {
+    if (!wsPanes[i]) return;
+    wsPanes[i] = null;
+    if (wsActivePane === i) {
+      const next = wsPanes.findIndex(Boolean);
+      wsActivePane = next >= 0 ? next : 0;
+    }
+    wsActive = wsPanes[wsActivePane] ? wsPanes[wsActivePane].tool : null;
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
+    });
+    wsSyncPanes();
+    updateActiveChrome();
+  }
+
   function updateActiveChrome() {
     const t = wsActive;
     const badge = document.getElementById("ws-badge");
     const power = document.getElementById("ws-power");
     const open = document.getElementById("ws-open");
+    const close = document.getElementById("ws-close");
     if (!t) {
       badge.hidden = true;
       power.hidden = true;
       open.hidden = true;
+      close.hidden = true;
       document.getElementById("ws-output").hidden = true;
       document.getElementById("ws-upload-label").hidden = true;
       document.getElementById("ws-keys").classList.remove("is-on");
       return;
     }
+    close.hidden = false;
     const on = wsIsOn(t);
     badge.hidden = false;
     badge.classList.toggle("is-off", !on);
@@ -1411,63 +1665,6 @@
       : t.hint;
   }
 
-  function showServicePlaceholder(tool) {
-    const empty = document.getElementById("ws-empty");
-    empty.innerHTML = "";
-    const img = document.createElement("img");
-    img.src = "/icon-192.png";
-    img.alt = "";
-    const h = document.createElement("h3");
-    h.textContent = tool.name;
-    const p = document.createElement("p");
-    p.textContent = tool.service === "desktop"
-      ? "Сервис не запущен. Нажми «Включить» вверху или установи GUI: sudo ./install.sh --local --with-gui"
-      : "Сервис не запущен. Нажми «Включить» вверху или запусти: docker compose up -d " + tool.service;
-    empty.append(img, h, p);
-    empty.hidden = false;
-    document.getElementById("ws-frames").hidden = true;
-    document.querySelectorAll(".ws-item").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.key === tool.key);
-    });
-    updateActiveChrome();
-    document.body.classList.remove("ws-mobile-open");
-  }
-
-  function openWorkspaceApp(key) {
-    const tool = wsTools.get(key);
-    if (!tool) return;
-    wsActive = tool;
-    wsActiveOn = wsIsOn(tool);
-    localStorage.setItem(WS_LAST_KEY, key);
-
-    if (tool.service && !wsIsOn(tool)) {
-      showServicePlaceholder(tool);
-      return;
-    }
-
-    document.getElementById("ws-empty").hidden = true;
-    document.getElementById("ws-frames").hidden = false;
-
-    const frames = document.getElementById("ws-frames");
-    let frame = frames.querySelector('iframe[data-key="' + key + '"]');
-    if (!frame) {
-      frame = document.createElement("iframe");
-      frame.className = "ws-frame";
-      frame.dataset.key = key;
-      frame.src = tool.href;
-      frame.allow = "clipboard-read; clipboard-write; fullscreen";
-      frame.referrerPolicy = "same-origin";
-      frames.appendChild(frame);
-    }
-    frames.querySelectorAll("iframe").forEach((f) => f.classList.toggle("is-active", f === frame));
-
-    document.querySelectorAll(".ws-item").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.key === key);
-    });
-    updateActiveChrome();
-    document.body.classList.remove("ws-mobile-open");
-  }
-
   function updateWorkspaceStatus(data) {
     if (!data) return;
     wsStatus = {
@@ -1491,14 +1688,24 @@
       }
     });
     filterWorkspace();
-    if (wsActive && wsActive.service) {
-      const on = wsIsOn(wsActive);
-      if (on !== wsActiveOn) {
-        openWorkspaceApp(wsActive.key);
-        return;
-      }
-    }
+    wsSyncPanes();
     updateActiveChrome();
+  }
+
+  function openFullscreen(href, name) {
+    const overlay = document.getElementById("fs-overlay");
+    const frame = document.getElementById("fs-frame");
+    document.getElementById("fs-title").textContent = name || "";
+    document.getElementById("fs-open").href = href;
+    if (frame.getAttribute("src") !== href) frame.src = href;
+    overlay.hidden = false;
+  }
+
+  function closeFullscreen() {
+    const overlay = document.getElementById("fs-overlay");
+    const frame = document.getElementById("fs-frame");
+    overlay.hidden = true;
+    frame.src = "about:blank";
   }
 
   function filterWorkspace() {
@@ -1538,7 +1745,7 @@
         b.innerHTML = iconSvg(tool.id) +
           '<span class="ws-item__label">' + tool.name + '</span>' +
           '<span class="ws-dot"></span>';
-        b.addEventListener("click", () => openWorkspaceApp(key));
+        b.addEventListener("click", () => wsOpenTool(key));
         wrap.appendChild(b);
       });
       nav.appendChild(wrap);
@@ -1556,13 +1763,14 @@
     } catch (e) { /* file:// */ }
     if (view === "workspace") {
       buildWorkspace();
-      if (!wsActive) {
+      if (!wsPanesBuilt) wsBuildPanes();
+      if (!wsPanes.some(Boolean)) {
         const last = localStorage.getItem(WS_LAST_KEY);
         if (last && wsTools.has(last)) {
-          openWorkspaceApp(last);
+          wsOpenTool(last);
         } else {
           document.getElementById("ws-empty").hidden = false;
-          document.getElementById("ws-frames").hidden = true;
+          document.getElementById("ws-panes").hidden = true;
         }
       }
       document.body.classList.remove("ws-mobile-open");
@@ -1820,6 +2028,16 @@
   });
   renderInstallBtn();
   document.getElementById("ws-grid").addEventListener("click", () => setView("grid"));
+  document.querySelectorAll("#ws-layout [data-layout]").forEach((btn) => {
+    btn.addEventListener("click", () => wsSetLayout(Number(btn.dataset.layout)));
+  });
+  document.getElementById("ws-close").addEventListener("click", () => wsClosePane(wsActivePane));
+  document.getElementById("fs-close").addEventListener("click", closeFullscreen);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !document.getElementById("fs-overlay").hidden) {
+      closeFullscreen();
+    }
+  });
   document.getElementById("ws-collapse").addEventListener("click", () => {
     setCollapsed(!document.body.classList.contains("ws-collapsed"));
   });
@@ -1852,6 +2070,7 @@
   });
 
   buildWorkspace();
+  wsLayoutButtons();
   setCollapsed(localStorage.getItem(WS_COLLAPSE_KEY) === "1");
   const bootParams = new URLSearchParams(location.search);
   if (bootParams.get("collapsed") === "1") setCollapsed(true);
@@ -1859,7 +2078,8 @@
     localStorage.getItem(WS_VIEW_KEY) || "grid";
   setView(initialView);
   if (bootParams.get("app") && wsTools.has(bootParams.get("app"))) {
-    openWorkspaceApp(bootParams.get("app"));
+    if (document.body.dataset.view !== "workspace") setView("workspace");
+    wsOpenTool(bootParams.get("app"));
   }
 
   refreshSessions();
