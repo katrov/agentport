@@ -320,8 +320,12 @@ sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 Если сертификат всё равно не принят: `install.sh` пишет «CA НЕ установлен» —
 закрой Chrome/Firefox и повтори
 `sudo bash scripts/trust-local-ca.sh agentport.localhost`. Для Chrome нужен
-`certutil` (пакет `nss` на Arch, `libnss3-tools` на Debian) — скрипт пытается
-поставить его сам и проверяет, что CA реально попал в NSS.
+`certutil` (пакет `nss` на Arch, `libnss3-tools` на Debian/Ubuntu) — скрипт
+пытается поставить его сам и проверяет, что CA реально попал в NSS.
+
+На Ubuntu: для Chrome/Chromium — `~/.pki/nssdb` и обязательный перезапуск
+браузера; для Firefox из snap — запусти его один раз (создать профиль), закрой
+и повтори скрипт, он добавит CA и в `~/snap/firefox/...`.
 
 Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
 RHEL/Fedora). Проект рассчитан на Linux.
@@ -657,7 +661,7 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 ## Диагностика
 
-- **нет QR при регистрации TOTP** — сначала подтверди личность: код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR.
+- **нет QR при регистрации TOTP** — сначала подтверди личность: код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и проверь права на `authelia/`.
 - **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `sudo bash scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.

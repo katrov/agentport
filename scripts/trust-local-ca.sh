@@ -97,12 +97,17 @@ if [ -n "$TARGET_HOME" ]; then
     else
       echo "Не удалось добавить CA в NSS (Chrome). Закрой браузер и повтори." >&2
     fi
-    for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db; do
+    for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db \
+              "$TARGET_HOME"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
       [ -e "$db" ] || continue
       dir="$(dirname "$db")"
       certutil -D -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1 || true
       certutil -A -d "sql:$dir" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
     done
+    if ! compgen -G "$TARGET_HOME/.mozilla/firefox/*/cert9.db" >/dev/null 2>&1 \
+       && ! compgen -G "$TARGET_HOME/snap/firefox/common/.mozilla/firefox/*/cert9.db" >/dev/null 2>&1; then
+      echo "Firefox: профилей пока нет — если используешь Firefox, запусти его один раз, закрой и повтори этот скрипт." >&2
+    fi
   else
     echo "certutil не найден (пакет nss / libnss3-tools). Chrome не будет доверять CA." >&2
   fi
