@@ -33,7 +33,8 @@ fi
 if [ "$BUILD" = 1 ]; then
   docker compose "${PROFILE_ARGS[@]}" up -d --build
 else
-  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures 2>/dev/null || true
+  echo "Скачиваю готовые образы — прогресс по слоям ниже..."
+  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
   docker compose "${PROFILE_ARGS[@]}" up -d
 fi
 

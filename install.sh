@@ -365,8 +365,9 @@ if [ "$BUILD" = 1 ]; then
     sleep 20
   fi
 else
-  echo "Скачиваю готовые образы (сборка только если образа нет или нужен свой)..."
-  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures 2>/dev/null || true
+  echo "Скачиваю готовые образы — прогресс по слоям ниже."
+  echo "  (если у тебя свой локальный тег, «pull access denied» для него — нормально: образ соберётся)"
+  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
   if docker compose up --help 2>&1 | grep -q -- "--wait"; then
     docker compose "${PROFILE_ARGS[@]}" up -d --wait --wait-timeout 900
   else
