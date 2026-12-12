@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `.env` guard: `make` и `update.sh` падают с понятным сообщением, если `.env`
+  нет или он неполный; `migrate.sh` дозаполняет хосты, `ACME_EMAIL`, `TZ`,
+  `CADDY_GLOBAL` и `HERMES_WEB_PASSWORD`.
 - исправлена регистрация TOTP при первом входе: Authelia 4.39 требует подтвердить
   email, а notifier файловый — код лежит в `authelia/notifications.txt`
   (`make 2fa-code`), затем показывается QR.

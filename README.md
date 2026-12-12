@@ -661,6 +661,7 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 ## Диагностика
 
+- **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — сначала подтверди личность: код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и проверь права на `authelia/`.
 - **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `sudo bash scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).

@@ -28,9 +28,33 @@ AUTH_HOST="$(get AUTH_HOST)"; AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
 GUI="$(get GUI)"; GUI="${GUI:-1}"
 WITH_IDES="$(get WITH_IDES)"; WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
-TZ="$(get TZ)"; TZ="${TZ:-Europe/Moscow}"
+TZ="$(get TZ)"
+[ -n "$TZ" ] || TZ="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+[ -n "$TZ" ] || TZ="Europe/Moscow"
+ACME_EMAIL="$(get ACME_EMAIL)"; ACME_EMAIL="${ACME_EMAIL:-admin@localhost}"
+CADDY_GLOBAL="$(get CADDY_GLOBAL)"
+if [ -z "$CADDY_GLOBAL" ]; then
+  case "$DOMAIN" in
+    *.localhost|*.lan|*.local) CADDY_GLOBAL="local_certs" ;;
+  esac
+fi
+HERMES_WEB_PASSWORD="$(get HERMES_WEB_PASSWORD)"
+if [ -z "$HERMES_WEB_PASSWORD" ]; then
+  HERMES_WEB_PASSWORD="$(openssl rand -hex 12)"
+fi
 
+set_key APP_HOST "$APP_HOST"
+set_key CLI_HOST "$CLI_HOST"
+set_key GUI_HOST "$GUI_HOST"
+set_key DSH_HOST "$DSH_HOST"
+set_key FILES_HOST "$FILES_HOST"
+set_key HERMES_HOST "$HERMES_HOST"
 set_key CODE_HOST "$CODE_HOST"
+set_key AUTH_HOST "$AUTH_HOST"
+set_key ACME_EMAIL "$ACME_EMAIL"
+set_key TZ "$TZ"
+set_key CADDY_GLOBAL "$CADDY_GLOBAL"
+set_key HERMES_WEB_PASSWORD "$HERMES_WEB_PASSWORD"
 set_key GUI "$GUI"
 set_key WITH_IDES "$WITH_IDES"
 set_key SSH_PORT "$SSH_PORT"

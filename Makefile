@@ -1,16 +1,25 @@
-.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code initial
+.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code check-env initial
+
+ENV_GUARD = @test -f .env || { echo "Нет .env — запусти ./install.sh"; exit 1; }
 
 up:
+	$(ENV_GUARD)
 	docker compose up -d --build
 
 down:
+	$(ENV_GUARD)
 	docker compose down
 
 logs:
+	$(ENV_GUARD)
 	docker compose logs -f --tail=200
 
 ps:
+	$(ENV_GUARD)
 	docker compose ps
+
+check-env:
+	./scripts/check-env.sh
 
 backup:
 	./backup.sh
@@ -37,4 +46,5 @@ deploy:
 	./deploy-remote.sh $(HOST) $(DOMAIN) $(EMAIL)
 
 gui:
+	$(ENV_GUARD)
 	docker compose --profile gui up -d --build

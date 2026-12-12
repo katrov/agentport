@@ -5,6 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+[ -f .env ] || { echo "Нет .env — сначала ./install.sh" >&2; exit 1; }
+bash scripts/check-env.sh
+
 FORCE="${FORCE:-0}"
 GUI="$(sed -n 's/^GUI=//p' .env 2>/dev/null | tail -1)"
 GUI="${GUI:-0}"
