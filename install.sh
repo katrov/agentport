@@ -76,7 +76,7 @@ if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
     _warn "В каталоге уже есть .env — agentport уже установлен."
     _choice=$(_ask_choice "Что сделать?" 3 \
       "Обновить безопасно (./scripts/upgrade.sh)" \
-      "Переустановить с новыми секретами (FORCE=1)" \
+      "Переустановить (FORCE=1; сессии сбросятся, 2FA сохранится)" \
       "Выйти")
     case "$_choice" in
       *Обновить*) exec ./scripts/upgrade.sh ;;
@@ -87,7 +87,7 @@ if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
     echo "В каталоге уже есть .env — похоже, agentport уже установлен."
     echo "Повторная установка перезапишет секреты и сбросит сессии Authelia."
     echo "Безопасное обновление: ./scripts/upgrade.sh"
-    echo "Полная переустановка с новыми секретами: FORCE=1 ./install.sh"
+    echo "Полная переустановка (сессии сбросятся, TOTP сохранится): FORCE=1 ./install.sh"
     exit 1
   fi
 fi
@@ -279,7 +279,16 @@ bash scripts/check-env.sh
 if [ "$TWO_FACTOR" = 1 ]; then POLICY=two_factor; else POLICY=one_factor; fi
 
 SESSION_SECRET="$(openssl rand -hex 32)"
-STORAGE_KEY="$(openssl rand -base64 32)"
+STORAGE_KEY=""
+if [ -f authelia/db.sqlite3 ] && [ -f authelia/configuration.yml ]; then
+  STORAGE_KEY="$(sed -n "s/^  encryption_key: '\(.*\)'/\1/p" authelia/configuration.yml | head -1)"
+fi
+if [ -n "$STORAGE_KEY" ]; then
+  echo "Сохраняю ключ хранилища Authelia — привязанный TOTP продолжит работать."
+else
+  STORAGE_KEY="$(openssl rand -base64 32)"
+  echo "Новый ключ хранилища Authelia — 2FA нужно привязать при первом входе."
+fi
 
 sed -e "s|__DOMAIN__|$DOMAIN|g" \
     -e "s|__APP_HOST__|$APP_HOST|g" \
@@ -375,6 +384,10 @@ else
     sleep 20
   fi
 fi
+
+# Caddyfile/authelia-конфиги — bind-mount: compose up их не перечитывает.
+echo "Перезапускаю Caddy, auth-proxy и Authelia с новыми конфигами..."
+docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps caddy auth-proxy authelia
 
 smoke() {
   local code auth_code

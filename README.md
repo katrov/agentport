@@ -601,6 +601,22 @@ GLM key — в полях типа password). Вычисляемые хосты 
 
 ![Переменные окружения](docs/screenshots/env.png)
 
+## Удаление
+
+```sh
+./scripts/uninstall.sh                 # спросит подтверждение
+./scripts/uninstall.sh --yes           # без вопросов
+./scripts/uninstall.sh --purge-repo --yes   # ещё и каталог репозитория
+```
+
+Удаляет контейнеры, сети и named volume'ы проекта, образы `agentport-*` и
+`ghcr.io/katrov/agentport/*`, записи в `/etc/hosts`, локальный CA из system trust
+и NSS, `.env`, `authelia/configuration.yml|users_database.yml|db.sqlite3`,
+`portal/hosts.js`, `caddy-root.crt`, `tools.conf`, `backups/`.
+Не трогает общие образы (caddy, authelia, nginx), firewall и TOTP в
+аутентификаторе — их удали вручную. `--keep-backups`, `--keep-ca`,
+`--keep-images`, `--dry-run` — опции.
+
 ## Безопасность
 
 - вход через Authelia; по умолчанию `two_factor` для всех сервисов (при `TWO_FACTOR=0` — `one_factor`, только пароль);
@@ -636,6 +652,9 @@ make trust-ca  # переустановить CA Caddy
 make 2fa-code  # код подтверждения TOTP из notifications.txt
 make check-env # проверить .env
 make ports     # кто держит 80/443 (процессы и контейнеры)
+make check-auth # Caddy → auth-proxy → Authelia, тема и 2FA
+make reset-2fa  # сбросить TOTP (бэкап БД), привязать заново
+make uninstall  # полностью удалить agentport
 ```
 
 CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --check`.
@@ -800,6 +819,8 @@ agentport watch                                 # SSE-поток статусо�
 ## Диагностика
 
 - **порты 80/443 заняты при установке** — их держит старый agentport или другой сервис. Посмотри `make ports` (процессы и контейнеры) или `docker ps` / `ss -ltnp`. В интерактивной установке при занятых портах установщик покажет владельцев и предложит остановить контейнеры (y/N). Старый agentport останови: `docker compose -p <project> down` (или `docker stop <имя>`); `FORCE=1 ./install.sh` (или `--force`) остановит старые agentport-контейнеры, но чужие сервисы не трогает.
+- **вход не в теме / голый Authelia** — Caddy/auth-proxy не перечитали `Caddyfile`/`nginx.conf` (bind-mount). Пересоздай: `docker compose up -d --force-recreate --no-deps caddy auth-proxy authelia`; проверь `make check-auth`. Если в `Caddyfile` нет `reverse_proxy auth-proxy` — установка старая, нужен `./install.sh --upgrade`.
+- **2FA перестала работать после `--force`** — старый TOTP был зашифрован прежним `STORAGE_KEY`; после переустановки ключ сменился, и база не читается. Сбрось: `make reset-2fa` (сделает бэкап `db.sqlite3`) и привяжи 2FA заново. Начиная с этой версии `--force` **сохраняет** ключ, если `authelia/db.sqlite3` на месте.
 - **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
 - **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
 - **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.

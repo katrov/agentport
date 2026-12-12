@@ -38,5 +38,9 @@ else
   docker compose "${PROFILE_ARGS[@]}" up -d
 fi
 
+# bind-mount конфиги (Caddyfile/authelia) не подхватываются без пересоздания
+echo "Перезапускаю Caddy, auth-proxy и Authelia..."
+docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps caddy auth-proxy authelia
+
 echo "Готово. Статус:"
 docker compose ps

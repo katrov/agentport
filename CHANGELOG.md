@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `--force` переустановка сохраняет `STORAGE_KEY` Authelia (TOTP не теряется,
+  если `authelia/db.sqlite3` на месте); установка/обновление пересоздают
+  Caddy/auth-proxy/Authelia, чтобы подхватить bind-mount конфиги.
+- `make check-auth`, `make reset-2fa`, `make uninstall` + `scripts/uninstall.sh`.
 - установка/обновление показывают прогресс скачивания готовых образов
   (больше не глушат вывод `docker compose pull`).
 - `make ports` / `scripts/ports.sh`: кто держит 80/443 (процессы + контейнеры);

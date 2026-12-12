@@ -157,7 +157,9 @@ def apply_env():
         profiles += ["--profile", "hermes"]
     pull_cmd = base + profiles + ["pull", "--ignore-pull-failures"]
     up_cmd = base + profiles + ["up", "-d", "--no-build"] + services
-    steps = [shlex.join(pull_cmd), shlex.join(up_cmd)]
+    steps = [shlex.join(pull_cmd), shlex.join(up_cmd),
+             shlex.join(base + profiles + ["up", "-d", "--force-recreate",
+                                           "--no-deps", "caddy", "auth-proxy", "authelia"])]
     if not gui:
         steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop"]))
     if not hermes:
