@@ -124,6 +124,16 @@
   </div>
 
   <footer>2FA включается/выключается при установке (TWO_FACTOR) или на странице <a href="/env.html">Переменные</a>.</footer>
+  <div class="card">
+    <h2>5. Если телефона нет рядом</h2>
+    <p>TOTP — стандартный: код можно сгенерировать на компьютере, если сохранён
+       Secret/URI (в 1Password, Bitwarden, KeePassXC или через <code>oathtool</code>).</p>
+    <p>Если секрета нет — восстановись с сервера:</p>
+    <pre><code>./scripts/2fa-recover.sh &lt;user&gt;            # удалить старый TOTP
+./scripts/2fa-recover.sh &lt;user&gt; generate   # новый otpauth:// для desktop-приложения</code></pre>
+    <p>После удаления войди паролем: Authelia предложит привязать новый TOTP.
+       Добавь его в desktop-приложение, а не только в телефон.</p>
+  </div>
 </main>
 
 <script src="/hosts.js"></script>

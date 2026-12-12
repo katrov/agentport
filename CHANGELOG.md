@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `2fa-recover.sh` / `make recover-2fa`: вход без старого телефона — удалить
+  TOTP через Authelia CLI или выпустить новый otpauth:// для desktop-приложения;
+  инструкции в README и `/2fa.html`.
 - docs: единый раздел «Сертификат (локальный CA)» — где ставить (клиент/сервер),
   snap/flatpak, trust-флаги, проверка и типовые ошибки; `make trust-ca` (домен из `.env`).
 - check-cert: флаги доверия читаются из списка `certutil -L` (был ложный

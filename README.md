@@ -316,6 +316,31 @@ UI, а накладываем пиксельную тему через `auth-pro
 пускать по одному паролю (`TWO_FACTOR=0`) — это проще, но менее безопасно;
 включить обратно можно в `/env.html` или `TWO_FACTOR=1` в `.env` + `./install.sh --upgrade`.
 
+### Телефон недоступен
+
+TOTP — обычный стандарт: код можно сгенерировать на компьютере, если сохранён
+Secret/URI (например, в 1Password, Bitwarden или KeePassXC), без телефона:
+
+```sh
+sudo apt install oathtool
+oathtool --totp -b 'BASE32_SECRET'
+```
+
+Если секрета нет, восстановись с сервера (CLI Authelia):
+
+```sh
+./scripts/2fa-recover.sh <user>            # удалить старый TOTP
+./scripts/2fa-recover.sh <user> generate   # новый otpauth:// для desktop-приложения
+```
+
+После `delete` войди паролем — Authelia предложит привязать новый TOTP; добавь
+его в desktop-приложение. Если CLI не сработал, временно выключи 2FA:
+`TWO_FACTOR=0` в `.env` → `./scripts/migrate.sh` →
+`docker compose up -d --force-recreate --no-deps authelia caddy auth-proxy`;
+войди паролем, затем верни `TWO_FACTOR=1` и привяжи новый TOTP.
+
+`/env.html` для этого не подойдёт, если ты ещё не вошёл; используй сервер/SSH.
+
 Макеты в стиле темы; реальные экраны Authelia 4.39 совпадают по смыслу и шагам.
 
 ### Google Authenticator
@@ -740,6 +765,7 @@ make ports     # кто держит 80/443 (процессы и контейн�
 make check-auth # Caddy → auth-proxy → Authelia, тема и 2FA
 make check-cert # диагностика сертификата: issuer/SAN, CA в системе/NSS
 make reset-2fa  # сбросить TOTP (бэкап БД), привязать заново
+make recover-2fa # вход без старого телефона (USER=...)
 make uninstall  # полностью удалить agentport
 ```
 
