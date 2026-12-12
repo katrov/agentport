@@ -2,8 +2,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", () => {});
 
-// Web Push: серверная часть (VAPID + отправка) пока не подключена —
-// обработчик готов, чтобы уведомления из push работали, когда появится источник.
+// Web Push: VAPID-ключи и отправка на waiting/done (см. /api/push/*).
 self.addEventListener("push", (event) => {
   let data = {};
   try {
