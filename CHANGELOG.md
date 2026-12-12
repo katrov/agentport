@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `check-cert` / `scripts/check-cert.sh`: диагностика сертификата (серверная
+  цепочка, CA в системе/NSS, отпечатки, вердикт); работает и на клиенте с `--ca`.
 - trust-local-ca: резервные источники CA — `caddy-root.crt` и том `caddy_data`,
   sudo при root-owned `.env`; понятная диагностика.
 - check-tls: использует сохранённый `caddy-root.crt`, если caddy остановлен;

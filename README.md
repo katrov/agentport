@@ -650,6 +650,7 @@ make 2fa-code  # код подтверждения TOTP из notifications.txt
 make check-env # проверить .env
 make ports     # кто держит 80/443 (процессы и контейнеры)
 make check-auth # Caddy → auth-proxy → Authelia, тема и 2FA
+make check-cert # сертификат: сервер, CA в системе/NSS, отпечатки
 make reset-2fa  # сбросить TOTP (бэкап БД), привязать заново
 make uninstall  # полностью удалить agentport
 ```
@@ -816,6 +817,7 @@ agentport watch                                 # SSE-поток статусо�
 ## Диагностика
 
 - **порты 80/443 заняты при установке** — их держит старый agentport или другой сервис. Посмотри `make ports` (процессы и контейнеры) или `docker ps` / `ss -ltnp`. В интерактивной установке при занятых портах установщик покажет владельцев и предложит остановить контейнеры (y/N). Старый agentport останови: `docker compose -p <project> down` (или `docker stop <имя>`); `FORCE=1 ./install.sh` (или `--force`) остановит старые agentport-контейнеры, но чужие сервисы не трогает.
+- **сертификат не применяется** — запусти `make check-cert` **на машине с Chromium**; он покажет серверный сертификат (issuer/SAN), CA в системе/NSS, отпечатки и вердикт. На клиенте без репозитория: `./scripts/check-cert.sh --domain DOMAIN --ca caddy-root.crt`.
 - **Firefox видит сертификат, Chrome — нет** — Chrome/Chromium доверяет своей NSS-базе (`~/.pki/nssdb`; snap/flatpak — свои пути), а не системному хранилищу. Полностью закрой Chrome/Chromium, запусти `./scripts/trust-local-ca.sh <DOMAIN>` **от своего пользователя** (не через sudo), затем `make check-tls`. В Chromium 158 старой `chrome://settings/certificates` уже нет; смотри `chrome://certificate-manager` (может не показывать NSS-базы) или проверь через `certutil -L -d sql:$HOME/.pki/nssdb`. Надёжный тест — открыть портал: если нет предупреждения о сертификате, CA доверен. Если Chrome из snap/flatpak — новые пути уже покрыты скриптом.
 - **вход не в теме / голый Authelia** — Caddy/auth-proxy не перечитали `Caddyfile`/`nginx.conf` (bind-mount). Пересоздай: `docker compose up -d --force-recreate --no-deps caddy auth-proxy authelia`; проверь `make check-auth`. Если в `Caddyfile` нет `reverse_proxy auth-proxy` — установка старая, нужен `./install.sh --upgrade`.
 - **2FA перестала работать после `--force`** — старый TOTP был зашифрован прежним `STORAGE_KEY`; после переустановки ключ сменился, и база не читается. Сбрось: `make reset-2fa` (сделает бэкап `db.sqlite3`) и привяжи 2FA заново. Начиная с этой версии `--force` **сохраняет** ключ, если `authelia/db.sqlite3` на месте.

@@ -1,4 +1,4 @@
-.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth reset-2fa uninstall initial
+.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth check-cert reset-2fa uninstall initial
 
 ENV_GUARD = @test -f .env || { echo "Нет .env — запусти ./install.sh"; exit 1; }
 
@@ -50,6 +50,9 @@ ports:
 
 check-auth:
 	./scripts/check-auth.sh
+
+check-cert:
+	./scripts/check-cert.sh
 
 reset-2fa:
 	./scripts/reset-2fa.sh
