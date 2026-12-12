@@ -13,6 +13,7 @@ import json
 import os
 import re
 import socket
+import shlex
 import subprocess
 import threading
 import time
@@ -37,6 +38,9 @@ ENV_FIELDS = {
     "ACME_EMAIL": ("Email", False, r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
     "TZ": ("Часовой пояс", False, r"^[A-Za-z0-9_+\-/]+$"),
     "TWO_FACTOR": ("2FA (0/1)", False, r"^[01]$"),
+    "HERMES": ("Hermes (0/1)", False, r"^[01]$"),
+    "SHELL_IMAGE": ("Образ shell", False, r"^[A-Za-z0-9._/@:-]+$"),
+    "SHELL_TARGET": ("Таргет сборки shell", False, r"^(shell|hermes)$"),
     "GUI": ("GUI (0/1)", False, r"^[01]$"),
     "WITH_IDES": ("IDE в GUI (0/1)", False, r"^[01]$"),
     "SSH_PORT": ("SSH-порт", False, r"^[0-9]{2,5}$"),
@@ -138,30 +142,34 @@ def apply_env():
         return {"applying": False, "reason": (migrate.stderr or migrate.stdout or "migrate failed")[-600:]}
     values = read_env()
     gui = values.get("GUI", "0") == "1"
-    services = ["caddy", "auth-proxy", "authelia", "files", "hermes", "code", "dsh"]
+    hermes = values.get("HERMES", "0") == "1"
+    services = ["caddy", "auth-proxy", "authelia", "files", "code", "dsh"]
     if gui:
         services.append("desktop")
-    cmd = ["docker", "compose", "--project-directory", REPO,
-           "--project-name", PROJECT, "-f", COMPOSE_FILE]
+    if hermes:
+        services.append("hermes")
+    base = ["docker", "compose", "--project-directory", REPO,
+            "--project-name", PROJECT, "-f", COMPOSE_FILE]
+    profiles = []
     if gui:
-        cmd += ["--profile", "gui"]
-    cmd += ["up", "-d", "--no-build"] + services
+        profiles += ["--profile", "gui"]
+    if hermes:
+        profiles += ["--profile", "hermes"]
+    pull_cmd = base + profiles + ["pull", "--ignore-pull-failures"]
+    up_cmd = base + profiles + ["up", "-d", "--no-build"] + services
+    steps = [shlex.join(pull_cmd), shlex.join(up_cmd)]
+    if not gui:
+        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop"]))
+    if not hermes:
+        steps.append(shlex.join(base + ["--profile", "hermes", "stop", "hermes"]))
     log_path = os.path.join(REPO, ".env-apply.log")
     try:
         with open(log_path, "ab") as log:
             log.write(f"\n== apply {datetime.datetime.now().isoformat()} ==\n".encode())
-            subprocess.Popen(cmd, cwd=REPO, stdout=log, stderr=log, start_new_session=True)
+            subprocess.Popen(["/bin/sh", "-c", " ; ".join(steps)],
+                             cwd=REPO, stdout=log, stderr=log, start_new_session=True)
     except OSError as exc:
         return {"applying": False, "reason": str(exc)}
-    if not gui:
-        stop = ["docker", "compose", "--project-directory", REPO,
-                "--project-name", PROJECT, "-f", COMPOSE_FILE,
-                "--profile", "gui", "stop", "desktop"]
-        try:
-            with open(log_path, "ab") as log:
-                subprocess.Popen(stop, cwd=REPO, stdout=log, stderr=log, start_new_session=True)
-        except OSError:
-            pass
     return {"applying": True, "reason": "применяется"}
 
 

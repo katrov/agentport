@@ -77,18 +77,12 @@ fi
 
 mv /root/.local/bin/* /usr/local/bin/ 2>/dev/null || true
 
-if [ "$(get hermes)" = "1" ]; then
-  curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh \
-    | bash -s -- --non-interactive --skip-browser --skip-computer-use
-  rm -rf /root/.cache/uv /root/.cache/pip /tmp/* 2>/dev/null || true
-fi
-
 if [ "$(get glm)" != "1" ]; then
   rm -f /usr/local/bin/glm
 fi
 
 echo "--- selected agents ---"
-for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp hermes; do
+for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp; do
   if command -v "$c" >/dev/null 2>&1; then
     printf '%-14s %s\n' "$c" "$(command -v "$c")"
   else

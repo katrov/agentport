@@ -18,6 +18,14 @@ jobs:
           - name: shell
             context: .
             file: Dockerfile
+            target: shell
+          - name: shell-hermes
+            context: .
+            file: Dockerfile
+            target: hermes
+          - name: power
+            context: power
+            file: power/Dockerfile
           - name: desktop
             context: desktop
             file: desktop/Dockerfile
@@ -34,4 +42,7 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           push: true
+          target: ${{ matrix.target }}
           tags: ghcr.io/${{ github.repository }}/${{ matrix.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

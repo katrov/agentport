@@ -138,9 +138,10 @@ Authelia проверяет пользователя до того, как за�
 
 | Что | Размер |
 |---|---|
-| Образ `shell` (все агенты + Hermes) | 12.8 ГБ |
+| Образ `shell` (все агенты, без Hermes) | ~10 ГБ |
+| Образ `shell-hermes` (с Hermes) | ~12.8 ГБ |
 | Образ `desktop` (Cursor + Antigravity) | 6.8 ГБ |
-| Остальные образы | ~0.4 ГБ |
+| Образ `power` и остальные | ~0.5 ГБ |
 | Volume'ы (agenthome, hermeshome, dshhome, desktop_home) | ~13 ГБ |
 | Docker и логи | 1–2 ГБ |
 | Один бэкап (сжатый) | ~5.5 ГБ |
@@ -156,9 +157,10 @@ Authelia проверяет пользователя до того, как за�
 | **Рекомендуемый** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 ГБ | 50–60 ГБ | один-два IDE, несколько агентов |
 | **Полный** (Hermes + оба IDE) | 4–8 vCPU | 12–16 ГБ | 70–80 ГБ | всё сразу и бэкапы |
 
-Если собирать образы на сервере, добавь **+2 ГБ RAM и +15 ГБ свободного места**
-на время сборки (15–25 минут). С готовыми образами из GHCR деплой занимает
-минуты и не требует build-кэша.
+По умолчанию `install.sh`/`update.sh` **скачивают готовые образы из GHCR** —
+деплой занимает минуты и не требует build-кэша. Если собирать самому (`--build`),
+добавь **+2 ГБ RAM и +15 ГБ места** на время сборки (10–25 минут; Hermes — самый
+тяжёлый).
 
 ### Локальный сандбокс
 
@@ -210,15 +212,20 @@ cd agentport
 1. **хост** — при необходимости поставит Docker/Compose, настроит sysctl, swap и firewall;
 2. **ресурсы** — профиль (сбалансированный / экономный / максимум) или ручной ввод RAM и CPU для shell и рабочего стола;
 3. **конфигурация** — режим доступа, домен, email, SSH-порт, TZ, администратор, GUI и IDE, набор агентов;
-4. **установка** — секреты, конфиги Caddy/Authelia, сборка, healthchecks.
+4. **установка** — секреты, конфиги Caddy/Authelia, скачивание готовых образов
+   из GHCR (или `--build`), healthchecks.
 
 `./install.sh` делает то же самое (`start.sh` — тонкая обёртка); флаги нужны только
-для автоматизации. По умолчанию GUI **не** собирается: это быстрее и легче.
-Включить позже:
+для автоматизации. По умолчанию GUI **не** собирается, а Hermes выключен
+(`HERMES=0`). Включить позже:
 
 ```sh
-docker compose --profile gui up -d --build
+./install.sh --with-hermes      # Hermes CLI + Desktop
+./install.sh --build            # собрать образы локально
+docker compose --profile gui up -d --build   # GUI
 ```
+
+Готовые образы: `ghcr.io/katrov/agentport/{shell,shell-hermes,power,desktop}:latest`.
 
 ### Интерактивно
 
@@ -542,6 +549,8 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `APP_HOST`…`AUTH_HOST` | хосты сервисов (включая `CODE_HOST`) |
 | `TZ` | часовой пояс |
 | `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
+| `HERMES` | `1` — Hermes CLI + Desktop (profile `hermes`), `0` — без него |
+| `SHELL_IMAGE`, `SHELL_TARGET` | образ и таргет shell (`shell` или `shell-hermes`) |
 | `GLM_API_KEY` | необязательный ключ Z.ai |
 | `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
 | `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
@@ -601,7 +610,7 @@ make logs      # логи
 make ps        # статус
 make backup    # бэкап
 make update    # обновление с защитой сессий
-make upgrade   # миграция + обновление без сброса секретов
+make upgrade   # миграция + обновление без сброса секретов (pull готовых образов)
 make audit     # аудит секретов и прав
 make test      # юнит-тесты Python-API
 make check-tls # локальный TLS: hosts, CA, NSS
@@ -615,6 +624,9 @@ CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --ch
 `tmux`-сессии живут внутри контейнера `shell`. Пересоздание или перезапуск
 контейнера их завершает. `update.sh` проверяет активные сессии и отказывается
 пересоздавать `shell` без `FORCE=1`.
+
+`update.sh` по умолчанию **скачивает готовые образы**; `BUILD=1 ./update.sh` —
+пересобрать локально (например, после правки `tools.conf`).
 
 Сами диалоги агентов сохраняются в volume `agenthome`. После пересоздания
 контейнера сессии поднимает кнопка «Восстановить» на `/sessions.html` (или
@@ -708,7 +720,7 @@ auth-proxy/            nginx, вставляющий пиксельную тем
 desktop/               webtop + Cursor/Antigravity
 sessions/              API статуса и управления tmux
 git/                   API SSH-ключей и авторизации gh/glab
-power/                 управление контейнерами и автосон
+power/                 управление контейнерами и автосон (+ свой Dockerfile)
 bin/                   agentport-status, open-url
 scripts/               мастер установки, хелперы, push-sender.js
 tests/                 unittest для sessions/git API

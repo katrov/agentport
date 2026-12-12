@@ -6,13 +6,18 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 [ -f .env ] || { echo "Нет .env — сначала ./install.sh" >&2; exit 1; }
+bash scripts/migrate.sh
 bash scripts/check-env.sh
 
 FORCE="${FORCE:-0}"
 GUI="$(sed -n 's/^GUI=//p' .env 2>/dev/null | tail -1)"
 GUI="${GUI:-0}"
+HERMES="$(sed -n 's/^HERMES=//p' .env 2>/dev/null | tail -1)"
+HERMES="${HERMES:-0}"
 PROFILE_ARGS=()
-[ "$GUI" = 1 ] && PROFILE_ARGS=(--profile gui)
+[ "$GUI" = 1 ] && PROFILE_ARGS+=(--profile gui)
+[ "$HERMES" = 1 ] && PROFILE_ARGS+=(--profile hermes)
+BUILD="${BUILD:-0}"
 
 if docker compose ps --status running --services 2>/dev/null | grep -qx shell; then
   SESSIONS="$(docker compose exec -T shell tmux ls 2>/dev/null || true)"
@@ -25,8 +30,12 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx shell; t
   fi
 fi
 
-docker compose "${PROFILE_ARGS[@]}" pull --ignore-buildable 2>/dev/null || true
-docker compose "${PROFILE_ARGS[@]}" up -d --build
+if [ "$BUILD" = 1 ]; then
+  docker compose "${PROFILE_ARGS[@]}" up -d --build
+else
+  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures 2>/dev/null || true
+  docker compose "${PROFILE_ARGS[@]}" up -d
+fi
 
 echo "Готово. Статус:"
 docker compose ps

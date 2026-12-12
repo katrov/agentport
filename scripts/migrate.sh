@@ -29,6 +29,27 @@ GUI="$(get GUI)"; GUI="${GUI:-1}"
 WITH_IDES="$(get WITH_IDES)"; WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
 TWO_FACTOR="$(get TWO_FACTOR)"; TWO_FACTOR="${TWO_FACTOR:-1}"
+HERMES="$(get HERMES)"
+if [ -z "$HERMES" ] && [ -f tools.conf ]; then
+  HERMES="$(sed -n 's/^[[:space:]]*hermes[[:space:]]*=[[:space:]]*\([01]\)[[:space:]]*$/\1/p' tools.conf | tail -1)"
+fi
+HERMES="${HERMES:-0}"
+SHELL_IMAGE="$(get SHELL_IMAGE)"
+SHELL_TARGET="$(get SHELL_TARGET)"
+case "$SHELL_IMAGE" in
+  ""|"ghcr.io/katrov/agentport/shell:latest"|"ghcr.io/katrov/agentport/shell-hermes:latest")
+    if [ "$HERMES" = 1 ]; then
+      SHELL_IMAGE="ghcr.io/katrov/agentport/shell-hermes:latest"
+      SHELL_TARGET=hermes
+    else
+      SHELL_IMAGE="ghcr.io/katrov/agentport/shell:latest"
+      SHELL_TARGET=shell
+    fi
+    ;;
+esac
+if [ -z "$SHELL_TARGET" ]; then
+  if [ "$HERMES" = 1 ]; then SHELL_TARGET=hermes; else SHELL_TARGET=shell; fi
+fi
 SHELL_MEM="$(get SHELL_MEM)"; SHELL_MEM="${SHELL_MEM:-6g}"
 SHELL_CPUS="$(get SHELL_CPUS)"; SHELL_CPUS="${SHELL_CPUS:-4}"
 DESKTOP_MEM="$(get DESKTOP_MEM)"; DESKTOP_MEM="${DESKTOP_MEM:-5g}"
@@ -64,6 +85,9 @@ set_key GUI "$GUI"
 set_key WITH_IDES "$WITH_IDES"
 set_key SSH_PORT "$SSH_PORT"
 set_key TWO_FACTOR "$TWO_FACTOR"
+set_key HERMES "$HERMES"
+set_key SHELL_IMAGE "$SHELL_IMAGE"
+set_key SHELL_TARGET "$SHELL_TARGET"
 set_key AGENTPORT_REPO_PATH "$PWD"
 set_key SHELL_MEM "$SHELL_MEM"
 set_key SHELL_CPUS "$SHELL_CPUS"
@@ -98,6 +122,7 @@ window.AGENTPORT_HOSTS = {
   cli: "$CLI_HOST",
   gui: "$GUI_HOST",
   guiEnabled: $GUI,
+  hermesEnabled: $HERMES,
   dsh: "$DSH_HOST",
   files: "$FILES_HOST",
   hermes: "$HERMES_HOST",

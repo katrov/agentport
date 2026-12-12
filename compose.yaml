@@ -8,8 +8,9 @@ x-logging: &default-logging
 
 services:
   power:
-    image: ${SHELL_IMAGE:-agentport-shell:local}
-    build: .
+    image: ${POWER_IMAGE:-ghcr.io/katrov/agentport/power:latest}
+    build:
+      context: ./power
     restart: unless-stopped
     entrypoint: ["python3", "/opt/power/api.py"]
     environment:
@@ -109,8 +110,10 @@ services:
       - ./authelia:/config
 
   shell:
-    image: ${SHELL_IMAGE:-agentport-shell:local}
-    build: .
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    build:
+      context: .
+      target: ${SHELL_TARGET:-shell}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -141,7 +144,7 @@ services:
 
   desktop:
     profiles: ["gui"]
-    image: ${DESKTOP_IMAGE:-agentport-desktop:local}
+    image: ${DESKTOP_IMAGE:-ghcr.io/katrov/agentport/desktop:latest}
     build:
       context: ./desktop
       args:
@@ -185,8 +188,11 @@ services:
       - workspace:/srv
 
   hermes:
-    image: ${SHELL_IMAGE:-agentport-shell:local}
-    build: .
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    build:
+      context: .
+      target: ${SHELL_TARGET:-shell}
+    profiles: ["hermes"]
     restart: unless-stopped
     logging:
       driver: json-file
@@ -236,8 +242,10 @@ services:
       - codehome:/home/openvscode-server
 
   dsh:
-    image: ${SHELL_IMAGE:-agentport-shell:local}
-    build: .
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    build:
+      context: .
+      target: ${SHELL_TARGET:-shell}
     restart: unless-stopped
     logging:
       driver: json-file

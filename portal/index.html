@@ -814,6 +814,7 @@
   })();
 
   const guiEnabled = HOSTS.guiEnabled !== 0;
+  const hermesEnabled = HOSTS.hermesEnabled !== 0;
 
   const origin = location.protocol + "//";
   const port = location.port ? ":" + location.port : "";
@@ -1126,7 +1127,8 @@
     ["files", "Файлы", "менеджер файлов", filesBase, "files"],
     ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
   ];
-  const guiApps = guiEnabled ? guiAppsAll : guiAppsAll.filter((a) => a[4] !== "desktop");
+  const guiApps = guiAppsAll.filter((a) =>
+    (guiEnabled || a[4] !== "desktop") && (hermesEnabled || a[0] !== "hermes"));
 
   function card({id, href, name, hint, tag, tagClass, session, service}) {
     const a = document.createElement("a");

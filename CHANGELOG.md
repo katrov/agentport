@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- образы: `shell` (без Hermes), `shell-hermes`, `power`, `desktop`; power вынесен
+  в отдельный маленький образ, Docker CLI убран из shell.
+- сборка: BuildKit cache mounts, пины gh/glab, CI-кеш, готовые образы из GHCR
+  по умолчанию (`--build` для локальной сборки).
+- Hermes выключен по умолчанию: `HERMES=0`, профиль `hermes`, отдельный
+  `shell-hermes`; включается `--with-hermes` или «Всё» в мастере.
 - `/2fa.html`: гайд по Google Authenticator (QR/Secret/URI, Firefox-воркэраунд).
 - тема входа: читаемые OTP-ячейки, QR без `image-rendering: pixelated`.
 - установщик спрашивает про 2FA (`TWO_FACTOR=0` — только пароль, по умолчанию включена).

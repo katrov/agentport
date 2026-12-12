@@ -1,15 +1,19 @@
-FROM node:24-bookworm-slim
+# syntax=docker/dockerfile:1.7
+# Базовый слой: ОС, node, python, ttyd, tmux, git, gh/glab, плагины, push.
+FROM node:24-bookworm-slim AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
-    HOME=/root
+    HOME=/root \
+    PATH="/root/.local/bin:${PATH}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
       tmux git curl ca-certificates ripgrep jq less nano sudo procps \
       openssh-client python3 python3-pip python3-venv unzip xz-utils \
-      bash-completion tini locales acl openssh-server \
- && rm -rf /var/lib/apt/lists/*
+      bash-completion tini locales acl openssh-server
 
 # ttyd — веб-терминал, бинарник под архитектуру сервера
 ARG TARGETARCH
@@ -22,53 +26,35 @@ RUN case "$TARGETARCH" in \
       "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.$A" \
  && chmod +x /usr/local/bin/ttyd
 
-# Docker CLI + compose — нужны power-сервису для env-редактора
-ARG DOCKER_VERSION=27.5.1
-ARG COMPOSE_VERSION=2.32.4
-RUN set -eux; \
-    case "$TARGETARCH" in \
-      amd64) A=x86_64 ;; \
-      arm64) A=aarch64 ;; \
-      *)     A=x86_64 ;; \
-    esac; \
-    curl -fsSL "https://download.docker.com/linux/static/stable/${A}/docker-${DOCKER_VERSION}.tgz" \
-      | tar -xz --strip-components=1 -C /usr/local/bin docker/docker; \
-    mkdir -p /usr/local/lib/docker/cli-plugins; \
-    curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
-      "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-${A}"; \
-    chmod +x /usr/local/lib/docker/cli-plugins/docker-compose; \
-    docker --version; docker compose version
-
 # инструменты для работы агентов
-RUN sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
     apt-get update && apt-get install -y --no-install-recommends \
-      build-essential pkg-config vim wget tree htop zip fzf sqlite3 git-lfs \
- && rm -rf /var/lib/apt/lists/*
+      build-essential pkg-config vim wget tree htop zip fzf sqlite3 git-lfs
 
-# GitHub CLI — PR, issues, релизы
-RUN set -eux; \
-    case "${TARGETARCH:-amd64}" in \
-      arm64) A=arm64 ;; \
-      *)     A=amd64 ;; \
-    esac; \
-    V="$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | jq -r .tag_name | sed 's/^v//')"; \
-    curl -fsSL "https://github.com/cli/cli/releases/download/v${V}/gh_${V}_linux_${A}.tar.gz" -o /tmp/gh.tgz; \
-    tar xzf /tmp/gh.tgz -C /tmp; \
-    install -m 0755 "/tmp/gh_${V}_linux_${A}/bin/gh" /usr/local/bin/gh; \
-    rm -rf /tmp/gh.tgz "/tmp/gh_${V}_linux_${A}"
+# GitHub CLI — версия закреплена, скачивание кешируется
+ARG GH_VERSION=2.63.2
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in arm64) A=arm64 ;; *) A=amd64 ;; esac; \
+    f="/root/.cache/agentport/gh-${GH_VERSION}-${A}.tgz"; \
+    [ -f "$f" ] || curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${A}.tar.gz" -o "$f"; \
+    tar xzf "$f" -C /tmp; \
+    install -m 0755 "/tmp/gh_${GH_VERSION}_linux_${A}/bin/gh" /usr/local/bin/gh; \
+    rm -rf "/tmp/gh_${GH_VERSION}_linux_${A}"
 
-# GitLab CLI — MR, issues, pipelines
-RUN set -eux; \
-    case "${TARGETARCH:-amd64}" in \
-      arm64) A=arm64 ;; \
-      *)     A=amd64 ;; \
-    esac; \
-    V="$(curl -fsSL 'https://gitlab.com/api/v4/projects/34675721/releases?per_page=1' | jq -r '.[0].tag_name' | sed 's/^v//')"; \
-    curl -fsSL "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/${V}/glab_${V}_linux_${A}.tar.gz" -o /tmp/glab.tgz; \
-    tar xzf /tmp/glab.tgz -C /tmp; \
+# GitLab CLI — версия закреплена, скачивание кешируется
+ARG GLAB_VERSION=1.53.0
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in arm64) A=arm64 ;; *) A=amd64 ;; esac; \
+    f="/root/.cache/agentport/glab-${GLAB_VERSION}-${A}.tgz"; \
+    [ -f "$f" ] || curl -fsSL "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/${GLAB_VERSION}/glab_${GLAB_VERSION}_linux_${A}.tar.gz" -o "$f"; \
+    tar xzf "$f" -C /tmp; \
     install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
-    rm -rf /tmp/glab.tgz /tmp/bin
+    rm -rf /tmp/bin
 
 # tmux-resurrect + tmux-continuum — автосейв и восстановление сессий/скроллбека
 RUN set -eux; \
@@ -77,7 +63,8 @@ RUN set -eux; \
     git clone --depth 1 https://github.com/tmux-plugins/tmux-continuum /opt/tmux-plugins/tmux-continuum
 
 # Web Push: пакет web-push + отправитель уведомлений
-RUN set -eux; \
+RUN --mount=type=cache,target=/root/.npm \
+    set -eux; \
     mkdir -p /opt/push; \
     cd /opt/push; \
     npm init -y >/dev/null 2>&1; \
@@ -91,11 +78,6 @@ COPY tools.conf /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
 COPY glm /usr/local/bin/glm
 RUN chmod +x /opt/agentport/install-agents.sh
-ARG CURSOR_VERSION=2026.04.08-a41fba1
-RUN CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
-    /opt/agentport/install-agents.sh /opt/agentport/tools.conf
-
-ENV PATH="/root/.local/bin:${PATH}"
 
 COPY bin/open-url /usr/local/bin/open-url
 COPY bin/agentport-status /usr/local/bin/agentport-status
@@ -106,4 +88,23 @@ RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/
 
 WORKDIR /workspace
 EXPOSE 7681
+
+# shell: все выбранные агенты, БЕЗ hermes
+FROM base AS shell
+ARG TARGETARCH
+ARG CURSOR_VERSION=2026.04.08-a41fba1
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/root/.cache/pip \
+    CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
+    /opt/agentport/install-agents.sh /opt/agentport/tools.conf
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+
+# hermes-вариант: shell + hermes CLI/web (только если включён)
+FROM shell AS hermes
+COPY scripts/install-hermes.sh /opt/agentport/install-hermes.sh
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=cache,target=/root/.cache/pip \
+    sh /opt/agentport/install-hermes.sh
+
+# цель по умолчанию — обычный shell (без hermes)
+FROM shell AS final

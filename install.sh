@@ -9,16 +9,20 @@ GUI="${GUI:-0}"
 NO_WIZARD=0
 DRY_RUN=0
 ASSUME_YES=0
+BUILD=0
+HERMES="${HERMES:-0}"
 for arg in "$@"; do
   case "$arg" in
     --local) LOCAL=1 ;;
     --with-gui) GUI=1 ;;
     --without-gui) GUI=0 ;;
+    --with-hermes) HERMES=1 ;;
+    --build) BUILD=1 ;;
     --upgrade) UPGRADE=1 ;;
     --no-wizard) NO_WIZARD=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --yes|-y) ASSUME_YES=1 ;;
-    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --without-gui, --upgrade, --no-wizard, --dry-run, --yes)"; exit 1 ;;
+    *) echo "Неизвестный аргумент: $arg (--local, --with-gui, --with-hermes, --build, --upgrade, --no-wizard, --dry-run, --yes)"; exit 1 ;;
   esac
 done
 
@@ -208,6 +212,18 @@ if [ "$DRY_RUN" = 1 ]; then
   exit 0
 fi
 
+if [ "$INTERACTIVE" = 1 ] && [ -f tools.conf ]; then
+  _hermes="$(sed -n 's/^[[:space:]]*hermes[[:space:]]*=[[:space:]]*\([01]\)[[:space:]]*$/\1/p' tools.conf | tail -1)"
+  [ -n "$_hermes" ] && HERMES="$_hermes"
+fi
+if [ "$HERMES" = 1 ]; then
+  SHELL_TARGET="${SHELL_TARGET:-hermes}"
+  SHELL_IMAGE="${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell-hermes:latest}"
+else
+  SHELL_TARGET="${SHELL_TARGET:-shell}"
+  SHELL_IMAGE="${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}"
+fi
+
 HERMES_WEB_PASSWORD="$(openssl rand -hex 12)"
 
 cat > .env <<EOF
@@ -219,6 +235,9 @@ WITH_IDES=$WITH_IDES
 GUI=$GUI
 SSH_PORT=$SSH_PORT
 TWO_FACTOR=$TWO_FACTOR
+HERMES=$HERMES
+SHELL_IMAGE=$SHELL_IMAGE
+SHELL_TARGET=$SHELL_TARGET
 AGENTPORT_REPO_PATH=$PWD
 SHELL_MEM=$SHELL_MEM
 SHELL_CPUS=$SHELL_CPUS
@@ -282,6 +301,7 @@ window.AGENTPORT_HOSTS = {
   cli: "$CLI_HOST",
   gui: "$GUI_HOST",
   guiEnabled: $GUI,
+  hermesEnabled: $HERMES,
   dsh: "$DSH_HOST",
   files: "$FILES_HOST",
   hermes: "$HERMES_HOST",
@@ -293,7 +313,10 @@ chmod 644 portal/hosts.js
 
 PROFILE_ARGS=()
 if [ "$GUI" = 1 ]; then
-  PROFILE_ARGS=(--profile gui)
+  PROFILE_ARGS+=(--profile gui)
+fi
+if [ "$HERMES" = 1 ]; then
+  PROFILE_ARGS+=(--profile hermes)
 fi
 
 echo "Проверяю конфигурацию..."
@@ -313,12 +336,23 @@ if ! docker run --rm \
   echo "Ошибка конфигурации Caddy:"; tail -20 /tmp/agentport-caddy.log; exit 1
 fi
 
-echo "Запускаю стек (первая сборка может занять 15–25 минут)..."
-if docker compose up --help 2>&1 | grep -q -- "--wait"; then
-  docker compose "${PROFILE_ARGS[@]}" up -d --build --wait --wait-timeout 900
+if [ "$BUILD" = 1 ]; then
+  echo "Собираю образы (это может занять 15–25 минут)..."
+  if docker compose up --help 2>&1 | grep -q -- "--wait"; then
+    docker compose "${PROFILE_ARGS[@]}" up -d --build --wait --wait-timeout 900
+  else
+    docker compose "${PROFILE_ARGS[@]}" up -d --build
+    sleep 20
+  fi
 else
-  docker compose "${PROFILE_ARGS[@]}" up -d --build
-  sleep 20
+  echo "Скачиваю готовые образы (сборка только если образа нет или нужен свой)..."
+  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures 2>/dev/null || true
+  if docker compose up --help 2>&1 | grep -q -- "--wait"; then
+    docker compose "${PROFILE_ARGS[@]}" up -d --wait --wait-timeout 900
+  else
+    docker compose "${PROFILE_ARGS[@]}" up -d
+    sleep 20
+  fi
 fi
 
 smoke() {
@@ -352,6 +386,12 @@ if [ "$LOCAL" = 1 ]; then
   fi
 fi
 
+if [ "$HERMES" = 1 ]; then
+  HERMES_NOTE="Hermes Desktop: agentport / $HERMES_WEB_PASSWORD"
+else
+  HERMES_NOTE="Hermes не установлен (включить: --with-hermes или «Всё» в мастере)."
+fi
+
 if [ "$TWO_FACTOR" = 1 ]; then
   TOTP_NOTE="При первом входе Authelia попросит привязать TOTP:
   1) выбери One-Time Password -> Register device;
@@ -381,7 +421,7 @@ if [ "$LOCAL" = 1 ]; then
   Логин:  $ADMIN_USER
   Пароль: тот, что ты ввёл.
 
-  Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
+  $HERMES_NOTE
 
   $TOTP_NOTE
 
@@ -410,7 +450,7 @@ else
   Логин:  $ADMIN_USER
   Пароль: тот, что ты ввёл.
 
-  Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
+  $HERMES_NOTE
 
   $TOTP_NOTE
 

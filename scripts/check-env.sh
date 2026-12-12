@@ -17,7 +17,7 @@ perm="$(stat -c %a "$ENV_FILE" 2>/dev/null || echo unknown)"
 dups="$(grep -E '^[A-Z0-9_]+=' "$ENV_FILE" | cut -d= -f1 | sort | uniq -d | tr '\n' ' ')"
 [ -z "$dups" ] || fail "дубли ключей: $dups"
 
-for key in DOMAIN APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS; do
+for key in DOMAIN APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR HERMES SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS; do
   [ -n "$(get "$key")" ] || fail "пустое обязательное поле $key"
 done
 
@@ -34,6 +34,8 @@ ssh_port="$(get SSH_PORT)"; ssh_port="${ssh_port:-2222}"
 case "$ssh_port" in ''|*[!0-9]*) fail "SSH_PORT должен быть числом";; esac
 two_factor="$(get TWO_FACTOR)"; two_factor="${two_factor:-1}"
 case "$two_factor" in 0|1) ;; *) fail "TWO_FACTOR должен быть 0 или 1";; esac
+hermes="$(get HERMES)"; hermes="${hermes:-0}"
+case "$hermes" in 0|1) ;; *) fail "HERMES должен быть 0 или 1";; esac
 for key in SHELL_MEM DESKTOP_MEM; do
   value="$(get "$key")"
   case "$value" in ''|*[!0-9mg]*) fail "$key: нужно число с m/g, например 6g";; esac
@@ -43,7 +45,7 @@ for key in SHELL_CPUS DESKTOP_CPUS; do
   case "$value" in ''|*[!0-9.]*) fail "$key: нужно число";; esac
 done
 
-KNOWN=" DOMAIN ACME_EMAIL TZ CADDY_GLOBAL WITH_IDES GUI APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR AGENTPORT_REPO_PATH GLM_API_KEY SSH_PORT SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS SLEEP_AT SLEEP_SERVICES "
+KNOWN=" DOMAIN ACME_EMAIL TZ CADDY_GLOBAL WITH_IDES GUI APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR HERMES SHELL_IMAGE SHELL_TARGET POWER_IMAGE DESKTOP_IMAGE AGENTPORT_REPO_PATH GLM_API_KEY SSH_PORT SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS SLEEP_AT SLEEP_SERVICES "
 while IFS= read -r line; do
   case "$line" in ''|'#'*) continue;; esac
   key="${line%%=*}"
