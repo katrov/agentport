@@ -3,7 +3,7 @@
 ## Unreleased
 
 - docs: единый раздел «Сертификат (локальный CA)» — где ставить (клиент/сервер),
-  snap/flatpak, trust-флаги, проверка и типовые ошибки; `make trust-ca DOMAIN=...`.
+  snap/flatpak, trust-флаги, проверка и типовые ошибки; `make trust-ca` (домен из `.env`).
 - check-cert: флаги доверия читаются из списка `certutil -L` (был ложный
   «без флага C»); trust-скрипты принудительно ставят `C,,` через `certutil -M`.
 - trust-ca: создаёт NSS-базу snap/flatpak Chromium, даже если она ещё не появилась

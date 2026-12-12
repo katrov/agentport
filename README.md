@@ -519,7 +519,7 @@ getfacl /workspace
 
 ```sh
 docker compose up -d caddy          # CA должен существовать
-./scripts/trust-local-ca.sh DOMAIN  # или: make trust-ca DOMAIN=DOMAIN
+./scripts/trust-local-ca.sh DOMAIN  # или: make trust-ca (домен из .env)
 pkill -f chromium                   # полностью закрыть браузер
 ```
 
@@ -528,7 +528,165 @@ pkill -f chromium                   # полностью закрыть брау
 Firefox; создаёт snap/flatpak-базу, даже если Chromium ещё ни разу не запускался.
 Сам CA сохраняется в `caddy-root.crt`.
 
-### Удаление
+### Chromium на другом компьютере
+
+CA нужен на **машине с браузером**, а не только на сервере. На сервере:
+
+```sh
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+scp caddy-root.crt scripts/trust-ca-client.sh user@client:~/
+```
+
+На клиенте:
+
+```sh
+sudo apt install -y libnss3-tools
+./trust-ca-client.sh caddy-root.crt DOMAIN --ip <IP-сервера>
+pkill -f chromium
+```
+
+`--ip` добавит `DOMAIN` и поддомены в `/etc/hosts` клиента (если нет своего DNS).
+Без `--ip` скрипт не трогает `/etc/hosts`, только ставит CA.
+
+### Куда ставится CA
+
+| Браузер | NSS-база |
+|---|---|
+| Chromium/Chrome (deb) | `~/.pki/nssdb` |
+| Chromium (Ubuntu snap) | `~/snap/chromium/current/.pki/nssdb` |
+| Chromium/Chrome (flatpak) | `~/.var/app/org.chromium.Chromium/.pki/nssdb` |
+| Firefox | `~/.mozilla/firefox/*/cert9.db` |
+| Firefox (snap) | `~/snap/firefox/common/.mozilla/firefox/*/cert9.db` |
+
+Системное хранилище (`/usr/local/share/ca-certificates`, `update-ca-certificates`)
+обновляется тоже, но Chrome/Chromium на Linux в первую очередь смотрит в NSS.
+
+### Проверка
+
+```sh
+certutil -L -d sql:$HOME/snap/chromium/current/.pki/nssdb | grep -i agentport
+# ожидаемо: agentport local CA    C,,
+./scripts/check-cert.sh --domain DOMAIN   # или: make check-cert
+```
+
+`check-cert` показывает серверный сертификат (issuer/SAN), CA в системе/NSS,
+отпечатки и вердикт. На клиенте без Docker:
+
+```sh
+./check-cert.sh --domain DOMAIN --ca caddy-root.crt
+```
+
+### Если не работает
+
+- `certutil: command not found` — `sudo apt install libnss3-tools`.
+- CA есть, но без `C,,` — принудительно:
+  `certutil -M -d sql:<база> -n "agentport local CA" -t "C,,"`
+  (скрипты `trust-*` уже делают это).
+- В новых Chromium нет `chrome://settings/certificates`; `chrome://certificate-manager`
+  может не показывать NSS-базы. Ориентир — `certutil` и портал без предупреждения.
+- `caddy` недоступен / «не удалось скопировать CA» — `docker compose up -d caddy`;
+  скрипт возьмёт сохранённый `caddy-root.crt` или том `caddy_data`. После `down -v`
+  CA пересоздаётся — повтори `trust-local-ca.sh`.
+- Один сервер, а браузер на другой машине/у другого пользователя — CA ставится
+  **на машине с браузером**; `make check-cert` на сервере проверяет только сервер.
+- `certutil` под sudo смотрит в `/root`; запускай от себя или указывай `$HOME`
+  пользователя браузера.
+- Если у серверного сертификата issuer не Caddy Local Authority, локальный CA
+  не используется.
+
+## Домен и хосты
+
+`DOMAIN` — публичное имя портала. Сервисы — поддомены:
+
+| Хост | Что |
+|---|---|
+| `DOMAIN` | портал |
+| `cli.DOMAIN` | терминал, `?arg=<инструмент>` |
+| `gui.DOMAIN` | рабочий стол |
+| `dsh.DOMAIN` | DeepSeek Harness |
+| `files.DOMAIN` | dufs |
+| `hermes.DOMAIN` | Hermes Desktop |
+| `code.DOMAIN` | VS Code (OpenVSCode Server) |
+| `auth.DOMAIN` | Authelia |
+
+Домен может быть любым и любой вложенности. Другой пользователь просто указывает
+свой `DOMAIN` — в коде ничего менять не нужно.
+
+Нестандартная раскладка — переопредели хосты:
+
+```sh
+APP_HOST=app.example.com CLI_HOST=terminal.example.com ./install.sh
+```
+
+Переменные: `APP_HOST`, `CLI_HOST`, `GUI_HOST`, `DSH_HOST`, `FILES_HOST`,
+`HERMES_HOST`, `AUTH_HOST`. `install.sh` пишет их в `.env` и в `portal/hosts.js`.
+
+## Конфигурация
+
+### Какие агенты собирать — `tools.conf`
+
+```
+claude=1
+codex=1
+hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
+```
+
+`1` — ставить, `0` — пропустить. После правки: `./install.sh --build` или
+`BUILD=1 ./update.sh`. Hermes в `tools.conf` управляет вариантом образа
+(`shell`/`shell-hermes`) и профилем. Портал сам скроет карточки инструментов,
+которых нет в образе.
+
+`tools.conf` — локальный файл (в `.gitignore`); шаблон — `tools.conf.example`.
+`install.sh`/`migrate.sh` создают его из шаблона, если он отсутствует, поэтому
+`git pull` больше не конфликтует с выбранным набором агентов.
+
+### Переменные `.env`
+
+| Переменная | Назначение |
+|---|---|
+| `DOMAIN`, `ACME_EMAIL` | домен и email для Let's Encrypt |
+| `APP_HOST`…`AUTH_HOST` | хосты сервисов (включая `CODE_HOST`) |
+| `TZ` | часовой пояс |
+| `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
+| `HERMES` | `1` — Hermes CLI + Desktop (profile `hermes`), `0` — без него |
+| `SHELL_IMAGE`, `SHELL_TARGET` | образ и таргет shell (`shell` или `shell-hermes`) |
+| `POWER_IMAGE`, `DESKTOP_IMAGE` | образы power и GUI (по умолчанию GHCR) |
+| `GLM_API_KEY` | необязательный ключ Z.ai |
+| `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
+| `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
+| `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
+| `WITH_IDES` | `0` — GUI без Cursor/Antigravity (ARM Linux) |
+| `SSH_PORT` | порт SSH для Cursor Remote SSH |
+| `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
+| `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
+| `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
+
+Пример — [.env.example](.env.example).
+
+## Переменные окружения в UI
+
+`/env.html` (⚙ в шапке портала) показывает конфигурацию из `.env`: домен, email,
+TZ, 2FA, `HERMES`, образы, ресурсы, SSH-порт, автосон и секреты (пароль Hermes,
+GLM key — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
+для чтения.
+
+Сохранение/создание/удаление:
+
+1. пишет значение в `.env`;
+2. прогоняет `scripts/check-env.sh` (невалидное не применяется);
+3. прогоняет `scripts/migrate.sh` — перегенерирует конфиги Authelia/Caddy и
+   `portal/hosts.js`;
+4. подтягивает нужные образы (pull) и пересоздаёт сервисы
+   (`docker compose up -d --no-build`, профили `gui`/`hermes`).
+
+`shell` с агентами намеренно не перезапускается, чтобы не убить tmux-сессии —
+его изменения (например, `TZ` или `SHELL_MEM`) применятся при следующем
+`./update.sh`. `power` тоже не пересоздаёт сам себя. `HERMES` переключает
+`shell`/`shell-hermes` и профиль `hermes`.
+
+![Переменные окружения](docs/screenshots/env.png)
+
+## Удаление
 
 ```sh
 ./scripts/uninstall.sh                 # спросит подтверждение
@@ -575,7 +733,7 @@ make upgrade   # миграция + обновление без сброса с�
 make audit     # аудит секретов и прав
 make test      # юнит-тесты Python-API
 make check-tls # быстрая проверка TLS (hosts, CA, NSS)
-make trust-ca  # поставить локальный CA на этой машине (DOMAIN=...)
+make trust-ca  # поставить локальный CA на этой машине (домен из .env)
 make 2fa-code  # код подтверждения TOTP из notifications.txt
 make check-env # проверить .env
 make ports     # кто держит 80/443 (процессы и контейнеры)

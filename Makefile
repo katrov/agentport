@@ -1,3 +1,5 @@
+DOMAIN ?= $(shell sed -n 's/^DOMAIN=//p' .env 2>/dev/null | tail -1)
+
 .PHONY: up gui down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth check-cert reset-2fa uninstall initial
 
 ENV_GUARD = @test -f .env || { echo "Нет .env — запусти ./install.sh"; exit 1; }
@@ -40,7 +42,7 @@ test:
 	./scripts/2fa-code.sh
 
 trust-ca:
-	./scripts/trust-local-ca.sh $(DOMAIN) agentport.localhost
+	./scripts/trust-local-ca.sh $(DOMAIN)
 
 check-tls:
 	./scripts/check-tls.sh
