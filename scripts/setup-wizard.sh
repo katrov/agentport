@@ -207,11 +207,10 @@ run_wizard() {
   if [ "${WIZARD_APPLY:-0}" = 1 ]; then
     wizard_write_tools_conf
   fi
-  WIZARD_DONE=1
 }
 
 wizard_summary() {
-  local mode_label gui_label
+  local mode_label
   if [ "${LOCAL:-0}" = 1 ]; then
     if [ "$DOMAIN" = "agentport.localhost" ]; then mode_label="локально (localhost)"; else mode_label="локальная сеть"; fi
   else
@@ -246,8 +245,8 @@ wizard_confirm() {
 
 # ---------- запуск напрямую = предпросмотр ----------
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  LOCAL=0; GUI=0; CADDY_GLOBAL=""; ADMIN_USER=admin
-  DOMAIN=""; ACME_EMAIL=""; TZ=""; ADMIN_PASSWORD=""
+  export LOCAL=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
+  export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD=""
   run_wizard
   wizard_summary
   _say ""

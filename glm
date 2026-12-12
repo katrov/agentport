@@ -7,6 +7,7 @@ set -e
 
 CONF="${HOME:-/root}/.config/glm.env"
 if [ -f "$CONF" ]; then
+  # shellcheck source=/dev/null
   . "$CONF"
 fi
 

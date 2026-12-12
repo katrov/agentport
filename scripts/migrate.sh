@@ -28,8 +28,6 @@ AUTH_HOST="$(get AUTH_HOST)"; AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
 GUI="$(get GUI)"; GUI="${GUI:-1}"
 WITH_IDES="$(get WITH_IDES)"; WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
-CADDY_GLOBAL="$(get CADDY_GLOBAL)"
-ACME_EMAIL="$(get ACME_EMAIL)"
 TZ="$(get TZ)"; TZ="${TZ:-Europe/Moscow}"
 
 set_key CODE_HOST "$CODE_HOST"

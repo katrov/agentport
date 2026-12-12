@@ -18,10 +18,31 @@ jobs:
 
       - name: Shell syntax
         run: |
-          for f in install.sh backup.sh restore.sh update.sh scripts/install-agents.sh; do
+          for f in install.sh backup.sh restore.sh update.sh scripts/*.sh bin/* entrypoint.sh agent-launcher dsh/entrypoint.sh glm; do
             bash -n "$f"
           done
+
+      - name: ShellCheck
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq shellcheck
+          fi
+          shellcheck -S error install.sh backup.sh restore.sh update.sh \
+            scripts/*.sh bin/* entrypoint.sh agent-launcher dsh/entrypoint.sh glm
 
       - name: Python syntax
         run: |
           python3 -m py_compile sessions/api.py power/api.py dsh/gate.py desktop/app-launcher.py
+
+      - name: Python tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Dockerfile lint
+        run: |
+          curl -fsSL -o /tmp/hadolint https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          chmod +x /tmp/hadolint
+          /tmp/hadolint --failure-threshold error Dockerfile
+
+      - name: Dockerfile check
+        run: docker buildx build --check .
