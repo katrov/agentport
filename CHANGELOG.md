@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/trust-ca-client.sh`: установка CA на клиентской машине (Ubuntu Chromium)
+  без Docker, с опциональным `/etc/hosts`; подсказка при установке по SSH.
 - `check-cert` / `scripts/check-cert.sh`: диагностика сертификата (серверная
   цепочка, CA в системе/NSS, отпечатки, вердикт); работает и на клиенте с `--ca`.
 - trust-local-ca: резервные источники CA — `caddy-root.crt` и том `caddy_data`,

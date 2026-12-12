@@ -598,6 +598,29 @@ GLM key — в полях типа password). Вычисляемые хосты 
 
 ![Переменные окружения](docs/screenshots/env.png)
 
+## Chromium на другом компьютере
+
+CA нужно ставить на **клиент** (машину с браузером), а не только на сервер.
+
+На сервере:
+
+```sh
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+scp caddy-root.crt scripts/trust-ca-client.sh user@client:~/
+```
+
+На клиенте (Ubuntu с Chromium):
+
+```sh
+sudo apt install -y libnss3-tools
+./trust-ca-client.sh caddy-root.crt agentport.example.com --ip <IP-сервера>
+pkill -f chromium
+```
+
+`--ip` добавит домен и поддомены в `/etc/hosts` (если своего DNS нет). Без `--ip`
+скрипт не трогает `/etc/hosts`, только ставит CA в систему и NSS (deb/snap/flatpak,
+Firefox). Проверка: `./check-cert.sh --domain DOMAIN --ca caddy-root.crt`.
+
 ## Удаление
 
 ```sh

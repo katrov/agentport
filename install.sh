@@ -439,6 +439,11 @@ fi
 
 if [ "$TRUST_OK" = 1 ]; then
   TRUST_NOTE="Локальный CA установлен в систему и NSS. Перезапусти браузер."
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    TRUST_NOTE="$TRUST_NOTE
+  Если Chromium на другом компьютере: скопируй caddy-root.crt и scripts/trust-ca-client.sh
+  на него и запусти: ./trust-ca-client.sh caddy-root.crt $DOMAIN --ip <IP-сервера>"
+  fi
 else
   TRUST_NOTE="CA НЕ установлен: закрой браузер и повтори: ./scripts/trust-local-ca.sh $DOMAIN"
 fi
