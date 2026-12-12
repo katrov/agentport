@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Web Push: VAPID-ключи в agenthome, пакет `web-push`, `/api/push/key|subscribe|unsubscribe`
+  и отправка на `waiting`/`done`; статус Codex через `notify`.
 - портал: кнопка «в workspace» на карточках, превью последнего вывода в списке
   сессий, favicon-бейдж, общий буфер обмена (`/clipboard.html`) и страница
   статуса сервера (`/status.html`); resume для `cursor-agent` и `omp`.

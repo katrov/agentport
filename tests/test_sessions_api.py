@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import pathlib
 import tempfile
@@ -21,21 +22,25 @@ class SessionsApiTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         os.environ["AGENTPORT_STATE"] = os.path.join(cls.tmp.name, "sessions.json")
         os.environ["AGENTPORT_CLIPBOARD"] = os.path.join(cls.tmp.name, "clipboard.txt")
+        os.environ["AGENTPORT_VAPID"] = os.path.join(cls.tmp.name, "vapid.json")
+        os.environ["AGENTPORT_PUSH_SUBS"] = os.path.join(cls.tmp.name, "push-subs.json")
         cls.api = load_module("sessions_api", "sessions/api.py")
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
-        for key in ("AGENTPORT_STATE", "AGENTPORT_CLIPBOARD"):
+        for key in ("AGENTPORT_STATE", "AGENTPORT_CLIPBOARD",
+                    "AGENTPORT_VAPID", "AGENTPORT_PUSH_SUBS"):
             os.environ.pop(key, None)
 
     def setUp(self):
         with self.api.STATUS_LOCK:
             self.api.STATUSES.clear()
-        try:
-            os.remove(self.api.STATE_FILE)
-        except OSError:
-            pass
+        for path in (self.api.STATE_FILE, self.api.VAPID_FILE, self.api.SUBS_FILE):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
     def test_status_lifecycle(self):
         self.api.set_status("claude", "working")
@@ -76,6 +81,17 @@ class SessionsApiTest(unittest.TestCase):
         info = self.api.system_info()
         self.assertIsInstance(info, dict)
         self.assertIn("load", info)
+
+    def test_push_key(self):
+        with open(self.api.VAPID_FILE, "w", encoding="utf-8") as fh:
+            json.dump({"publicKey": "pub", "privateKey": "priv"}, fh)
+        self.assertEqual(self.api._load_vapid(), {"publicKey": "pub", "privateKey": "priv"})
+
+    def test_push_subs_roundtrip(self):
+        self.api._save_subs([{"endpoint": "https://x"}, {"endpoint": "https://y"}])
+        self.assertEqual(
+            [s["endpoint"] for s in self.api._load_subs()], ["https://x", "https://y"]
+        )
 
 
 if __name__ == "__main__":

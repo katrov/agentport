@@ -60,6 +60,41 @@ JSON
 }
 setup_agent_hooks
 
+# ---- статусы Codex: notify в ~/.codex/config.toml ----
+# Codex вызывает команду по завершении хода и передаёт JSON последним аргументом;
+# agentport-status читает только $1, поэтому лишний аргумент не мешает.
+setup_codex_notify() {
+  _cfg=/root/.codex/config.toml
+  mkdir -p /root/.codex 2>/dev/null || return 0
+  if [ -f "$_cfg" ] && grep -q '^[[:space:]]*notify[[:space:]]*=' "$_cfg"; then
+    return 0
+  fi
+  _tmp="$(mktemp)"
+  printf 'notify = ["agentport-status", "done"]\n' > "$_tmp"
+  if [ -f "$_cfg" ]; then
+    cat "$_cfg" >> "$_tmp" 2>/dev/null || { rm -f "$_tmp"; return 0; }
+  fi
+  mv "$_tmp" "$_cfg"
+}
+setup_codex_notify
+
+# ---- Web Push: VAPID-ключи (один раз, в agenthome) ----
+setup_push_keys() {
+  if [ -s /root/.agentport/vapid.json ]; then
+    return 0
+  fi
+  if [ ! -d /opt/push/node_modules/web-push ]; then
+    return 0
+  fi
+  mkdir -p /root/.agentport || return 0
+  if node -e "const w=require('/opt/push/node_modules/web-push'); process.stdout.write(JSON.stringify(w.generateVAPIDKeys()))" > /root/.agentport/vapid.json 2>/dev/null; then
+    chmod 600 /root/.agentport/vapid.json 2>/dev/null || true
+  else
+    rm -f /root/.agentport/vapid.json
+  fi
+}
+setup_push_keys
+
 # ---- авто-восстановление сессий после рестарта ----
 # Поднимает сохранённый набор сессий и запускает агентов с resume-командами.
 # Отключить: AGENTPORT_AUTO_RESTORE=0.

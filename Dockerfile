@@ -59,6 +59,14 @@ RUN set -eux; \
     git clone --depth 1 https://github.com/tmux-plugins/tmux-resurrect /opt/tmux-plugins/tmux-resurrect; \
     git clone --depth 1 https://github.com/tmux-plugins/tmux-continuum /opt/tmux-plugins/tmux-continuum
 
+# Web Push: пакет web-push + отправитель уведомлений
+RUN set -eux; \
+    mkdir -p /opt/push; \
+    cd /opt/push; \
+    npm init -y >/dev/null 2>&1; \
+    npm i --no-fund --no-audit web-push >/dev/null 2>&1
+COPY scripts/push-sender.js /opt/push/send.js
+
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
 COPY tools.conf /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh

@@ -81,6 +81,11 @@ RESUME = {
     "omp": "omp --resume",
 }
 
+# Web Push: ключи и подписки живут в home агентов (том agenthome).
+VAPID_FILE = os.environ.get("AGENTPORT_VAPID", "/root/.agentport/vapid.json")
+SUBS_FILE = os.environ.get("AGENTPORT_PUSH_SUBS", "/root/.agentport/push-subs.json")
+PUSH_SENDER = os.environ.get("AGENTPORT_PUSH_SENDER", "/opt/push/send.js")
+
 
 def tmux(*args):
     try:
@@ -102,6 +107,72 @@ def _read_clipboard():
             return fh.read()
     except OSError:
         return ""
+
+
+def _load_vapid():
+    try:
+        with open(VAPID_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if data.get("publicKey") and data.get("privateKey"):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _load_subs():
+    try:
+        with open(SUBS_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    return [s for s in data if isinstance(s, dict) and s.get("endpoint")]
+
+
+def _save_subs(subs):
+    try:
+        os.makedirs(os.path.dirname(SUBS_FILE), exist_ok=True)
+        with open(SUBS_FILE, "w", encoding="utf-8") as fh:
+            json.dump(subs, fh)
+    except OSError:
+        pass
+
+
+def _send_push(subscription, payload, vapid):
+    if not os.path.isfile(PUSH_SENDER):
+        return 0
+    message = json.dumps({
+        "subscription": subscription,
+        "payload": payload,
+        "publicKey": vapid["publicKey"],
+        "privateKey": vapid["privateKey"],
+        "subject": os.environ.get("AGENTPORT_VAPID_SUBJECT", "mailto:agentport@localhost"),
+    })
+    try:
+        proc = subprocess.run(
+            ["node", PUSH_SENDER], input=message, text=True, capture_output=True, timeout=15
+        )
+        return proc.returncode
+    except Exception:
+        return 1
+
+
+def push_notify(name, state):
+    """Отправляет push подписчикам (в фоне, ошибки не ломают статус)."""
+    vapid = _load_vapid()
+    subs = _load_subs()
+    if not vapid or not subs:
+        return
+    label = "ждёт ответа" if state == "waiting" else "закончил"
+    payload = {"title": "agentport", "body": f"{name} {label}",
+               "tag": "agentport-" + name, "url": "/"}
+    alive = []
+    for sub in subs:
+        if _send_push(sub, payload, vapid) == 2:
+            continue  # подписка мертва (410/404)
+        alive.append(sub)
+    if len(alive) != len(subs):
+        _save_subs(alive)
 
 
 def system_info():
@@ -195,7 +266,10 @@ def status_payload():
 
 def set_status(name, state):
     with STATUS_LOCK:
+        previous = STATUSES.get(name, {}).get("state")
         STATUSES[name] = {"state": state, "updated": int(time.time())}
+    if state in ("waiting", "done") and previous != state:
+        threading.Thread(target=push_notify, args=(name, state), daemon=True).start()
 
 
 def clear_status(name):
@@ -337,6 +411,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/clipboard":
             self._send({"text": _read_clipboard()})
             return
+        if path == "/api/push/key":
+            vapid = _load_vapid()
+            self._send({"key": vapid["publicKey"] if vapid else None})
+            return
         if path == "/api/sys":
             self._send({"sys": system_info(), "sessions": len(running_sessions()),
                         "services": services_status()})
@@ -366,6 +444,27 @@ class Handler(BaseHTTPRequestHandler):
             path = "/status"
         elif path.startswith("/api/sessions"):
             path = path[len("/api/sessions"):] or "/"
+
+        if path in ("/api/push/subscribe", "/api/push/unsubscribe"):
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                length = 0
+            raw = self.rfile.read(length) if length > 0 else b""
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                body = None
+            if not isinstance(body, dict) or not body.get("endpoint"):
+                self._send({"status": "error", "message": "bad body"}, 400)
+                return
+            endpoint = body["endpoint"]
+            subs = [s for s in _load_subs() if s.get("endpoint") != endpoint]
+            if path == "/api/push/subscribe":
+                subs.append(body)
+            _save_subs(subs)
+            self._send({"status": "ok", "count": len(subs)})
+            return
 
         if path == "/restore":
             try:
