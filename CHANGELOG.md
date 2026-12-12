@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- исправлена регистрация TOTP при первом входе: Authelia 4.39 требует подтвердить
+  email, а notifier файловый — код лежит в `authelia/notifications.txt`
+  (`make 2fa-code`), затем показывается QR.
+- установка локального CA: проверка сертификата, авто-установка `certutil`,
+  проверка импорта в NSS и честный отчёт (раньше мог тихо «успешно» не сработать).
 - Web Push: VAPID-ключи в agenthome, пакет `web-push`, `/api/push/key|subscribe|unsubscribe`
   и отправка на `waiting`/`done`; статус Codex через `notify`.
 - портал: кнопка «в workspace» на карточках, превью последнего вывода в списке

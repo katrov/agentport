@@ -79,11 +79,11 @@ if [ -f .env ] && [ "${FORCE:-0}" != "1" ]; then
 fi
 
 if [ "$INTERACTIVE" = 1 ]; then
-  WIZARD_DEFAULT_MODE=1
-  [ "$LOCAL" = 1 ] && WIZARD_DEFAULT_MODE=2
-  WIZARD_APPLY=1
+  export WIZARD_DEFAULT_MODE=1
+  [ "$LOCAL" = 1 ] && export WIZARD_DEFAULT_MODE=2
+  export WIZARD_APPLY=1
   run_wizard
-  WIZARD_APPLY=0
+  export WIZARD_APPLY=0
 else
   if [ "$LOCAL" = 1 ]; then
     DOMAIN="${DOMAIN:-agentport.localhost}"
@@ -296,8 +296,8 @@ else
 fi
 
 smoke() {
-  local i code auth_code
-  for i in $(seq 1 45); do
+  local code auth_code
+  for _ in $(seq 1 45); do
     code=$(curl -sk --resolve "$APP_HOST:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$APP_HOST/" 2>/dev/null || echo 000)
     case "$code" in 302|303) break ;; esac
     sleep 2
@@ -316,10 +316,20 @@ smoke() {
 
 smoke || exit 1
 
+TRUST_OK=0
 if [ "$LOCAL" = 1 ]; then
   echo "Устанавливаю локальный CA в систему и браузеры..."
-  bash scripts/trust-local-ca.sh "$DOMAIN" || \
-    echo "WARN: не удалось установить CA автоматически — см. README" >&2
+  if bash scripts/trust-local-ca.sh "$DOMAIN"; then
+    TRUST_OK=1
+  else
+    echo "WARN: не удалось установить CA автоматически — см. вывод выше и README" >&2
+  fi
+fi
+
+if [ "$TRUST_OK" = 1 ]; then
+  TRUST_NOTE="Локальный CA установлен в систему и NSS. Перезапусти браузер."
+else
+  TRUST_NOTE="CA НЕ установлен: закрой браузер и повтори: sudo bash scripts/trust-local-ca.sh $DOMAIN"
 fi
 
 
@@ -329,16 +339,18 @@ if [ "$LOCAL" = 1 ]; then
 Готово.
 
   Открой https://$APP_HOST
-  Локальный CA уже установлен в систему и /etc/hosts.
-  Перезапусти браузер, если он был открыт.
+  $TRUST_NOTE
 
   Логин:  $ADMIN_USER
   Пароль: тот, что ты ввёл.
 
   Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
 
-  При первом входе Authelia предложит привязать TOTP —
-  отсканируй QR в Google Authenticator / Aegis / 1Password.
+  При первом входе Authelia попросит привязать TOTP:
+  1) выбери One-Time Password -> Register device;
+  2) код подтверждения не на почту, а в authelia/notifications.txt
+     (файловый notifier): ./scripts/2fa-code.sh
+  3) введи код — появится QR для Google Authenticator / Aegis / 1Password.
 
   Обновление: ./update.sh
   Логи: docker compose logs -f caddy
@@ -367,8 +379,11 @@ else
 
   Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
 
-  При первом входе Authelia предложит привязать TOTP —
-  отсканируй QR в Google Authenticator / Aegis / 1Password.
+  При первом входе Authelia попросит привязать TOTP:
+  1) выбери One-Time Password -> Register device;
+  2) код подтверждения не на почту, а в authelia/notifications.txt
+     (файловый notifier): ./scripts/2fa-code.sh
+  3) введи код — появится QR для Google Authenticator / Aegis / 1Password.
 
   Обновление: ./update.sh
   Логи: docker compose logs -f caddy

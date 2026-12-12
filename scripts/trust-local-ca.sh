@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Устанавливает корневой CA Caddy в системное хранилище Linux и NSS
 # (Chrome/Chromium и Firefox), добавляет локальные имена в /etc/hosts.
+# Возвращает 0 только если CA реально попал и в систему, и в NSS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,6 +37,11 @@ fi
 CA="$CA_IN"
 trap 'rm -f "$CA"' EXIT
 
+if ! openssl x509 -in "$CA" -noout -subject >/dev/null 2>&1; then
+  echo "CA-файл не похож на сертификат: $CA" >&2
+  exit 1
+fi
+
 # /etc/hosts
 TMP_HOSTS="$(mktemp)"
 sed '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts > "$TMP_HOSTS"
@@ -48,35 +54,67 @@ sed '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts > "$TMP_
 rm -f "$TMP_HOSTS"
 
 # системное хранилище
+SYSTEM_OK=0
 if [ -f /etc/debian_version ]; then
   install -m 644 "$CA" /usr/local/share/ca-certificates/agentport-local-ca.crt
-  update-ca-certificates >/dev/null
+  update-ca-certificates >/dev/null && SYSTEM_OK=1
 elif [ -f /etc/arch-release ]; then
   install -m 644 "$CA" /etc/ca-certificates/trust-source/anchors/agentport-local-ca.crt
-  update-ca-trust >/dev/null
+  update-ca-trust >/dev/null && SYSTEM_OK=1
 elif [ -f /etc/redhat-release ]; then
   install -m 644 "$CA" /etc/pki/ca-trust/source/anchors/agentport-local-ca.crt
-  update-ca-trust >/dev/null
+  update-ca-trust >/dev/null && SYSTEM_OK=1
 else
   echo "Неизвестный дистрибутив: установи $CA в системное хранилище вручную" >&2
 fi
 
-# NSS для Chrome/Chromium и Firefox
+# certutil нужен для Chrome/Chromium (NSS); при отсутствии пробуем поставить
+install_certutil() {
+  command -v certutil >/dev/null 2>&1 && return 0
+  if [ -f /etc/arch-release ]; then
+    pacman -S --noconfirm --needed nss >/dev/null 2>&1 || true
+  elif [ -f /etc/debian_version ]; then
+    apt-get update -qq >/dev/null 2>&1 || true
+    apt-get install -y -qq libnss3-tools >/dev/null 2>&1 || true
+  elif [ -f /etc/redhat-release ]; then
+    dnf install -y -q nss-tools >/dev/null 2>&1 || true
+  fi
+  command -v certutil >/dev/null 2>&1
+}
+
+NSS_OK=0
 if [ -n "$TARGET_HOME" ]; then
-  if command -v certutil >/dev/null 2>&1; then
+  if install_certutil; then
     NSSDB="$TARGET_HOME/.pki/nssdb"
     install -d -m 700 "$NSSDB"
     if [ ! -f "$NSSDB/cert9.db" ]; then
       certutil -N --empty-password -d "sql:$NSSDB" >/dev/null 2>&1 || true
     fi
-    certutil -A -d "sql:$NSSDB" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+    certutil -D -d "sql:$NSSDB" -n "agentport local CA" >/dev/null 2>&1 || true
+    if certutil -A -d "sql:$NSSDB" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 \
+       && certutil -L -d "sql:$NSSDB" -n "agentport local CA" >/dev/null 2>&1; then
+      NSS_OK=1
+    else
+      echo "Не удалось добавить CA в NSS (Chrome). Закрой браузер и повтори." >&2
+    fi
     for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db; do
       [ -e "$db" ] || continue
-      certutil -A -d "sql:$(dirname "$db")" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+      dir="$(dirname "$db")"
+      certutil -D -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1 || true
+      certutil -A -d "sql:$dir" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
     done
   else
-    echo "certutil не найден: Chrome/Firefox могут не доверять CA" >&2
+    echo "certutil не найден (пакет nss / libnss3-tools). Chrome не будет доверять CA." >&2
   fi
+else
+  echo "Не удалось определить пользователя для NSS; Chrome не будет доверять CA." >&2
 fi
 
-echo "Локальный CA установлен, /etc/hosts обновлён. Перезапусти браузер."
+if [ "$SYSTEM_OK" = 1 ] && [ "$NSS_OK" = 1 ]; then
+  echo "Локальный CA установлен (system + NSS), /etc/hosts обновлён. Перезапусти браузер."
+  exit 0
+fi
+
+echo "CA установлен частично: system=$SYSTEM_OK nss=$NSS_OK" >&2
+echo "Закрой Chrome/Firefox и повтори: sudo bash scripts/trust-local-ca.sh $DOMAIN" >&2
+exit 1

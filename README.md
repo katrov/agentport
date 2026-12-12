@@ -273,8 +273,12 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
 
 1. открыть `https://DOMAIN`;
 2. Authelia: логин и пароль;
-3. при первом входе — регистрация TOTP;
-4. портал.
+3. при первом входе — **One-Time Password → Register device**;
+4. Authelia пришлёт код подтверждения; письма не отправляются (notifier
+   `filesystem`) — код лежит в `authelia/notifications.txt`:
+   `./scripts/2fa-code.sh` (или `make 2fa-code`);
+5. введи код — появится QR, отсканируй в Google Authenticator / Aegis / 1Password;
+6. портал.
 
 ## Деплой на удалённый сервер
 
@@ -312,6 +316,12 @@ sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 
 После установки открой `https://agentport.localhost` — предупреждения о
 сертификате не будет. Если браузер был открыт, перезапусти его.
+
+Если сертификат всё равно не принят: `install.sh` пишет «CA НЕ установлен» —
+закрой Chrome/Firefox и повтори
+`sudo bash scripts/trust-local-ca.sh agentport.localhost`. Для Chrome нужен
+`certutil` (пакет `nss` на Arch, `libnss3-tools` на Debian) — скрипт пытается
+поставить его сам и проверяет, что CA реально попал в NSS.
 
 Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
 RHEL/Fedora). Проект рассчитан на Linux.
@@ -647,6 +657,8 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 ## Диагностика
 
+- **нет QR при регистрации TOTP** — сначала подтверди личность: код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR.
+- **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `sudo bash scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.

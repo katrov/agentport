@@ -1,4 +1,4 @@
-.PHONY: up gui down logs ps backup update upgrade audit test initial
+.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code initial
 
 up:
 	docker compose up -d --build
@@ -26,6 +26,9 @@ audit:
 
 test:
 	python3 -m unittest discover -s tests -v
+
+2fa-code:
+	./scripts/2fa-code.sh
 
 initial:
 	./initial.sh
