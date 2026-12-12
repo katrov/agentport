@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>2FA и Google Authenticator — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.65;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;min-height:100vh;
+  }
+  .wrap{max-width:820px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:52px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.92rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:22px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;letter-spacing:.4px;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--ghost{background:#3a3a42}
+  .card{background:#2b2b31;border:3px solid var(--line);border-radius:4px;padding:18px;box-shadow:5px 5px 0 rgba(0,0,0,.3);margin:18px 0}
+  .card h2{font-family:var(--font);font-size:1.15rem;letter-spacing:.04em;margin:0 0 10px;color:var(--accent)}
+  .card ol,.card ul{margin:0;padding-left:22px}
+  .card li{margin:8px 0}
+  code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.85em;background:#3a3a42;padding:1px 5px;border-radius:3px;color:var(--ink)}
+  .note{color:var(--muted);font-size:.85rem;border-left:3px solid var(--grass);padding-left:12px;margin:12px 0 0}
+  .warn{color:#ffb4b4;border-left-color:#b23a3a}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>2FA и Google Authenticator</h1>
+    </div>
+    <a class="btn btn--ghost" href="/">← Портал</a>
+  </div>
+  <p class="sub">Как привязать agentport к Google Authenticator (или Aegis / 1Password) и что делать,
+  если браузер не принимает код.</p>
+</header>
+
+<div class="grass"></div>
+
+<main class="wrap">
+  <div class="card">
+    <h2>1. Открой регистрацию</h2>
+    <ol>
+      <li>Войди в <a class="btn btn--accent" id="auth-link" href="#" target="_blank" rel="noopener">Authelia</a>.</li>
+      <li>Пароль → <b>One-Time Password</b> → <b>Register device</b> (или Settings → Two-Factor → Add).</li>
+      <li>Authelia пришлёт код подтверждения. Письма нет — код лежит в файле:
+        <br><code>make 2fa-code</code> или <code>docker compose exec authelia cat /config/notifications.txt</code>.</li>
+      <li>Введи код → появится QR.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>2. Привяжи к Google Authenticator</h2>
+    <ol>
+      <li><b>Сканирование:</b> в Google Authenticator нажми «+» → «Сканировать QR-код» и наведи на QR.</li>
+      <li><b>Вручную (если QR не сканируется):</b> в диалоге выключи переключатель <b>QR Code</b> — появятся
+        кнопки <b>URI</b> и <b>Secret</b>. Нажми <b>Secret</b> (копирует base32-ключ) и в Google Authenticator
+        выбери «Ввести ключ настройки» → вставь этот ключ, тип — по времени (Time-based).</li>
+      <li>В URI вида <code>otpauth://totp/agentport:admin?secret=XXXX&amp;issuer=agentport</code>
+        ключ — это часть после <code>secret=</code> (до <code>&amp;</code>).</li>
+      <li>Вернись в диалог, введи 6-значный код из Google Authenticator.</li>
+    </ol>
+    <p class="note">Аккаунт в приложении будет называться <code>agentport:&lt;логин&gt;</code>. Коды 6-значные,
+    период 30 секунд.</p>
+  </div>
+
+  <div class="card">
+    <h2>3. Если Firefox не принимает код</h2>
+    <p>В диалоге регистрации код вводится в 6 отдельных ячеек. Если в Firefox они не принимают ввод
+    (фокус/автозаполнение), есть два пути:</p>
+    <ul>
+      <li><b>Заверши регистрацию один раз в Chrome/Chromium</b> — устройство TOTP хранится на сервере,
+        Google Authenticator после этого работает в любом браузере;</li>
+      <li><b>Возьми ключ из диалога</b> (переключатель QR Code → Secret/URI), добавь его в Google
+        Authenticator и введи 6-значный код — если ячейки всё же принимают ввод.</li>
+    </ul>
+    <p class="note warn">Если ячейки не принимают ввод вообще, регистрация в Firefox не завершится —
+    используй Chrome один раз, затем продолжай в Firefox.</p>
+  </div>
+
+  <div class="card">
+    <h2>4. Код подтверждения (email)</h2>
+    <p>Notifier в agentport файловый: письма не уходят. Код — в <code>authelia/notifications.txt</code>:</p>
+    <p><code>make 2fa-code</code> или <code>./scripts/2fa-code.sh</code></p>
+    <p class="note">Код живёт 5 минут. Не появился — нажми «Register device» ещё раз и сразу проверь файл.</p>
+  </div>
+
+  <footer>2FA включается/выключается при установке (TWO_FACTOR) или на странице <a href="/env.html">Переменные</a>.</footer>
+</main>
+
+<script src="/hosts.js"></script>
+<script>
+  const hosts = window.AGENTPORT_HOSTS || {};
+  const auth = hosts.auth || location.hostname.replace(/^[^.]+\./, "");
+  document.getElementById("auth-link").href = "https://" + auth + "/";
+</script>
+</body>
+</html>

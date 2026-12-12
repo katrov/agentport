@@ -296,6 +296,19 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
 пускать по одному паролю (`TWO_FACTOR=0`) — это проще, но менее безопасно;
 включить обратно можно в `/env.html` или `TWO_FACTOR=1` в `.env` + `./install.sh --upgrade`.
 
+### Google Authenticator
+
+- отсканируй QR в Google Authenticator;
+- если QR не сканируется — выключи в диалоге переключатель **QR Code**, нажми
+  **Secret** (base32) или возьми `secret=` из URI и в Google Authenticator
+  выбери «Ввести ключ настройки» (Time-based);
+- в диалоге введи 6-значный код из приложения;
+- код подтверждения email — `make 2fa-code` (файловый notifier, письма нет).
+
+Если в Firefox 6 ячеек кода не принимают ввод — заверши регистрацию один раз
+в Chrome/Chromium: TOTP хранится на сервере, Google Authenticator потом работает
+в любом браузере. Подробнее — `/2fa.html` (🔑 в шапке портала).
+
 ## Деплой на удалённый сервер
 
 Одной командой с локальной машины:
