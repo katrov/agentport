@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Кто держит 80/443: процессы (ss -ltnp) и Docker-контейнеры.
-#   ./scripts/ports.sh                 # показать владельцев (exit 1, если заняты)
+#   ./scripts/ports.sh                   # показать владельцев (exit 1, если заняты)
 #   ./scripts/ports.sh --stop-agentport  # остановить старый agentport (для install FORCE=1)
+#   ./scripts/ports.sh --stop-containers # остановить ВСЕ контейнеры на 80/443 (интерактивно)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-STOP=0
-[ "${1:-}" = "--stop-agentport" ] && STOP=1
+STOP_AGENTPORT=0
+STOP_ALL=0
+case "${1:-}" in
+  --stop-agentport)  STOP_AGENTPORT=1 ;;
+  --stop-containers) STOP_ALL=1 ;;
+esac
 
 # Для имён процессов в ss -p нужен root; если есть passwordless sudo — перезапускаемся.
-if [ "$STOP" = 0 ] && [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 \
-   && sudo -n true 2>/dev/null; then
+if [ "$STOP_AGENTPORT" = 0 ] && [ "$STOP_ALL" = 0 ] && [ "$(id -u)" -ne 0 ] \
+   && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
   exec sudo -E bash "$0" "$@"
 fi
 
@@ -52,16 +57,25 @@ fi
 
 holders="$(printf '%s\n' "$containers" | awk -F'\t' '($1 ~ /agentport/ || $3 ~ /agentport/) {print $1}')"
 
-if [ "$STOP" = 1 ]; then
-  if [ -z "$holders" ]; then
-    printf '%s\n' "${E}Порты держит не agentport — останови сервис вручную; FORCE=1 не поможет.${R}"
-    exit 1
+if [ "$STOP_AGENTPORT" = 1 ] || [ "$STOP_ALL" = 1 ]; then
+  if [ "$STOP_ALL" = 1 ]; then
+    names="$(printf '%s\n' "$containers" | awk -F'\t' 'NF {print $1}')"
+    if [ -z "$names" ]; then
+      printf '%s\n' "${E}Контейнеров на 80/443 нет — порт держит процесс; останови его вручную.${R}"
+      exit 1
+    fi
+  else
+    names="$holders"
+    if [ -z "$names" ]; then
+      printf '%s\n' "${E}Порты держит не agentport — останови сервис вручную; FORCE=1 не поможет.${R}"
+      exit 1
+    fi
   fi
   while IFS= read -r name; do
     [ -n "$name" ] || continue
-    printf '%s\n' "${Y}Останавливаю старый agentport: ${name}${R}"
+    printf '%s\n' "${Y}Останавливаю: ${name}${R}"
     docker stop "$name" >/dev/null 2>&1 || true
-  done <<< "$holders"
+  done <<< "$names"
   sleep 1
   if ss -ltn 2>/dev/null | grep -qE ':(80|443)[[:space:]]'; then
     printf '%s\n' "${E}Порты всё ещё заняты — остался чужой сервис.${R}"

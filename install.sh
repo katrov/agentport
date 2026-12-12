@@ -162,6 +162,20 @@ preflight() {
     if [ -n "$ports" ]; then
       if [ "${FORCE:-0}" = 1 ]; then
         bash scripts/ports.sh --stop-agentport || exit 1
+      elif [ "${INTERACTIVE:-0}" = 1 ] && [ -t 0 ]; then
+        bash scripts/ports.sh || true
+        printf 'Остановить контейнеры, которые держат 80/443? [y/N] '
+        answer=""
+        read -r answer || true
+        case "$answer" in
+          y|Y|yes|YES|да|Да)
+            bash scripts/ports.sh --stop-containers || exit 1
+            ;;
+          *)
+            echo "Порты не освобождены. Останови вручную (make ports подскажет) и повтори."
+            exit 1
+            ;;
+        esac
       else
         bash scripts/ports.sh || true
         exit 1
