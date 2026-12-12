@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `2fa-code` извлекает код подтверждения из `authelia/notifications.txt` (и умеет
+  читать файл из контейнера); локальный email по умолчанию — `admin@agentport.localhost`.
 - CLI `agentport` (`status/start/stop/wait/capture/send/watch`) и API `wait`,
   `events` (SSE) и `type` — управление сессиями из скриптов и агентов.
 - `.env` guard: `make` и `update.sh` падают с понятным сообщением, если `.env`

@@ -162,8 +162,8 @@ run_wizard() {
     "Только этот компьютер (agentport.localhost + локальный CA)" \
     "Локальная сеть (свой домен + локальный CA)")
   case "$mode" in
-    *компьютер*) LOCAL=1; CADDY_GLOBAL="local_certs"; def_domain="agentport.localhost"; def_email="admin@localhost" ;;
-    *сеть*)      LOCAL=1; CADDY_GLOBAL="local_certs"; def_domain="agentport.lan";       def_email="admin@localhost" ;;
+    *компьютер*) LOCAL=1; CADDY_GLOBAL="local_certs"; def_domain="agentport.localhost"; def_email="admin@agentport.localhost" ;;
+    *сеть*)      LOCAL=1; CADDY_GLOBAL="local_certs"; def_domain="agentport.lan";       def_email="admin@agentport.localhost" ;;
     *)           LOCAL=0; CADDY_GLOBAL="";             def_domain="agentport.example.com"; def_email="me@example.com" ;;
   esac
 

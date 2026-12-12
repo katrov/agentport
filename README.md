@@ -275,10 +275,14 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
 2. Authelia: логин и пароль;
 3. при первом входе — **One-Time Password → Register device**;
 4. Authelia пришлёт код подтверждения; письма не отправляются (notifier
-   `filesystem`) — код лежит в `authelia/notifications.txt`:
+   `filesystem`) — код (8 символов) лежит в `authelia/notifications.txt`:
    `./scripts/2fa-code.sh` (или `make 2fa-code`);
 5. введи код — появится QR, отсканируй в Google Authenticator / Aegis / 1Password;
 6. портал.
+
+Шаг с кодом в Authelia 4.39 обязателен — пропустить его нельзя, поэтому адрес
+почты (`admin@agentport.localhost`) при filesystem-notifier — формальность:
+письмо не отправляется, код сразу пишется в файл.
 
 ## Деплой на удалённый сервер
 
@@ -409,7 +413,7 @@ getfacl /workspace
    ```sh
    DOMAIN=agentport.lan
    CADDY_GLOBAL=local_certs
-   ACME_EMAIL=admin@localhost
+   ACME_EMAIL=admin@agentport.localhost
    ```
 
 2. Настрой DNS, чтобы `DOMAIN` и все его поддомены указывали на LAN-IP сервера.
@@ -683,7 +687,7 @@ agentport watch                                 # SSE-поток статусо�
 ## Диагностика
 
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
-- **нет QR при регистрации TOTP** — сначала подтверди личность: код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и проверь права на `authelia/`.
+- **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
 - **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `sudo bash scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.

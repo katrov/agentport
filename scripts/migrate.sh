@@ -31,7 +31,7 @@ SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
 TZ="$(get TZ)"
 [ -n "$TZ" ] || TZ="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
 [ -n "$TZ" ] || TZ="Europe/Moscow"
-ACME_EMAIL="$(get ACME_EMAIL)"; ACME_EMAIL="${ACME_EMAIL:-admin@localhost}"
+ACME_EMAIL="$(get ACME_EMAIL)"; ACME_EMAIL="${ACME_EMAIL:-admin@agentport.localhost}"
 CADDY_GLOBAL="$(get CADDY_GLOBAL)"
 if [ -z "$CADDY_GLOBAL" ]; then
   case "$DOMAIN" in

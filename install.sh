@@ -87,7 +87,7 @@ if [ "$INTERACTIVE" = 1 ]; then
 else
   if [ "$LOCAL" = 1 ]; then
     DOMAIN="${DOMAIN:-agentport.localhost}"
-    ACME_EMAIL="${ACME_EMAIL:-admin@localhost}"
+    ACME_EMAIL="${ACME_EMAIL:-admin@agentport.localhost}"
     CADDY_GLOBAL="local_certs"
   fi
   if [ -z "$DOMAIN" ] || [ -z "$ACME_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
