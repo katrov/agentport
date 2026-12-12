@@ -69,7 +69,10 @@ else
   CHECKED=0
   for db in "$TARGET_HOME/.pki/nssdb" \
             "$TARGET_HOME"/snap/chromium/*/.pki/nssdb \
-            "$TARGET_HOME"/snap/chromium/common/.pki/nssdb; do
+            "$TARGET_HOME"/snap/chromium/common/.pki/nssdb \
+            "$TARGET_HOME"/snap/google-chrome/*/.pki/nssdb \
+            "$TARGET_HOME"/.var/app/org.chromium.Chromium/.pki/nssdb \
+            "$TARGET_HOME"/.var/app/com.google.Chrome/.pki/nssdb; do
     [ -f "$db/cert9.db" ] || continue
     CHECKED=1
     if certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1; then
@@ -84,7 +87,8 @@ else
     FAIL=1
   fi
   for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db \
-            "$TARGET_HOME"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
+            "$TARGET_HOME"/snap/firefox/common/.mozilla/firefox/*/cert9.db \
+            "$TARGET_HOME"/.var/app/org.mozilla.firefox/.mozilla/firefox/*/cert9.db; do
     [ -f "$db" ] || continue
     dir="$(dirname "$db")"
     if certutil -L -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1; then

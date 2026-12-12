@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- trust-local-ca: покрыты Chrome/Chromium из snap и flatpak, Firefox flatpak;
+  ошибка Chrome больше не пропускает Firefox; предупреждение о запущенном браузере.
 - `--force` переустановка сохраняет `STORAGE_KEY` Authelia (TOTP не теряется,
   если `authelia/db.sqlite3` на месте); установка/обновление пересоздают
   Caddy/auth-proxy/Authelia, чтобы подхватить bind-mount конфиги.

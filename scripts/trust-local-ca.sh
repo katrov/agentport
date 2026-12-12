@@ -70,29 +70,55 @@ nss_for_user() {
     echo "Не найден home для $user" >&2
     return 1
   fi
-  local nssdb="$home/.pki/nssdb"
-  if [ -e "$nssdb" ] && [ ! -w "$nssdb" ]; then
-    echo "NSS-база $nssdb недоступна на запись (владелец root?)." >&2
-    echo "Исправь один раз: sudo chown -R $user: $nssdb" >&2
-    return 1
+  if pgrep -x chromium >/dev/null 2>&1 || pgrep -x chrome >/dev/null 2>&1 \
+     || pgrep -f 'google-chrome' >/dev/null 2>&1; then
+    echo "WARN: Chrome/Chromium запущен — закрой его полностью, иначе NSS-база может не обновиться." >&2
   fi
-  install -d -m 700 "$home/.pki" "$nssdb" 2>/dev/null || true
-  if ! add_to_nssdb "$nssdb"; then
-    echo "Не удалось записать CA в $nssdb (закрой браузер и повтори)." >&2
-    return 1
-  fi
-  for db in "$home"/snap/chromium/*/.pki/nssdb "$home"/snap/chromium/common/.pki/nssdb; do
-    [ -d "$(dirname "$db")" ] || continue
-    add_to_nssdb "$db" || true
+
+  local failed=0 db dir
+  for db in \
+    "$home/.pki/nssdb" \
+    "$home"/snap/chromium/*/.pki/nssdb \
+    "$home"/snap/chromium/common/.pki/nssdb \
+    "$home"/snap/google-chrome/*/.pki/nssdb \
+    "$home"/.var/app/org.chromium.Chromium/.pki/nssdb \
+    "$home"/.var/app/com.google.Chrome/.pki/nssdb; do
+    case "$db" in *"*"*) continue ;; esac
+    if [ "$db" != "$home/.pki/nssdb" ] && [ ! -d "$(dirname "$db")" ]; then
+      continue
+    fi
+    if [ -e "$db" ] && [ ! -w "$db" ]; then
+      echo "NSS-база $db недоступна на запись (владелец root?)." >&2
+      echo "Исправь один раз: sudo chown -R $user: $db" >&2
+      failed=1
+      continue
+    fi
+    install -d -m 700 "$home/.pki" "$(dirname "$db")" "$db" 2>/dev/null || true
+    if add_to_nssdb "$db"; then
+      echo "ok   CA в $db"
+    else
+      echo "FAIL CA не записался в $db (закрой браузер и повтори)." >&2
+      failed=1
+    fi
   done
-  for db in "$home"/.mozilla/firefox/*/cert9.db "$home"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
+
+  for db in \
+    "$home"/.mozilla/firefox/*/cert9.db \
+    "$home"/snap/firefox/common/.mozilla/firefox/*/cert9.db \
+    "$home"/.var/app/org.mozilla.firefox/.mozilla/firefox/*/cert9.db; do
     [ -e "$db" ] || continue
-    local dir
     dir="$(dirname "$db")"
     certutil -D -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1 || true
-    certutil -A -d "sql:$dir" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+    if certutil -A -d "sql:$dir" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 \
+       && certutil -L -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1; then
+      echo "ok   CA в Firefox $dir"
+    else
+      echo "FAIL CA не записался в Firefox $dir (закрой Firefox и повтори)." >&2
+      failed=1
+    fi
   done
-  return 0
+
+  return "$failed"
 }
 
 system_install() {
@@ -185,8 +211,14 @@ if [ "$SYSTEM_ONLY" = 0 ]; then
     echo "Пользователь для NSS: $TARGET_USER ($TARGET_HOME)"
     if nss_for_user "$TARGET_USER" "$TARGET_HOME"; then
       NSS_OK=1
-      # root мог создать базу — возвращаем её пользователю
-      chown -R "$TARGET_USER": "$TARGET_HOME/.pki" 2>/dev/null || true
+      # root мог создать базы — возвращаем их пользователю
+      chown -R "$TARGET_USER": \
+        "$TARGET_HOME/.pki" \
+        "$TARGET_HOME/snap/chromium" "$TARGET_HOME/snap/google-chrome" \
+        "$TARGET_HOME/snap/firefox" \
+        "$TARGET_HOME/.var/app/org.chromium.Chromium" \
+        "$TARGET_HOME/.var/app/com.google.Chrome" \
+        "$TARGET_HOME/.var/app/org.mozilla.firefox" 2>/dev/null || true
     fi
   fi
 fi
