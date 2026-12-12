@@ -96,6 +96,26 @@ else
   done
 fi
 
+echo "== CA совпадает с Caddy =="
+CADDY_CA="$(mktemp)"
+if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$CADDY_CA" >/dev/null 2>&1; then
+  want="$(openssl x509 -in "$CADDY_CA" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
+  have=""
+  if command -v certutil >/dev/null 2>&1 && [ -n "$TARGET_HOME" ]; then
+    have="$(certutil -L -d "sql:$TARGET_HOME/.pki/nssdb" -n "agentport local CA" -a 2>/dev/null \
+      | openssl x509 -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
+  fi
+  if [ -n "$want" ] && [ "$want" = "$have" ]; then
+    echo "ok   CA в NSS совпадает с Caddy"
+  elif [ -n "$want" ]; then
+    echo "FAIL CA в NSS не совпадает с Caddy — перезапусти: ./scripts/trust-local-ca.sh $DOMAIN"
+    FAIL=1
+  fi
+  rm -f "$CADDY_CA"
+else
+  echo "skip контейнер caddy недоступен (нечего сравнить)"
+fi
+
 if [ "$FAIL" -eq 0 ]; then
   echo "ИТОГ: OK (перезапусти браузер, если он был открыт)"
   exit 0
