@@ -132,8 +132,13 @@ if command -v certutil >/dev/null 2>&1 && [ -n "$TARGET_HOME" ]; then
     [ -f "$db/cert9.db" ] || continue
     if certutil -L -d "sql:$db" -n "agentport local CA" -a > "$TMP/nss.pem" 2>/dev/null && [ -s "$TMP/nss.pem" ]; then
       nfp="$(fp "$TMP/nss.pem")"
+      flags="$(certutil -L -d "sql:$db" -n "agentport local CA" 2>/dev/null | tail -1 | awk '{print $NF}')"
       echo "ok   $db"
-      echo "     SHA256: $nfp"
+      echo "     SHA256: $nfp  trust: ${flags:-?}"
+      case "$flags" in
+        *C*) ;;
+        *) echo "WARN CA есть, но без флага C (не доверен для SSL)"; FAIL=1 ;;
+      esac
       [ -n "$CADDY_CA" ] && [ "$nfp" = "$(fp "$CADDY_CA")" ] && NSS_MATCH=1
     else
       echo "FAIL CA нет в $db"
@@ -152,6 +157,22 @@ if command -v certutil >/dev/null 2>&1 && [ -n "$TARGET_HOME" ]; then
   done
 else
   echo "WARN certutil нет или пользователь не определён"
+fi
+
+echo "== Chromium =="
+CHROME_BIN="$(command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null || command -v google-chrome-stable 2>/dev/null || true)"
+if [ -n "$CHROME_BIN" ]; then
+  echo "info binary: $CHROME_BIN"
+  case "$CHROME_BIN" in
+    /snap/*) echo "info snap — ожидаемая NSS: $TARGET_HOME/snap/chromium/current/.pki/nssdb" ;;
+    *)       echo "info deb/local — ожидаемая NSS: $TARGET_HOME/.pki/nssdb" ;;
+  esac
+  pgrep -a chromium 2>/dev/null | head -3 || true
+else
+  echo "WARN chromium не найден в PATH"
+fi
+if command -v flatpak >/dev/null 2>&1 && flatpak list --app --columns=application 2>/dev/null | grep -qi chromium; then
+  echo "info flatpak Chromium — NSS: $TARGET_HOME/.var/app/org.chromium.Chromium/.pki/nssdb"
 fi
 
 echo "== проверка цепочки =="
