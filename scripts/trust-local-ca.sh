@@ -117,8 +117,19 @@ nss_for_user() {
     "$home"/.var/app/org.chromium.Chromium/.pki/nssdb \
     "$home"/.var/app/com.google.Chrome/.pki/nssdb; do
     case "$db" in *"*"*) continue ;; esac
-    if [ "$db" != "$home/.pki/nssdb" ] && [ ! -d "$(dirname "$db")" ]; then
-      continue
+    if [ "$db" != "$home/.pki/nssdb" ]; then
+      case "$db" in
+        "$home"/snap/chromium/*|"$home"/snap/chromium/common/*|"$home"/snap/google-chrome/*)
+          if [ ! -d "$home/snap/chromium" ] && [ ! -d "$home/snap/google-chrome" ]; then
+            continue
+          fi ;;
+        "$home"/.var/app/*)
+          if [ ! -d "$home/.var/app/org.chromium.Chromium" ] && [ ! -d "$home/.var/app/com.google.Chrome" ]; then
+            continue
+          fi ;;
+        *)
+          [ -d "$(dirname "$db")" ] || continue ;;
+      esac
     fi
     if [ -e "$db" ] && [ ! -w "$db" ]; then
       echo "NSS-база $db недоступна на запись (владелец root?)." >&2

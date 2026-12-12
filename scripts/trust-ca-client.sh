@@ -73,7 +73,20 @@ for db in "$TARGET_HOME/.pki/nssdb" \
           "$TARGET_HOME"/.var/app/org.chromium.Chromium/.pki/nssdb \
           "$TARGET_HOME"/.var/app/com.google.Chrome/.pki/nssdb; do
   case "$db" in *"*"*) continue ;; esac
-  if [ "$db" != "$TARGET_HOME/.pki/nssdb" ] && [ ! -d "$(dirname "$db")" ]; then continue; fi
+  if [ "$db" != "$TARGET_HOME/.pki/nssdb" ]; then
+    case "$db" in
+      "$TARGET_HOME"/snap/chromium/*|"$TARGET_HOME"/snap/chromium/common/*|"$TARGET_HOME"/snap/google-chrome/*)
+        if [ ! -d "$TARGET_HOME/snap/chromium" ] && [ ! -d "$TARGET_HOME/snap/google-chrome" ]; then
+          continue
+        fi ;;
+      "$TARGET_HOME"/.var/app/*)
+        if [ ! -d "$TARGET_HOME/.var/app/org.chromium.Chromium" ] && [ ! -d "$TARGET_HOME/.var/app/com.google.Chrome" ]; then
+          continue
+        fi ;;
+      *)
+        [ -d "$(dirname "$db")" ] || continue ;;
+    esac
+  fi
   if add_nss "$db"; then echo "ok   NSS: $db"; else echo "WARN не удалось: $db"; fi
 done
 for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db \

@@ -617,7 +617,7 @@ sudo apt install -y libnss3-tools
 pkill -f chromium
 ```
 
-`--ip` добавит домен и поддомены в `/etc/hosts` (если своего DNS нет). Без `--ip`
+`--ip` добавит домен и поддомены в `/etc/hosts` (если своего DNS нет). Скрипт создаёт snap/flatpak-базу NSS, даже если Chromium ещё ни разу не запускался. Без `--ip`
 скрипт не трогает `/etc/hosts`, только ставит CA в систему и NSS (deb/snap/flatpak,
 Firefox). Проверка: `./check-cert.sh --domain DOMAIN --ca caddy-root.crt`.
 

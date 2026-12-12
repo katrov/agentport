@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- trust-ca: создаёт NSS-базу snap/flatpak Chromium, даже если она ещё не появилась
+  (частый случай на Ubuntu: Chromium-snap до первого запуска).
 - `scripts/trust-ca-client.sh`: установка CA на клиентской машине (Ubuntu Chromium)
   без Docker, с опциональным `/etc/hosts`; подсказка при установке по SSH.
 - `check-cert` / `scripts/check-cert.sh`: диагностика сертификата (серверная

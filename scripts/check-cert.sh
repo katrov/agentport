@@ -174,6 +174,10 @@ fi
 if command -v flatpak >/dev/null 2>&1 && flatpak list --app --columns=application 2>/dev/null | grep -qi chromium; then
   echo "info flatpak Chromium — NSS: $TARGET_HOME/.var/app/org.chromium.Chromium/.pki/nssdb"
 fi
+if [ -d "$TARGET_HOME/snap/chromium" ] && [ ! -f "$TARGET_HOME/snap/chromium/current/.pki/nssdb/cert9.db" ]; then
+  echo "WARN Chromium snap установлен, но NSS-базы ещё нет — запусти ./scripts/trust-ca-client.sh (создаст её)."
+  FAIL=1
+fi
 
 echo "== проверка цепочки =="
 if [ -n "$LEAF" ] && [ -n "$CADDY_CA" ]; then
