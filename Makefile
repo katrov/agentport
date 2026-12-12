@@ -1,4 +1,4 @@
-.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls initial
+.PHONY: up gui down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports initial
 
 ENV_GUARD = @test -f .env || { echo "Нет .env — запусти ./install.sh"; exit 1; }
 
@@ -44,6 +44,9 @@ trust-ca:
 
 check-tls:
 	./scripts/check-tls.sh
+
+ports:
+	./scripts/ports.sh
 
 initial:
 	./initial.sh

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `make ports` / `scripts/ports.sh`: кто держит 80/443 (процессы + контейнеры);
+  установщик при ошибке подсвечивает владельцев, `FORCE` останавливает старый agentport.
 - `tools.conf` стал локальным (`.gitignore`, шаблон `tools.conf.example`); установка
   больше не мешает `git pull`; install/migrate создают файл из шаблона.
 - образы: `shell` (без Hermes), `shell-hermes`, `power`, `desktop`; power вынесен

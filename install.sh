@@ -160,38 +160,10 @@ preflight() {
   if command -v ss >/dev/null 2>&1; then
     ports=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ':(80|443)$' | tr '\n' ' ' || true)
     if [ -n "$ports" ]; then
-      echo "Порты 80/443 заняты: $ports"
-      ss -ltnp 2>/dev/null | grep -E ':(80|443)[[:space:]]' | sed 's/^/  /' || true
-      local busy_containers=""
-      if command -v docker >/dev/null 2>&1; then
-        busy_containers="$(docker ps --format '{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | grep -E ':(80|443)->' || true)"
-        if [ -n "$busy_containers" ]; then
-          echo "Контейнеры, которые держат порты:"
-          printf '%s\n' "$busy_containers" | sed 's/^/  /'
-        fi
-      fi
       if [ "${FORCE:-0}" = 1 ]; then
-        while IFS=$'\t' read -r cname _cports cproj _cdir; do
-          [ -n "$cname" ] || continue
-          case "$cname $cproj" in
-            *agentport*)
-              echo "FORCE=1: останавливаю старый agentport: $cname"
-              docker stop "$cname" >/dev/null 2>&1 || true
-              ;;
-          esac
-        done <<< "$busy_containers"
-        sleep 1
-        ports=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ':(80|443)$' | tr '\n' ' ' || true)
-        if [ -n "$ports" ]; then
-          echo "Порты всё ещё заняты: $ports"
-          echo "Это не старый agentport (или не контейнер). Останови сервис/процесс выше; FORCE=1 не освобождает порты."
-          exit 1
-        fi
-        echo "Порты освобождены."
+        bash scripts/ports.sh --stop-agentport || exit 1
       else
-        echo "Останови старый agentport: docker compose -p <project> down (или docker stop <имя>)."
-        echo "Если порт держит другой сервис — освободи его."
-        echo "FORCE=1 только пропускает проверку и останавливает старые agentport-контейнеры; чужие сервисы он не трогает."
+        bash scripts/ports.sh || true
         exit 1
       fi
     fi
