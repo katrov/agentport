@@ -22,17 +22,19 @@ for arg in "$@"; do
   esac
 done
 
+if [ "${AGENTPORT_ELEVATED:-0}" != 1 ] && [ "$(id -u)" -ne 0 ] && [ "$DRY_RUN" != 1 ]; then
+  if command -v sudo >/dev/null 2>&1; then
+    exec sudo -E env AGENTPORT_ELEVATED=1 bash "$0" "$@"
+  fi
+  echo "Для установки нужен root (sudo): Docker, /etc/hosts и локальный CA." >&2
+  exit 1
+fi
+
 if [ "$UPGRADE" = 1 ]; then
   exec ./scripts/upgrade.sh
 fi
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Нужен $1"; exit 1; }; }
-need docker
-docker compose version >/dev/null 2>&1 || { echo "Нужен docker compose v2"; exit 1; }
-need openssl
-need curl
-command -v jq >/dev/null 2>&1 || echo "Предупреждение: jq не найден — backup/restore не будут работать."
-docker info >/dev/null 2>&1 || { echo "Docker daemon не запущен или нет доступа к /var/run/docker.sock"; exit 1; }
 umask 077
 
 # ---------- интерактивный мастер ----------
@@ -48,6 +50,10 @@ TZ="${TZ:-}"
 CADDY_GLOBAL="${CADDY_GLOBAL:-}"
 WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="${SSH_PORT:-2222}"
+SHELL_MEM="${SHELL_MEM:-6g}"
+SHELL_CPUS="${SHELL_CPUS:-4}"
+DESKTOP_MEM="${DESKTOP_MEM:-5g}"
+DESKTOP_CPUS="${DESKTOP_CPUS:-2}"
 
 INTERACTIVE=0
 if [ "$NO_WIZARD" != 1 ] && [ "${AGENTPORT_NONINTERACTIVE:-0}" != 1 ] && [ -t 0 ] && [ -t 1 ]; then
@@ -95,6 +101,15 @@ else
     exit 1
   fi
 fi
+if [ "$DRY_RUN" != 1 ]; then
+  command -v docker >/dev/null 2>&1 || { echo "Docker не установлен — запусти ./start.sh в терминале"; exit 1; }
+  docker compose version >/dev/null 2>&1 || { echo "Нужен docker compose v2"; exit 1; }
+  docker info >/dev/null 2>&1 || { echo "Docker daemon не запущен"; exit 1; }
+  need openssl
+  need curl
+  command -v jq >/dev/null 2>&1 || echo "Предупреждение: jq не найден — backup/restore не будут работать."
+fi
+
 [ -n "$ADMIN_PASSWORD" ] || { echo "Пустой пароль не годится"; exit 1; }
 
 DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"; DOMAIN="${DOMAIN%.}"
@@ -202,6 +217,10 @@ CADDY_GLOBAL=$CADDY_GLOBAL
 WITH_IDES=$WITH_IDES
 GUI=$GUI
 SSH_PORT=$SSH_PORT
+SHELL_MEM=$SHELL_MEM
+SHELL_CPUS=$SHELL_CPUS
+DESKTOP_MEM=$DESKTOP_MEM
+DESKTOP_CPUS=$DESKTOP_CPUS
 APP_HOST=$APP_HOST
 CLI_HOST=$CLI_HOST
 GUI_HOST=$GUI_HOST

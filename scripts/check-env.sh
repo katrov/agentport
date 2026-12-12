@@ -17,7 +17,7 @@ perm="$(stat -c %a "$ENV_FILE" 2>/dev/null || echo unknown)"
 dups="$(grep -E '^[A-Z0-9_]+=' "$ENV_FILE" | cut -d= -f1 | sort | uniq -d | tr '\n' ' ')"
 [ -z "$dups" ] || fail "дубли ключей: $dups"
 
-for key in DOMAIN APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD; do
+for key in DOMAIN APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS; do
   [ -n "$(get "$key")" ] || fail "пустое обязательное поле $key"
 done
 
@@ -32,8 +32,16 @@ with_ides="$(get WITH_IDES)"; with_ides="${with_ides:-1}"
 case "$with_ides" in 0|1) ;; *) fail "WITH_IDES должен быть 0 или 1";; esac
 ssh_port="$(get SSH_PORT)"; ssh_port="${ssh_port:-2222}"
 case "$ssh_port" in ''|*[!0-9]*) fail "SSH_PORT должен быть числом";; esac
+for key in SHELL_MEM DESKTOP_MEM; do
+  value="$(get "$key")"
+  case "$value" in ''|*[!0-9mg]*) fail "$key: нужно число с m/g, например 6g";; esac
+done
+for key in SHELL_CPUS DESKTOP_CPUS; do
+  value="$(get "$key")"
+  case "$value" in ''|*[!0-9.]*) fail "$key: нужно число";; esac
+done
 
-KNOWN=" DOMAIN ACME_EMAIL TZ CADDY_GLOBAL WITH_IDES GUI APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD GLM_API_KEY SSH_PORT SLEEP_AT SLEEP_SERVICES "
+KNOWN=" DOMAIN ACME_EMAIL TZ CADDY_GLOBAL WITH_IDES GUI APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD GLM_API_KEY SSH_PORT SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS SLEEP_AT SLEEP_SERVICES "
 while IFS= read -r line; do
   case "$line" in ''|'#'*) continue;; esac
   key="${line%%=*}"

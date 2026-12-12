@@ -135,6 +135,11 @@ log "Пакеты и Docker"
 install_base
 install_docker
 run systemctl enable --now docker
+if [ "$DRY" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] \
+   && getent group docker >/dev/null 2>&1; then
+  usermod -aG docker "$SUDO_USER" 2>/dev/null || true
+  echo "  ! $SUDO_USER добавлен в группу docker — для docker без sudo нужен перелогин"
+fi
 
 # --- время ---
 log "Синхронизация времени (важно для TOTP)"

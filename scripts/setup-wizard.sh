@@ -35,7 +35,7 @@ _warn() { printf '%s!%s %s\n' "$_Y" "$_R" "$*" >&2; }
 _err()  { printf '%s✗%s %s\n' "$_E" "$_R" "$*" >&2; }
 
 _STEP=0
-_STEPS=5
+_STEPS=6
 _section() {
   _STEP=$((_STEP + 1))
   printf '\n  %s▸ %d/%d%s  %s%s%s\n' "$_A" "$_STEP" "$_STEPS" "$_R" "$_C$_B" "$1" "$_R"
@@ -89,6 +89,96 @@ _ask_secret() {
     printf '%s' "$p1"
     return
   done
+}
+
+_mb_size() {
+  local m="$1"
+  if [ $((m % 1024)) -eq 0 ]; then printf '%sg' "$((m / 1024))"; else printf '%sm' "$m"; fi
+}
+
+_clamp() {
+  local v="$1" lo="$2" hi="$3"
+  [ "$v" -lt "$lo" ] && v="$lo"
+  [ "$v" -gt "$hi" ] && v="$hi"
+  printf '%s' "$v"
+}
+
+_validate_resources() {
+  local k
+  for k in SHELL_MEM DESKTOP_MEM; do
+    case "${!k}" in
+      ''|*[!0-9mg]*) _warn "$k: нужно число с m/g, например 6g"; return 1 ;;
+    esac
+  done
+  for k in SHELL_CPUS DESKTOP_CPUS; do
+    case "${!k}" in
+      ''|*[!0-9.]*) _warn "$k: нужно число"; return 1 ;;
+    esac
+  done
+  return 0
+}
+
+wizard_host_stage() {
+  _section "Хост и ресурсы"
+  if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    _ok "Docker уже установлен и запущен"
+  else
+    _warn "Docker не найден или не запущен"
+    if ! _ask_yn "Установить Docker, Compose и подготовить хост (sysctl, swap, firewall)?" y; then
+      _err "Без Docker установка невозможна"
+      exit 1
+    fi
+    local swap fw unatt
+    swap=$(_ask "Swap (0 — не создавать)" "2G")
+    if _ask_yn "Настроить firewall (22/80/443)?" y; then fw=1; else fw=0; fi
+    if _ask_yn "Включить автообновления безопасности?" n; then unatt=1; else unatt=0; fi
+    SWAP_SIZE="$swap" ENABLE_UFW="$fw" ENABLE_UNATTENDED="$unatt" ./initial.sh
+    local i
+    for i in $(seq 1 20); do
+      docker info >/dev/null 2>&1 && break
+      sleep 1
+    done
+    docker info >/dev/null 2>&1 || { _err "Docker не запустился"; exit 1; }
+  fi
+
+  local mem_mb cpus profile shell_mb desk_mb
+  mem_mb=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4096)
+  cpus=$(nproc 2>/dev/null || echo 2)
+  profile=$(_ask_choice "Ресурсы стека (хост: ${mem_mb} МБ RAM, ${cpus} CPU)" 1 \
+    "Сбалансированный" "Экономный" "Максимум" "Вручную")
+  case "$profile" in
+    *Экономный*)
+      shell_mb=$(_clamp $((mem_mb / 6)) 1536 4096)
+      desk_mb=$(_clamp $((mem_mb / 5)) 2048 6144)
+      SHELL_CPUS=$(_clamp "$cpus" 1 2)
+      DESKTOP_CPUS=$(_clamp "$cpus" 1 2)
+      ;;
+    *Максимум*)
+      shell_mb=$(_clamp $((mem_mb / 3)) 4096 16384)
+      desk_mb=$(_clamp $((mem_mb / 2)) 6144 16384)
+      SHELL_CPUS="$cpus"
+      DESKTOP_CPUS="$cpus"
+      ;;
+    *Вручную*)
+      SHELL_MEM=$(_ask "RAM для shell (например 6g)" "${SHELL_MEM:-6g}")
+      SHELL_CPUS=$(_ask "CPU для shell" "${SHELL_CPUS:-4}")
+      DESKTOP_MEM=$(_ask "RAM для рабочего стола" "${DESKTOP_MEM:-5g}")
+      DESKTOP_CPUS=$(_ask "CPU для рабочего стола" "${DESKTOP_CPUS:-2}")
+      _validate_resources || exit 1
+      _ok "shell: ${SHELL_MEM} / ${SHELL_CPUS} CPU; рабочий стол: ${DESKTOP_MEM} / ${DESKTOP_CPUS} CPU"
+      return
+      ;;
+    *)
+      shell_mb=$(_clamp $((mem_mb / 4)) 2048 8192)
+      desk_mb=$(_clamp $((mem_mb / 3)) 4096 12288)
+      SHELL_CPUS=$(_clamp "$cpus" 1 4)
+      DESKTOP_CPUS=$(_clamp "$cpus" 1 6)
+      ;;
+  esac
+  SHELL_MEM="$(_mb_size "$shell_mb")"
+  DESKTOP_MEM="$(_mb_size "$desk_mb")"
+  _validate_resources || exit 1
+  _ok "shell: ${SHELL_MEM} / ${SHELL_CPUS} CPU; рабочий стол: ${DESKTOP_MEM} / ${DESKTOP_CPUS} CPU"
 }
 
 # ---------- агенты ----------
@@ -154,7 +244,15 @@ run_wizard() {
   _hr
   _dim "Ответь на вопросы. Enter — значение по умолчанию."
 
-  # 1. доступность
+  # 1. хост и ресурсы
+  if [ "${WIZARD_APPLY:-0}" = 1 ]; then
+    wizard_host_stage
+  else
+    _section "Хост и ресурсы"
+    _dim "Предпросмотр: подготовка хоста и ресурсы не запрашиваются"
+  fi
+
+  # 2. доступность
   _section "Доступ"
   local mode def_domain def_email
   mode=$(_ask_choice "Как будет доступен портал?" "${WIZARD_DEFAULT_MODE:-1}" \
@@ -169,6 +267,7 @@ run_wizard() {
 
   DOMAIN=$(_ask "Домен" "${DOMAIN:-$def_domain}")
   ACME_EMAIL=$(_ask "Email (Let's Encrypt / уведомления)" "${ACME_EMAIL:-$def_email}")
+  SSH_PORT=$(_ask "Порт SSH (для Cursor Remote SSH)" "${SSH_PORT:-2222}")
 
   # 2. время
   _section "Время"
@@ -185,6 +284,7 @@ run_wizard() {
   _section "GUI-рабочий стол"
   if _ask_yn "Установить GUI (Cursor + Antigravity)?" n; then
     GUI=1
+    if _ask_yn "Ставить Cursor и Antigravity в GUI?" y; then WITH_IDES=1; else WITH_IDES=0; fi
   else
     GUI=0
   fi
@@ -231,6 +331,13 @@ wizard_summary() {
     _say "    ${_D}GUI${_R}        ${_V}нет${_R}"
   fi
   _say "    ${_D}Агенты${_R}     ${_P}$(_agents_label)${_R}"
+  if [ "${GUI:-0}" = 1 ]; then
+    local ide_label="без IDE"
+    [ "${WITH_IDES:-1}" = 1 ] && ide_label="Cursor + Antigravity"
+    _say "    ${_D}IDE${_R}        ${_G}${ide_label}${_R}"
+  fi
+  _say "    ${_D}Ресурсы${_R}    ${_O}shell ${SHELL_MEM:-—}/${SHELL_CPUS:-—} CPU, стол ${DESKTOP_MEM:-—}/${DESKTOP_CPUS:-—} CPU${_R}"
+  _say "    ${_D}SSH${_R}        ${_L}${SSH_PORT:-2222}${_R}"
   _say "    ${_D}Хосты${_R}      ${_L}cli/gui/dsh/files/hermes/code/auth.*${_R}"
   _hr
 }
@@ -246,7 +353,8 @@ wizard_confirm() {
 # ---------- запуск напрямую = предпросмотр ----------
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export LOCAL=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
-  export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD=""
+  export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222" WITH_IDES="1"
+  export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2"
   run_wizard
   wizard_summary
   _say ""

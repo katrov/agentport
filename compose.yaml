@@ -120,8 +120,8 @@ services:
       timeout: 6s
       retries: 3
       start_period: 20s
-    mem_limit: 6g
-    cpus: "4"
+    mem_limit: "${SHELL_MEM:-6g}"
+    cpus: "${SHELL_CPUS:-4}"
     environment:
       TZ: ${TZ:-Europe/Moscow}
       GLM_API_KEY: ${GLM_API_KEY:-}
@@ -155,8 +155,8 @@ services:
       timeout: 6s
       retries: 3
       start_period: 120s
-    mem_limit: 5g
-    cpus: "2"
+    mem_limit: "${DESKTOP_MEM:-5g}"
+    cpus: "${DESKTOP_CPUS:-2}"
     shm_size: "2gb"
     environment:
       PUID: "1000"

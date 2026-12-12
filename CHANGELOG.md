@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `./start.sh`: одна команда без флагов — интерактивная подготовка хоста/Docker,
+  ресурсы (RAM/CPU) для shell и рабочего стола, вся конфигурация и установка.
+- `SHELL_MEM`/`SHELL_CPUS`/`DESKTOP_MEM`/`DESKTOP_CPUS` в `.env` и compose.
 - trust-local-ca: NSS ставится от пользователя без sudo (sudo — только system/hosts);
   root-owned база исправляется chown.
 - trust-local-ca/check-tls: определение пользователя (не root) и проверка всех
