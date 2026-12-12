@@ -792,6 +792,7 @@ agentport watch                                 # SSE-поток статусо�
 
 ## Диагностика
 
+- **порты 80/443 заняты при установке** — их держит старый agentport или другой сервис. Посмотри `docker ps` и `ss -ltnp | grep -E ':(80|443)'`. Старый agentport останови: `docker compose -p <project> down` (или `docker stop <имя>`); `FORCE=1 ./install.sh` (или `--force`) остановит старые agentport-контейнеры, но чужие сервисы не трогает.
 - **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
 - **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
 - **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
