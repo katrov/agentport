@@ -1,4 +1,4 @@
-/* Пиксельная тема для страниц входа и 2FA */
+/* Пиксельная тема agentport для страниц входа и 2FA Authelia */
 
 @font-face{
   font-family:"Pixelify Sans";
@@ -28,7 +28,7 @@
 :root,[data-theme=dark],[data-theme=light]{
   --background:#26262b;
   --foreground:#f6f7f9;
-  --card:#48484f;
+  --card:#3d3d45;
   --card-foreground:#f6f7f9;
   --popover:#48484f;
   --popover-foreground:#f6f7f9;
@@ -38,12 +38,12 @@
   --secondary-foreground:#f6f7f9;
   --muted:#3a3a42;
   --muted-foreground:#c3c7d1;
-  --accent:#55555d;
-  --accent-foreground:#f6f7f9;
+  --accent:#93c84f;
+  --accent-foreground:#16260a;
   --border:#17171b;
-  --input:#3a3a42;
+  --input:#2a2a32;
   --ring:#93c84f;
-  --radius:4px;
+  --radius:8px;
   --divider:rgba(255,255,255,.12);
   --custom-icon:#f6f7f9;
   --custom-loading-bar:#93c84f;
@@ -51,8 +51,12 @@
 
 html,body{
   background-color:#26262b !important;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%23383842'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3Cg fill='%231c1c22'%3E%3Crect x='4' y='5' width='1' height='1'/%3E%3Crect x='10' y='2' width='1' height='1'/%3E%3Crect x='14' y='7' width='1' height='1'/%3E%3Crect x='2' y='11' width='1' height='1'/%3E%3Crect x='7' y='9' width='1' height='1'/%3E%3Crect x='12' y='14' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E") !important;
-  background-size:36px 36px !important;
+  background-image:
+    radial-gradient(1000px 560px at 50% -8%, rgba(127,178,56,.14), transparent 62%),
+    radial-gradient(700px 420px at 100% 110%, rgba(107,74,43,.10), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%23383842'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3Cg fill='%231c1c22'%3E%3Crect x='4' y='5' width='1' height='1'/%3E%3Crect x='10' y='2' width='1' height='1'/%3E%3Crect x='14' y='7' width='1' height='1'/%3E%3Crect x='2' y='11' width='1' height='1'/%3E%3Crect x='7' y='9' width='1' height='1'/%3E%3Crect x='12' y='14' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E") !important;
+  background-size:auto, auto, 36px 36px !important;
+  background-attachment:fixed, fixed, fixed !important;
 }
 
 #root,#root > div,#root > div > div{
@@ -67,62 +71,211 @@ h1,h2,h3,h4,h5,h6{
   text-shadow:2px 2px 0 rgba(0,0,0,.5);
 }
 
+/* карточка вокруг формы (все stage'ы Authelia: логин, 2FA, регистрация) */
+[id$="-stage"]{
+  padding:48px 16px !important;
+}
+[id$="-stage"] > div{
+  background:linear-gradient(180deg, rgba(62,62,71,.96), rgba(38,38,45,.98)) !important;
+  border:3px solid var(--border) !important;
+  border-radius:10px !important;
+  box-shadow:
+    0 0 0 1px rgba(147,200,79,.16),
+    0 26px 70px rgba(0,0,0,.62),
+    inset 0 1px 0 rgba(255,255,255,.06) !important;
+  padding:34px 32px 24px !important;
+  position:relative;
+  overflow:hidden;
+  backdrop-filter:blur(6px);
+}
+[id$="-stage"] > div::before{
+  content:"";
+  position:absolute;
+  top:0;left:0;right:0;
+  height:4px;
+  background:linear-gradient(90deg, transparent, var(--ring), transparent);
+  opacity:.75;
+  pointer-events:none;
+}
+
+/* брендинг: логотип вместо стандартной иконки пользователя */
+#first-factor-stage .flex.flex-col.items-stretch > .w-full.p-2{
+  padding:0 !important;
+  height:76px;
+  margin-bottom:2px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+#UserSvg{
+  display:block !important;
+  width:64px !important;
+  height:64px !important;
+  background:url("/brand/logo.svg") center / contain no-repeat !important;
+  image-rendering:pixelated;
+  filter:drop-shadow(3px 3px 0 rgba(0,0,0,.55));
+}
+#UserSvg path,#UserSvg *{display:none !important;}
+#first-factor-stage h5{
+  font-size:0 !important;
+  line-height:1.1 !important;
+  margin:12px 0 0 !important;
+}
+#first-factor-stage h5::before{
+  content:"agentport";
+  display:block;
+  font-family:"Pixelify Sans",ui-monospace,monospace;
+  font-size:2.1rem;
+  letter-spacing:1.5px;
+  color:var(--foreground);
+  text-shadow:2px 2px 0 rgba(0,0,0,.55);
+}
+#first-factor-stage h5::after{
+  content:"Вход в рабочее место";
+  display:block;
+  margin-top:6px;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:.75rem;
+  font-weight:600;
+  letter-spacing:1.6px;
+  text-transform:uppercase;
+  color:var(--muted-foreground);
+  text-shadow:none;
+}
+
+/* поля */
 #form-login input:not([type=checkbox]){
-  background-color:#3a3a42 !important;
-  border:3px solid #17171b !important;
-  border-radius:4px !important;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),inset -2px -2px 0 rgba(255,255,255,.08);
-  color:#f6f7f9 !important;
+  background:rgba(18,18,23,.72) !important;
+  border:2px solid var(--input) !important;
+  border-radius:6px !important;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.45);
+  color:var(--foreground) !important;
+  height:56px !important;
+  font-size:.98rem !important;
 }
 #form-login input:not([type=checkbox]):focus{
-  border-color:#93c84f !important;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),0 0 0 3px rgba(147,200,79,.25) !important;
+  border-color:var(--ring) !important;
+  background:rgba(18,18,23,.9) !important;
+  box-shadow:0 0 0 3px rgba(147,200,79,.22), inset 0 2px 6px rgba(0,0,0,.45) !important;
+}
+#form-login label{
+  color:var(--muted-foreground) !important;
+  font-size:.72rem !important;
+  letter-spacing:.3px;
+}
+#form-login input:focus + label{
+  color:var(--ring) !important;
 }
 
-#form-login input[type=checkbox]{
-  border:2px solid #17171b !important;
-  border-radius:3px !important;
-  background-color:#3a3a42 !important;
-}
-
-button[class*="bg-primary"]{
-  border:3px solid #17171b !important;
+/* кастомный чекбокс «Запомнить» */
+#remember-checkbox{
+  width:20px !important;height:20px !important;
+  border:2px solid var(--input) !important;
   border-radius:4px !important;
-  box-shadow:inset 3px 3px 0 rgba(255,255,255,.16),inset -3px -3px 0 rgba(0,0,0,.38) !important;
-  font-weight:600 !important;
+  background:rgba(18,18,23,.72) !important;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.35) !important;
 }
-button[class*="bg-primary"]:hover{
-  background-color:#93c84f !important;
-  color:#16260a !important;
+#remember-checkbox[aria-checked="true"]{
+  background:var(--primary) !important;
+  border-color:var(--ring) !important;
 }
-button[class*="bg-primary"]:active{
-  box-shadow:inset -3px -3px 0 rgba(255,255,255,.16),inset 3px 3px 0 rgba(0,0,0,.38) !important;
+#remember-checkbox svg{color:var(--primary-foreground) !important;}
+
+/* основная кнопка */
+#form-login button[type="submit"]{
+  height:48px !important;
+  border:3px solid var(--border) !important;
+  border-radius:6px !important;
+  background:linear-gradient(180deg,#9ad45a,#6ea02f) !important;
+  color:var(--primary-foreground) !important;
+  font-family:"Pixelify Sans",ui-monospace,monospace !important;
+  font-size:.95rem !important;
+  letter-spacing:.9px !important;
+  text-transform:uppercase !important;
+  box-shadow:
+    inset 2px 2px 0 rgba(255,255,255,.28),
+    inset -2px -2px 0 rgba(0,0,0,.28),
+    0 4px 0 var(--border) !important;
+  transition:transform .08s ease, box-shadow .08s ease, filter .15s ease !important;
+}
+#form-login button[type="submit"]:hover{filter:brightness(1.08);}
+#form-login button[type="submit"]:active{
+  transform:translateY(3px);
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.25), 0 1px 0 var(--border) !important;
 }
 
-img[src*="logo"],img[alt*="logo" i],img[src*="favicon"]{
-  image-rendering:pixelated;
+#reset-password-button{
+  color:var(--muted-foreground) !important;
+  font-size:.83rem !important;
+}
+#reset-password-button:hover{color:var(--ring) !important;}
+
+/* язык и подпись Authelia */
+#language-button{
+  border:2px solid rgba(255,255,255,.10) !important;
+  background:rgba(30,30,36,.55) !important;
+  color:var(--muted-foreground) !important;
+  border-radius:999px !important;
+  padding:6px 12px !important;
+}
+#language-button:hover{
+  color:var(--foreground) !important;
+  border-color:rgba(147,200,79,.4) !important;
+}
+#first-factor-stage a[href*="authelia.com"]{
+  color:#6b6e78 !important;
+  font-size:.64rem !important;
 }
 
-/* узнаваемая полоса травы поверх любого слоя */
+/* OTP-ячейки */
+#otp-input{display:flex;justify-content:center;gap:8px;}
+#otp-input input{
+  width:46px !important;
+  height:56px !important;
+  font-family:"Pixelify Sans",ui-monospace,monospace !important;
+  font-size:1.45rem !important;
+  text-align:center;
+  color:var(--foreground) !important;
+  background:rgba(18,18,23,.72) !important;
+  border:2px solid var(--input) !important;
+  border-radius:6px !important;
+}
+#otp-input input:focus{
+  border-color:var(--ring) !important;
+  box-shadow:0 0 0 3px rgba(147,200,79,.22) !important;
+  outline:none !important;
+}
+
+/* QR и предупреждения */
+[id$="-stage"] img[alt*="QR" i]{
+  background:#fff;
+  padding:10px;
+  border-radius:6px;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+[role="alert"]{
+  border-radius:6px !important;
+  border:2px solid rgba(255,255,255,.12) !important;
+  background:rgba(30,30,36,.92) !important;
+}
+
+/* полоса травы сверху */
 body::before{
   content:"";
   position:fixed;
   top:0;left:0;right:0;
   height:16px;
   background:repeating-linear-gradient(90deg,#7fb238 0 8px,#6ea02f 8px 16px);
-  border-bottom:3px solid #17171b;
+  border-bottom:3px solid var(--border);
   image-rendering:pixelated;
   pointer-events:none;
   z-index:9999;
 }
 
-/* OTP-ячейки Authelia: делаем читаемыми и заметными в тёмной теме */
-#otp-input input{
-  color:#f6f7f9 !important;
-  background-color:#3a3a42 !important;
-  border:2px solid #17171b !important;
-}
-#otp-input input:focus{
-  border-color:#93c84f !important;
-  outline:none !important;
+@media (max-width:520px){
+  [id$="-stage"]{padding:28px 12px !important;}
+  [id$="-stage"] > div{padding:26px 18px 18px !important;border-radius:8px !important;}
+  #first-factor-stage h5::before{font-size:1.75rem;}
+  #form-login input:not([type=checkbox]){height:52px !important;}
+  #otp-input input{width:40px !important;height:50px !important;font-size:1.2rem !important;}
 }

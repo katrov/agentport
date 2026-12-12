@@ -293,6 +293,8 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `code`, `aut
 
 ### Вход
 
+![Страница входа: Authelia в теме agentport](docs/screenshots/auth-login.png)
+
 Сами экраны входа, привязки TOTP и ввода кода — это **Authelia**; мы не заменяем её
 UI, а накладываем пиксельную тему через `auth-proxy` (`authelia/assets/custom.css`).
 `/2fa.html` — отдельная страница-инструкция портала (QR/Secret/URI, Firefox), она

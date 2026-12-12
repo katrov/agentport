@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- тема Authelia: карточка, логотип и wordmark, аккуратные поля/кнопка, OTP,
+  адаптив; auth-proxy отдаёт SVG с правильным MIME и `no-cache`.
 - `2fa-recover.sh` / `make recover-2fa`: вход без старого телефона — удалить
   TOTP через Authelia CLI или выпустить новый otpauth:// для desktop-приложения;
   инструкции в README и `/2fa.html`.
