@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- check-tls: использует сохранённый `caddy-root.crt`, если caddy остановлен;
+  честный «OK, отпечаток не сверен»; sudo при root-owned `.env`.
+- trust-local-ca: сохраняет `caddy-root.crt` для офлайн-проверки.
 - docs: удалены макеты «вход по шагам», которые были подписаны как реальные
   скриншоты; экраны входа/2FA — Authelia с темой.
 - trust-local-ca: покрыты Chrome/Chromium из snap и flatpak, Firefox flatpak;

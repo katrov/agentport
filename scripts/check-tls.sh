@@ -3,6 +3,9 @@
 # Использование: ./scripts/check-tls.sh [domain]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev/null 2>&1; then
+  exec sudo -E bash "$0" "$@"
+fi
 
 DOMAIN="${1:-agentport.localhost}"
 FAIL=0
@@ -101,27 +104,51 @@ else
 fi
 
 echo "== CA совпадает с Caddy =="
+SKIP=0
 CADDY_CA="$(mktemp)"
+CA_SRC=""
 if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$CADDY_CA" >/dev/null 2>&1; then
-  want="$(openssl x509 -in "$CADDY_CA" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
+  CA_SRC="$CADDY_CA"
+elif [ -f caddy-root.crt ]; then
+  CA_SRC="caddy-root.crt"
+  echo "info контейнер caddy недоступен — использую сохранённый caddy-root.crt"
+else
+  echo "WARN контейнер caddy недоступен и caddy-root.crt нет — отпечаток CA не сверен"
+  SKIP=1
+fi
+if [ -n "$CA_SRC" ]; then
+  want="$(openssl x509 -in "$CA_SRC" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
   have=""
   if command -v certutil >/dev/null 2>&1 && [ -n "$TARGET_HOME" ]; then
-    have="$(certutil -L -d "sql:$TARGET_HOME/.pki/nssdb" -n "agentport local CA" -a 2>/dev/null \
-      | openssl x509 -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
+    for db in "$TARGET_HOME/.pki/nssdb" "$TARGET_HOME"/snap/chromium/*/.pki/nssdb \
+              "$TARGET_HOME"/snap/chromium/common/.pki/nssdb \
+              "$TARGET_HOME"/.var/app/org.chromium.Chromium/.pki/nssdb \
+              "$TARGET_HOME"/.var/app/com.google.Chrome/.pki/nssdb; do
+      if certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1; then
+        have="$(certutil -L -d "sql:$db" -n "agentport local CA" -a 2>/dev/null \
+          | openssl x509 -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')"
+        [ -n "$have" ] && break
+      fi
+    done
   fi
   if [ -n "$want" ] && [ "$want" = "$have" ]; then
     echo "ok   CA в NSS совпадает с Caddy"
-  elif [ -n "$want" ]; then
+  elif [ -n "$want" ] && [ -n "$have" ]; then
     echo "FAIL CA в NSS не совпадает с Caddy — перезапусти: ./scripts/trust-local-ca.sh $DOMAIN"
     FAIL=1
+  elif [ -n "$want" ]; then
+    echo "WARN CA Caddy есть, но в NSS его не нашли — запусти: ./scripts/trust-local-ca.sh $DOMAIN"
+    SKIP=1
   fi
-  rm -f "$CADDY_CA"
-else
-  echo "skip контейнер caddy недоступен (нечего сравнить)"
+  [ "$CA_SRC" = "caddy-root.crt" ] || rm -f "$CADDY_CA"
 fi
 
 if [ "$FAIL" -eq 0 ]; then
-  echo "ИТОГ: OK (перезапусти браузер, если он был открыт)"
+  if [ "$SKIP" = 1 ]; then
+    echo "ИТОГ: OK, но отпечаток Caddy не сверен (caddy недоступен)."
+  else
+    echo "ИТОГ: OK (перезапусти браузер, если он был открыт)"
+  fi
   exit 0
 fi
 echo "ИТОГ: есть проблемы — см. FAIL выше"

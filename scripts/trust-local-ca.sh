@@ -24,6 +24,7 @@ copy_ca() {
     echo "Ожидаемый файл: /data/caddy/pki/authorities/local/root.crt" >&2
     return 1
   fi
+  cp "$dest" caddy-root.crt 2>/dev/null || true
 }
 
 resolve_user() {
