@@ -296,6 +296,16 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
 пускать по одному паролю (`TWO_FACTOR=0`) — это проще, но менее безопасно;
 включить обратно можно в `/env.html` или `TWO_FACTOR=1` в `.env` + `./install.sh --upgrade`.
 
+### Как выглядит вход (по шагам)
+
+1. Пароль — ![Вход](docs/screenshots/auth-step-1.png)
+2. Первый вход: привязка второго фактора — ![2FA](docs/screenshots/auth-step-2.png)
+3. Код подтверждения из `authelia/notifications.txt` — ![Код](docs/screenshots/auth-step-3.png)
+4. QR или Secret для Google Authenticator — ![QR](docs/screenshots/auth-step-4.png)
+5. 6-значный код из приложения — ![Код TOTP](docs/screenshots/auth-step-5.png)
+
+Макеты в стиле темы; реальные экраны Authelia 4.39 совпадают по смыслу и шагам.
+
 ### Google Authenticator
 
 - отсканируй QR в Google Authenticator;
