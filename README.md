@@ -648,6 +648,9 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 | POST | `/start?name=` / `/kill?name=` | запуск/остановка tmux-сессии |
 | POST | `/send?name=&key=` | клавиша в tmux (`ctrl-c`, `esc`, …) |
 | GET | `/capture?name=&lines=` | последний вывод |
+| GET | `/wait?name=&timeout=&for=done\|exit` | ждать завершения хода/выхода процесса |
+| GET | `/events` | SSE-поток событий (`status`/`start`/`kill`/`restore`/`type`) |
+| POST | `/type?name=&enter=1` | ввести текст в панель (тело — текст) |
 | POST | `/restore` | восстановить сессии и агентов |
 | GET/PUT | `/api/clipboard` | серверный буфер обмена |
 | GET | `/api/sys` | диск/память/load/uptime |
@@ -658,6 +661,24 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 **git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/glab`, `POST /auth/cancel`.
 
 **power** (`power:8093`, маршрут `/api/power*`): `POST /?service=&action=start|stop`, `POST /sleep`.
+
+## CLI
+
+В образе есть `agentport` — обёртка над sessions API (аналог `rex` для терминала):
+
+```sh
+agentport status
+agentport start codex
+agentport wait codex --for done --timeout 600   # ждать завершения хода
+agentport wait codex --for exit                 # ждать выхода процесса
+agentport capture codex --lines 80
+agentport send codex --text "fix the tests"
+agentport send codex --key ctrl-c
+agentport watch                                 # SSE-поток статусов
+```
+
+Изнутри контейнера API — `http://127.0.0.1:8092/api/sessions`; снаружи:
+`AGENTPORT_API=https://DOMAIN/api/sessions agentport status`.
 
 ## Диагностика
 

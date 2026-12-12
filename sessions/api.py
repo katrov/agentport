@@ -19,6 +19,7 @@ PUT  /upload?name=file.txt      -> загрузить файл в /workspace
 """
 import json
 import os
+import queue
 import shutil
 import subprocess
 import threading
@@ -252,6 +253,24 @@ def statuses_snapshot():
         return {name: dict(value) for name, value in STATUSES.items()}
 
 
+# SSE-подписчики: каждый — queue.Queue, куда падают события статусов/сессий.
+EVENT_SUBSCRIBERS = []
+EVENT_LOCK = threading.Lock()
+
+
+def emit(kind, payload=None):
+    event = {"kind": kind, "ts": int(time.time())}
+    if payload:
+        event.update(payload)
+    with EVENT_LOCK:
+        subscribers = list(EVENT_SUBSCRIBERS)
+    for subscriber in subscribers:
+        try:
+            subscriber.put_nowait(event)
+        except Exception:
+            pass
+
+
 def status_payload():
     sessions = running_sessions()
     _persist_running(sessions)
@@ -268,6 +287,7 @@ def set_status(name, state):
     with STATUS_LOCK:
         previous = STATUSES.get(name, {}).get("state")
         STATUSES[name] = {"state": state, "updated": int(time.time())}
+    emit("status", {"name": name, "state": state, "previous": previous})
     if state in ("waiting", "done") and previous != state:
         threading.Thread(target=push_notify, args=(name, state), daemon=True).start()
 
@@ -282,6 +302,7 @@ def kill_session(name):
     clear_status(name)
     _forget_saved(name)
     _audit("kill", f"name={name}")
+    emit("kill", {"name": name})
 
 
 def start_session(name, resume=False):
@@ -294,6 +315,7 @@ def start_session(name, resume=False):
     cmd = "bash -lc '" + tool + "; exec bash'"
     tmux("new-session", "-d", "-s", name, cmd)
     _audit("start", f"name={name} resume={1 if resume else 0}")
+    emit("start", {"name": name, "resume": bool(resume)})
 
 
 def _read_saved():
@@ -380,6 +402,7 @@ def restore_sessions():
         else:
             start_session(name, resume=True)
     _persist_running(running_sessions())
+    emit("restore", {"sessions": running_sessions()})
 
 
 def capture_session(name, lines):
@@ -391,6 +414,8 @@ def capture_session(name, lines):
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -402,6 +427,38 @@ class Handler(BaseHTTPRequestHandler):
 
     def _qs(self):
         return parse_qs(urlparse(self.path).query)
+
+    def _sse(self):
+        """Отдаёт поток событий (text/event-stream) до отключения клиента."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        subscriber = queue.Queue(maxsize=200)
+        with EVENT_LOCK:
+            EVENT_SUBSCRIBERS.append(subscriber)
+        try:
+            self.wfile.write(b"event: hello\ndata: {}\n\n")
+            self.wfile.flush()
+            while True:
+                try:
+                    event = subscriber.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    continue
+                data = "event: %s\ndata: %s\n\n" % (
+                    event.get("kind", "message"), json.dumps(event))
+                self.wfile.write(data.encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with EVENT_LOCK:
+                if subscriber in EVENT_SUBSCRIBERS:
+                    EVENT_SUBSCRIBERS.remove(subscriber)
 
     def do_GET(self):  # noqa: N802
         path = urlparse(self.path).path
@@ -418,6 +475,44 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/sys":
             self._send({"sys": system_info(), "sessions": len(running_sessions()),
                         "services": services_status()})
+            return
+        if path == "/api/sessions/events":
+            self._sse()
+            return
+        if path == "/api/sessions/wait":
+            q = self._qs()
+            name = (q.get("name") or [""])[0]
+            if name not in ALLOWED:
+                self._send({"status": "error", "message": "unknown agent"}, 400)
+                return
+            try:
+                timeout = int((q.get("timeout") or ["300"])[0])
+            except ValueError:
+                timeout = 300
+            timeout = max(1, min(timeout, 3600))
+            mode = (q.get("for") or ["exit"])[0].lower()
+            if mode not in ("exit", "done"):
+                mode = "exit"
+            started = time.time()
+            deadline = started + timeout
+            while time.time() < deadline:
+                if name not in running_sessions():
+                    self._send({"ok": True, "exited": True, "gone": True,
+                                "state": statuses_snapshot().get(name, {}).get("state")})
+                    return
+                if mode == "done":
+                    state = statuses_snapshot().get(name, {}).get("state")
+                    if state == "done":
+                        self._send({"ok": True, "done": True, "state": state})
+                        return
+                elif time.time() - started >= 1.5:
+                    if _pane_command(name) in ("bash", "sh", "dash", "zsh", "fish"):
+                        self._send({"ok": True, "exited": True,
+                                    "state": statuses_snapshot().get(name, {}).get("state")})
+                        return
+                time.sleep(0.5)
+            self._send({"ok": False, "timeout": True,
+                        "state": statuses_snapshot().get(name, {}).get("state")}, 408)
             return
         if path.endswith("/capture"):
             q = self._qs()
@@ -488,6 +583,29 @@ class Handler(BaseHTTPRequestHandler):
                 return
             set_status(name, state)
             self._send({"status": "ok", "name": name, "state": state})
+            return
+
+        if path == "/type":
+            text = (q.get("text") or [""])[0]
+            if not text:
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                except ValueError:
+                    length = 0
+                if 0 < length <= MAX_CLIPBOARD:
+                    text = self.rfile.read(length).decode("utf-8", "replace")
+            if not text:
+                self._send({"status": "error", "message": "empty text"}, 400)
+                return
+            if name not in running_sessions():
+                self._send({"status": "error", "message": "session not found"}, 404)
+                return
+            enter = (q.get("enter") or ["1"])[0] not in ("0", "false", "no")
+            tmux("send-keys", "-l", "-t", name, "--", text)
+            if enter:
+                tmux("send-keys", "-t", name, "Enter")
+            emit("type", {"name": name, "chars": len(text)})
+            self._send({"status": "ok", "name": name, "chars": len(text)})
             return
 
         if path == "/kill":

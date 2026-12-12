@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import queue
 import tempfile
 import unittest
 from unittest import mock
@@ -76,6 +77,21 @@ class SessionsApiTest(unittest.TestCase):
         with open(self.api.CLIPBOARD_FILE, "w", encoding="utf-8") as fh:
             fh.write("hello")
         self.assertEqual(self.api._read_clipboard(), "hello")
+
+    def test_emit_event(self):
+        events = queue.Queue()
+        with self.api.EVENT_LOCK:
+            self.api.EVENT_SUBSCRIBERS.append(events)
+        try:
+            self.api.set_status("codex", "waiting")
+            event = events.get_nowait()
+            self.assertEqual(event["kind"], "status")
+            self.assertEqual(event["name"], "codex")
+            self.assertEqual(event["state"], "waiting")
+        finally:
+            with self.api.EVENT_LOCK:
+                if events in self.api.EVENT_SUBSCRIBERS:
+                    self.api.EVENT_SUBSCRIBERS.remove(events)
 
     def test_system_info(self):
         info = self.api.system_info()

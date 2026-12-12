@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CLI `agentport` (`status/start/stop/wait/capture/send/watch`) и API `wait`,
+  `events` (SSE) и `type` — управление сессиями из скриптов и агентов.
 - `.env` guard: `make` и `update.sh` падают с понятным сообщением, если `.env`
   нет или он неполный; `migrate.sh` дозаполняет хосты, `ACME_EMAIL`, `TZ`,
   `CADDY_GLOBAL` и `HERMES_WEB_PASSWORD`.

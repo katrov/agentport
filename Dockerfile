@@ -66,6 +66,8 @@ RUN set -eux; \
     npm init -y >/dev/null 2>&1; \
     npm i --no-fund --no-audit web-push >/dev/null 2>&1
 COPY scripts/push-sender.js /opt/push/send.js
+COPY bin/agentport /usr/local/bin/agentport
+RUN chmod +x /usr/local/bin/agentport
 
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
 COPY tools.conf /opt/agentport/tools.conf

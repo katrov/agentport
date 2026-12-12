@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# agentport — управление tmux-сессиями через sessions API.
+# Внутри контейнера API слушает 127.0.0.1:8092; снаружи — https://DOMAIN/api/sessions.
+set -euo pipefail
+
+API="${AGENTPORT_API:-http://127.0.0.1:8092/api/sessions}"
+API="${API%/}"
+JQ="$(command -v jq || true)"
+
+usage() {
+  cat <<EOF
+agentport — управление сессиями agentport
+
+  agentport status                          список сессий и статусов
+  agentport start <name>                    запустить сессию
+  agentport stop <name>                     остановить
+  agentport wait <name> [--for done|exit] [--timeout 300]
+  agentport capture <name> [--lines 200]
+  agentport send <name> --text "..."        отправить текст + Enter
+  agentport send <name> --key ctrl-c        нажать клавишу
+  agentport watch                           поток событий (SSE)
+
+  API: $API
+  Переопределить: AGENTPORT_API=https://DOMAIN/api/sessions agentport status
+EOF
+}
+
+api_up() {
+  curl -fsS -m 5 "$API/" >/dev/null 2>&1 || {
+    echo "API недоступен: $API" >&2
+    exit 1
+  }
+}
+
+cmd_status() {
+  local json
+  json="$(curl -fsS -m 10 "$API/")" || { echo "API недоступен: $API" >&2; exit 1; }
+  if [ -z "$JQ" ]; then
+    printf '%s\n' "$json"
+    return
+  fi
+  printf '%-16s %-10s %s\n' "SESSION" "STATUS" "ACTIVITY"
+  printf '%s' "$json" | "$JQ" -r '
+    (.statuses // {}) as $s | (.activity // {}) as $a |
+    (.sessions // [])[] |
+    [., ($s[.].state // "—"), ($a[.] // "")] | @tsv
+  ' | while IFS=$'\t' read -r name state activity; do
+    printf '%-16s %-10s %s\n' "$name" "$state" "$activity"
+  done
+}
+
+cmd_start() {
+  local name="${1:?agentport start <name>}"
+  api_up
+  curl -fsS -m 15 -X POST "$API/start?name=$name" >/dev/null
+  echo "started $name"
+}
+
+cmd_stop() {
+  local name="${1:?agentport stop <name>}"
+  api_up
+  curl -fsS -m 15 -X POST "$API/kill?name=$name" >/dev/null
+  echo "stopped $name"
+}
+
+cmd_wait() {
+  local name="${1:?agentport wait <name>}"
+  shift || true
+  local mode=exit timeout=300
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --for) mode="${2:?--for требует значение}"; shift 2 ;;
+      --timeout) timeout="${2:?--timeout требует значение}"; shift 2 ;;
+      *) echo "wait: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
+  local out code body
+  out="$(curl -sS -m "$((timeout + 10))" -w '\n%{http_code}' \
+        "$API/wait?name=$name&timeout=$timeout&for=$mode" || true)"
+  code="${out##*$'\n'}"
+  body="${out%$'\n'*}"
+  case "$code" in
+    200)
+      if [ -n "$JQ" ]; then
+        printf '%s' "$body" | "$JQ" -r --arg n "$name" \
+          'if .exited then "\($n): exited (\(.state // "—"))"
+           elif .done then "\($n): done"
+           else "\($n): ok" end'
+      else
+        printf '%s\n' "$body"
+      fi
+      return 0
+      ;;
+    408)
+      echo "timeout: $name ($mode)" >&2
+      return 124
+      ;;
+    *)
+      echo "error: $body" >&2
+      return 1
+      ;;
+  esac
+}
+
+cmd_capture() {
+  local name="${1:?agentport capture <name>}"
+  shift || true
+  local lines=200
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --lines) lines="${2:?--lines требует значение}"; shift 2 ;;
+      *) echo "capture: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
+  local body
+  body="$(curl -fsS -m 15 "$API/capture?name=$name&lines=$lines")" \
+    || { echo "capture: сессия не найдена" >&2; return 1; }
+  if [ -n "$JQ" ]; then
+    printf '%s' "$body" | "$JQ" -r '.output // .message // .'
+  else
+    printf '%s\n' "$body"
+  fi
+}
+
+cmd_send() {
+  local name="${1:?agentport send <name> --text|--key ...}"
+  shift || true
+  local text="" key=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --text) text="${2:?--text требует значение}"; shift 2 ;;
+      --key) key="${2:?--key требует значение}"; shift 2 ;;
+      *) echo "send: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
+  api_up
+  if [ -n "$key" ]; then
+    curl -fsS -m 15 -X POST "$API/send?name=$name&key=$key" >/dev/null
+    echo "key $key -> $name"
+  elif [ -n "$text" ]; then
+    curl -fsS -m 15 -X POST -H "Content-Type: text/plain; charset=utf-8" \
+      --data-binary "$text" "$API/type?name=$name&enter=1" >/dev/null
+    echo "text -> $name"
+  else
+    echo "send: нужен --text или --key" >&2
+    exit 2
+  fi
+}
+
+cmd_watch() {
+  curl -N -sS "$API/events"
+}
+
+cmd="${1:-}"
+[ "$#" -gt 0 ] && shift || true
+case "$cmd" in
+  status) cmd_status ;;
+  start) cmd_start "$@" ;;
+  stop) cmd_stop "$@" ;;
+  wait) cmd_wait "$@" ;;
+  capture) cmd_capture "$@" ;;
+  send) cmd_send "$@" ;;
+  watch) cmd_watch ;;
+  ""|-h|--help|help) usage ;;
+  *) usage; exit 2 ;;
+esac
