@@ -293,6 +293,11 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `code`, `aut
 
 ### Вход
 
+Сами экраны входа, привязки TOTP и ввода кода — это **Authelia**; мы не заменяем её
+UI, а накладываем пиксельную тему через `auth-proxy` (`authelia/assets/custom.css`).
+`/2fa.html` — отдельная страница-инструкция портала (QR/Secret/URI, Firefox), она
+не выполняет вход. Если видишь «голый» Authelia — тема не применилась (см. диагностику).
+
 1. открыть `https://DOMAIN`;
 2. Authelia: логин и пароль;
 3. при первом входе — **One-Time Password → Register device** (если при установке
