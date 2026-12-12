@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- портал: кнопка «в workspace» на карточках, превью последнего вывода в списке
+  сессий, favicon-бейдж, общий буфер обмена (`/clipboard.html`) и страница
+  статуса сервера (`/status.html`); resume для `cursor-agent` и `omp`.
 - PWA: кнопка установки (Chrome/Android `beforeinstallprompt`, iOS-подсказка),
   iOS-мета, бейдж с числом ждущих агентов, уведомления на `waiting`/`done`
   и заготовка Web Push (push/notificationclick в service worker).

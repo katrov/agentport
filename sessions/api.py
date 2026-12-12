@@ -10,6 +10,9 @@ POST /send?name=&key=           -> отправить клавишу в tmux
 POST /status?name=&state=       -> статус агента: working|waiting|done|unknown
 POST /restore                   -> восстановить сессии и агентов с resume
 GET  /capture?name=&lines=200   -> текст последнего вывода
+GET  /api/clipboard             -> серверный буфер обмена
+PUT  /api/clipboard             -> сохранить текст в буфер
+GET  /api/sys                   -> диск/память/load/uptime
 PUT  /upload?name=file.txt      -> загрузить файл в /workspace
 
 Слушает только внутреннюю сеть compose, доступ идёт через Caddy + Authelia.
@@ -57,6 +60,9 @@ SEND_KEYS = {
 UPLOAD_DIR = "/workspace"
 MAX_UPLOAD = 200 * 1024 * 1024
 
+CLIPBOARD_FILE = os.environ.get("AGENTPORT_CLIPBOARD", "/root/.agentport/clipboard.txt")
+MAX_CLIPBOARD = 100 * 1024
+
 # Статусы агентов: working / waiting / done / unknown.
 STATES = {"working", "waiting", "done", "unknown"}
 STATUSES = {}
@@ -71,6 +77,8 @@ RESUME = {
     "opencode": "opencode --continue",
     "kimi": "kimi --continue",
     "hermes": "hermes --resume",
+    "cursor-agent": "cursor-agent --continue",
+    "omp": "omp --resume",
 }
 
 
@@ -81,6 +89,48 @@ def tmux(*args):
         )
     except Exception:
         return None
+
+
+def _audit(action, detail=""):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+    print(f"audit {stamp} action={action} {detail}".rstrip(), flush=True)
+
+
+def _read_clipboard():
+    try:
+        with open(CLIPBOARD_FILE, encoding="utf-8") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def system_info():
+    """Диск / память / load / uptime контейнера для страницы статуса."""
+    info = {}
+    try:
+        du = shutil.disk_usage("/workspace")
+        info["disk"] = {"total": du.total, "used": du.used, "free": du.free}
+    except OSError:
+        pass
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    info["mem_total"] = int(line.split()[1]) * 1024
+                elif line.startswith("MemAvailable:"):
+                    info["mem_avail"] = int(line.split()[1]) * 1024
+    except (OSError, ValueError):
+        pass
+    try:
+        info["load"] = list(os.getloadavg())
+    except OSError:
+        pass
+    try:
+        with open("/proc/uptime", encoding="utf-8") as fh:
+            info["uptime"] = int(float(fh.read().split()[0]))
+    except (OSError, ValueError):
+        pass
+    return info
 
 
 def available_tools():
@@ -157,6 +207,7 @@ def kill_session(name):
     tmux("kill-session", "-t", name)
     clear_status(name)
     _forget_saved(name)
+    _audit("kill", f"name={name}")
 
 
 def start_session(name, resume=False):
@@ -168,6 +219,7 @@ def start_session(name, resume=False):
         tool = BINARIES.get(name, name)
     cmd = "bash -lc '" + tool + "; exec bash'"
     tmux("new-session", "-d", "-s", name, cmd)
+    _audit("start", f"name={name} resume={1 if resume else 0}")
 
 
 def _read_saved():
@@ -239,6 +291,7 @@ def restore_layout():
 
 def restore_sessions():
     """Поднимает раскладку и перезапускает агентов с resume-командами."""
+    _audit("restore")
     restore_layout()
     running = set(running_sessions())
     for name in list(running):
@@ -280,6 +333,13 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path in ("/", "/api/sessions", "/api/sessions/"):
             self._send(status_payload())
+            return
+        if path == "/api/clipboard":
+            self._send({"text": _read_clipboard()})
+            return
+        if path == "/api/sys":
+            self._send({"sys": system_info(), "sessions": len(running_sessions()),
+                        "services": services_status()})
             return
         if path.endswith("/capture"):
             q = self._qs()
@@ -352,6 +412,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):  # noqa: N802
         path = urlparse(self.path).path
+        if path == "/api/clipboard":
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                length = 0
+            if length <= 0 or length > MAX_CLIPBOARD:
+                self._send({"status": "error", "message": "bad size"}, 400)
+                return
+            data = self.rfile.read(length).decode("utf-8", "replace")
+            try:
+                os.makedirs(os.path.dirname(CLIPBOARD_FILE), exist_ok=True)
+                with open(CLIPBOARD_FILE, "w", encoding="utf-8") as fh:
+                    fh.write(data)
+            except OSError:
+                self._send({"status": "error", "message": "write failed"}, 500)
+                return
+            self._send({"status": "ok", "size": len(data)})
+            return
         if not path.endswith("/upload"):
             self.send_error(404)
             return

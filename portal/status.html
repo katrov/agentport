@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Статус — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:820px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:52px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  h2{font-family:var(--font);font-size:.9rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:26px 0 10px;display:flex;align-items:center;gap:12px}
+  h2::after{content:"";flex:1;height:3px;background:var(--line);box-shadow:inset 0 2px 0 var(--panel-dark)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .card{
+    padding:14px 16px;background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+  }
+  .card__label{font-family:var(--font);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .card__value{font-family:var(--font);font-size:1.5rem;margin-top:4px}
+  .card__hint{color:var(--muted);font-size:.8rem}
+  .bar{height:10px;background:#232328;border:2px solid var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
+  .bar > i{display:block;height:100%;background:var(--accent)}
+  .bar > i.warn{background:var(--warn)}
+  .bar > i.red{background:var(--red)}
+  .svc{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border:3px solid var(--line);border-radius:4px;margin-bottom:8px}
+  .svc .dot{width:10px;height:10px;border-radius:50%;background:#5a5a64;flex:none}
+  .svc .dot.up{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .svc .dot.down{background:#6b6b75}
+  .svc .meta{margin-left:auto;color:var(--muted);font-size:.78rem}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Статус</h1>
+    </div>
+    <a class="btn" href="/">← Портал</a>
+  </div>
+  <p class="sub">Ресурсы контейнера агентов и состояние сервисов. Обновляется автоматически.</p>
+</header>
+
+<div class="grass"></div>
+
+<main class="wrap">
+  <h2>Ресурсы</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="card__label">Диск /workspace</div>
+      <div class="card__value" id="disk-val">—</div>
+      <div class="card__hint" id="disk-hint"></div>
+      <div class="bar"><i id="disk-bar"></i></div>
+    </div>
+    <div class="card">
+      <div class="card__label">Память контейнера</div>
+      <div class="card__value" id="mem-val">—</div>
+      <div class="card__hint" id="mem-hint"></div>
+      <div class="bar"><i id="mem-bar"></i></div>
+    </div>
+    <div class="card">
+      <div class="card__label">Load average</div>
+      <div class="card__value" id="load-val">—</div>
+      <div class="card__hint">1 / 5 / 15 мин</div>
+    </div>
+    <div class="card">
+      <div class="card__label">Uptime</div>
+      <div class="card__value" id="uptime-val">—</div>
+      <div class="card__hint">с момента старта контейнера</div>
+    </div>
+    <div class="card">
+      <div class="card__label">Сессии</div>
+      <div class="card__value" id="sessions-val">—</div>
+      <div class="card__hint">tmux-сессий запущено</div>
+    </div>
+  </div>
+
+  <h2>Сервисы</h2>
+  <div id="services"></div>
+
+  <footer id="updated">—</footer>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const SVC = { desktop: "Рабочий стол", dsh: "DeepSeek Harness", hermes: "Hermes", files: "Файлы", code: "VS Code" };
+
+  function gb(n) { return n == null ? "—" : (n / 1073741824).toFixed(1) + " ГБ"; }
+  function pct(a, b) { return b > 0 ? Math.min(100, Math.round((a * 100) / b)) : 0; }
+  function uptime(s) {
+    if (s == null) return "—";
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return (d ? d + " д " : "") + (h || d ? h + " ч " : "") + m + " мин";
+  }
+  function setBar(id, p) {
+    const el = $(id);
+    el.style.width = p + "%";
+    el.className = p >= 90 ? "red" : p >= 75 ? "warn" : "";
+  }
+
+  function render(d) {
+    const sys = d.sys || {};
+    if (sys.disk) {
+      const p = pct(sys.disk.used, sys.disk.total);
+      $("disk-val").textContent = p + "%";
+      $("disk-hint").textContent = gb(sys.disk.used) + " из " + gb(sys.disk.total) + " · свободно " + gb(sys.disk.free);
+      setBar("disk-bar", p);
+    }
+    if (sys.mem_total) {
+      const used = sys.mem_total - (sys.mem_avail || 0);
+      const p = pct(used, sys.mem_total);
+      $("mem-val").textContent = p + "%";
+      $("mem-hint").textContent = gb(used) + " из " + gb(sys.mem_total);
+      setBar("mem-bar", p);
+    }
+    $("load-val").textContent = (sys.load || []).map((n) => n.toFixed(2)).join(" / ") || "—";
+    $("uptime-val").textContent = uptime(sys.uptime);
+    $("sessions-val").textContent = d.sessions ?? "—";
+
+    const box = $("services");
+    box.textContent = "";
+    const svc = d.services || {};
+    for (const [key, up] of Object.entries(svc)) {
+      const row = document.createElement("div");
+      row.className = "svc";
+      const dot = document.createElement("span");
+      dot.className = "dot " + (up ? "up" : "down");
+      const name = document.createElement("span");
+      name.textContent = SVC[key] || key;
+      const meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent = up ? "работает" : "недоступен";
+      row.append(dot, name, meta);
+      box.append(row);
+    }
+    $("updated").textContent = "обновлено " + new Date().toLocaleTimeString();
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/api/sys", {cache: "no-store"});
+      if (!res.ok) throw new Error();
+      render(await res.json());
+    } catch (e) {
+      $("updated").textContent = "API недоступен";
+    }
+  }
+
+  load();
+  setInterval(load, 10000);
+</script>
+</body>
+</html>

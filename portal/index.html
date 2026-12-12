@@ -241,6 +241,19 @@
   }
   .power[disabled]{opacity:.6;cursor:wait}
 
+  .ws-open{
+    width:24px;height:24px;padding:0;
+    display:inline-flex;align-items:center;justify-content:center;
+    background:#3a3a42;
+    border:2px solid var(--line);
+    border-radius:3px;
+    color:#8b93a7;
+    cursor:pointer;
+    font-size:13px;line-height:1;
+    transition:background .08s steps(1);
+  }
+  .ws-open:hover{background:var(--panel-hover);color:var(--ink)}
+
   .card__tag{
     font-family:var(--font);
     font-size:.7rem;
@@ -601,6 +614,8 @@
     <div class="sub-actions">
       <button class="btn" id="notify" type="button" title="Включить уведомления о статусах">🔔</button>
       <button class="btn" id="install" type="button" title="Установить приложение" hidden>📲</button>
+      <a class="btn" href="/clipboard.html" title="Буфер обмена">📋</a>
+      <a class="btn" href="/status.html" title="Статус сервера">📊</a>
       <a class="btn" href="/sessions.html" title="Все сессии">☰ Сессии</a>
       <button class="btn" id="to-workspace" type="button" title="Открыть workspace">▦ Workspace</button>
     </div>
@@ -1083,6 +1098,20 @@
       actions.append(power);
     }
 
+    if (session) {
+      const wsBtn = document.createElement("button");
+      wsBtn.type = "button";
+      wsBtn.className = "ws-open";
+      wsBtn.title = "Открыть в workspace";
+      wsBtn.textContent = "▦";
+      wsBtn.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        window.location.href = "/?view=workspace&app=cli:" + encodeURIComponent(session);
+      });
+      actions.append(wsBtn);
+    }
+
     actions.append(t);
     head.append(actions);
 
@@ -1189,6 +1218,8 @@
   const STATUS_LABEL = { working: "работает", waiting: "ждёт", done: "готово" };
   let lastStatuses = null;
 
+  let faviconLink = null;
+  let lastBadge = -1;
   function updateAppBadge(count) {
     if (navigator.setAppBadge && navigator.clearAppBadge) {
       try {
@@ -1197,6 +1228,32 @@
       } catch (e) { /* ignore */ }
     }
     document.title = count > 0 ? "(" + count + ") agentport" : "agentport";
+    if (count === lastBadge) return;
+    lastBadge = count;
+    if (!faviconLink) {
+      faviconLink = document.createElement("link");
+      faviconLink.rel = "icon";
+      document.head.appendChild(faviconLink);
+    }
+    if (count <= 0) { faviconLink.href = "/icon-192.png"; return; }
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, 64, 64);
+      ctx.beginPath();
+      ctx.arc(50, 14, 13, 0, Math.PI * 2);
+      ctx.fillStyle = "#e5484d";
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(count > 9 ? "9+" : String(count), 50, 15);
+      faviconLink.href = c.toDataURL("image/png");
+    };
+    img.src = "/icon-192.png";
   }
 
   function handleStatusNotifications(statuses) {

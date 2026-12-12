@@ -62,10 +62,16 @@
 
   .rows{display:flex;flex-direction:column;gap:10px}
   .row{
-    display:flex;align-items:center;gap:12px;
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
     padding:11px 14px;background:var(--panel);border:3px solid var(--line);border-radius:4px;
     box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
   }
+  .preview{
+    flex:1 1 100%;
+    color:#8b93a7;font:12px/1.4 ui-monospace,"SF Mono",Menlo,monospace;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .preview[hidden]{display:none}
   .dot{width:10px;height:10px;flex:none;background:#2c2c33;border:2px solid var(--line);box-shadow:inset 0 0 0 1px #3a3a42}
   .dot[data-state="working"]{background:var(--accent);box-shadow:0 0 8px var(--accent)}
   .dot[data-state="waiting"]{background:var(--warn);box-shadow:0 0 8px var(--warn)}
@@ -153,6 +159,8 @@
     return Math.floor(d / 86400) + " дн назад";
   }
 
+  let faviconLink = null;
+  let lastBadge = -1;
   function updateAppBadge(count) {
     if (navigator.setAppBadge && navigator.clearAppBadge) {
       try {
@@ -161,6 +169,32 @@
       } catch (e) { /* ignore */ }
     }
     document.title = count > 0 ? "(" + count + ") Сессии — agentport" : "Сессии — agentport";
+    if (count === lastBadge) return;
+    lastBadge = count;
+    if (!faviconLink) {
+      faviconLink = document.createElement("link");
+      faviconLink.rel = "icon";
+      document.head.appendChild(faviconLink);
+    }
+    if (count <= 0) { faviconLink.href = "/icon-192.png"; return; }
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, 64, 64);
+      ctx.beginPath();
+      ctx.arc(50, 14, 13, 0, Math.PI * 2);
+      ctx.fillStyle = "#e5484d";
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(count > 9 ? "9+" : String(count), 50, 15);
+      faviconLink.href = c.toDataURL("image/png");
+    };
+    img.src = "/icon-192.png";
   }
 
   function statusOf(d, name) {
@@ -218,7 +252,27 @@
       acts.append(b);
     }
     el.append(acts);
+    if (running) {
+      const pv = document.createElement("span");
+      pv.className = "preview";
+      pv.hidden = true;
+      el.append(pv);
+    }
     return el;
+  }
+
+  async function loadPreview(el, name) {
+    const pv = el.querySelector(".preview");
+    if (!pv) return;
+    try {
+      const res = await fetch(API + "/capture?name=" + encodeURIComponent(name) + "&lines=3", {cache: "no-store"});
+      if (!res.ok) return;
+      const data = await res.json();
+      const lines = (data.output || "").split("\n").map((s) => s.trim()).filter(Boolean);
+      const text = lines.length ? lines[lines.length - 1] : "";
+      pv.textContent = text;
+      pv.hidden = !text;
+    } catch (e) { /* ignore */ }
   }
 
   async function act(action, name) {
@@ -251,7 +305,11 @@
       e.textContent = onlyWaiting ? "Никто не ждёт." : "Нет запущенных сессий.";
       activeBox.append(e);
     } else {
-      for (const r of shown) activeBox.append(makeRow(r.name, r.state, r.ts, true));
+      for (const r of shown) {
+        const row = makeRow(r.name, r.state, r.ts, true);
+        activeBox.append(row);
+        loadPreview(row, r.name);
+      }
     }
 
     const stoppedBox = document.getElementById("stopped");
