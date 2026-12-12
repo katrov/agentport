@@ -8,6 +8,10 @@ if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev
 fi
 
 DOMAIN="${1:-agentport.localhost}"
+if [ "$#" -eq 0 ] && [ -f .env ]; then
+  _d="$(sed -n 's/^DOMAIN=//p' .env | tail -1)"
+  [ -n "$_d" ] && DOMAIN="$_d"
+fi
 FAIL=0
 
 resolve_user() {

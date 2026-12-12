@@ -492,10 +492,11 @@ getfacl /workspace
    ./install.sh
    ```
 
-4. Экспортируй корневой сертификат Caddy и установи его на клиентские устройства:
+4. Поставь локальный CA на машину с браузером — подробности в разделе
+   «Сертификат (локальный CA)». На этой же машине:
 
    ```sh
-   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+   ./scripts/trust-local-ca.sh agentport.lan
    ```
 
 5. Открой `https://agentport.lan` с телефона или ноутбука.
@@ -506,122 +507,28 @@ getfacl /workspace
 Альтернатива без установки CA на устройства — публичный домен и DNS-01
 (сертификат выпускается через API DNS-провайдера), но это сложнее.
 
-## Домен и хосты
+## Сертификат (локальный CA)
 
-`DOMAIN` — публичное имя портала. Сервисы — поддомены:
+Нужен только при локальном режиме Caddy: `CADDY_GLOBAL=local_certs` в `.env`
+(локальная сеть или localhost). С публичным сертификатом Let's Encrypt этот
+раздел не нужен — такой сертификат браузеры доверяют сами.
 
-| Хост | Что |
-|---|---|
-| `DOMAIN` | портал |
-| `cli.DOMAIN` | терминал, `?arg=<инструмент>` |
-| `gui.DOMAIN` | рабочий стол |
-| `dsh.DOMAIN` | DeepSeek Harness |
-| `files.DOMAIN` | dufs |
-| `hermes.DOMAIN` | Hermes Desktop |
-| `code.DOMAIN` | VS Code (OpenVSCode Server) |
-| `auth.DOMAIN` | Authelia |
+### На этой же машине
 
-Домен может быть любым и любой вложенности. Другой пользователь просто указывает
-свой `DOMAIN` — в коде ничего менять не нужно.
-
-Нестандартная раскладка — переопредели хосты:
+Если agentport и Chromium на одном компьютере:
 
 ```sh
-APP_HOST=app.example.com CLI_HOST=terminal.example.com ./install.sh
+docker compose up -d caddy          # CA должен существовать
+./scripts/trust-local-ca.sh DOMAIN  # или: make trust-ca DOMAIN=DOMAIN
+pkill -f chromium                   # полностью закрыть браузер
 ```
 
-Переменные: `APP_HOST`, `CLI_HOST`, `GUI_HOST`, `DSH_HOST`, `FILES_HOST`,
-`HERMES_HOST`, `AUTH_HOST`. `install.sh` пишет их в `.env` и в `portal/hosts.js`.
+Скрипт ставит CA в системное хранилище и во **все** NSS-базы: Chrome/Chromium
+(deb `~/.pki/nssdb`, snap `~/snap/chromium/...`, flatpak `~/.var/app/...`),
+Firefox; создаёт snap/flatpak-базу, даже если Chromium ещё ни разу не запускался.
+Сам CA сохраняется в `caddy-root.crt`.
 
-## Конфигурация
-
-### Какие агенты собирать — `tools.conf`
-
-```
-claude=1
-codex=1
-hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
-```
-
-`1` — ставить, `0` — пропустить. После правки: `./install.sh --build` или
-`BUILD=1 ./update.sh`. Hermes в `tools.conf` управляет вариантом образа
-(`shell`/`shell-hermes`) и профилем. Портал сам скроет карточки инструментов,
-которых нет в образе.
-
-`tools.conf` — локальный файл (в `.gitignore`); шаблон — `tools.conf.example`.
-`install.sh`/`migrate.sh` создают его из шаблона, если он отсутствует, поэтому
-`git pull` больше не конфликтует с выбранным набором агентов.
-
-### Переменные `.env`
-
-| Переменная | Назначение |
-|---|---|
-| `DOMAIN`, `ACME_EMAIL` | домен и email для Let's Encrypt |
-| `APP_HOST`…`AUTH_HOST` | хосты сервисов (включая `CODE_HOST`) |
-| `TZ` | часовой пояс |
-| `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
-| `HERMES` | `1` — Hermes CLI + Desktop (profile `hermes`), `0` — без него |
-| `SHELL_IMAGE`, `SHELL_TARGET` | образ и таргет shell (`shell` или `shell-hermes`) |
-| `POWER_IMAGE`, `DESKTOP_IMAGE` | образы power и GUI (по умолчанию GHCR) |
-| `GLM_API_KEY` | необязательный ключ Z.ai |
-| `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
-| `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
-| `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
-| `WITH_IDES` | `0` — GUI без Cursor/Antigravity (ARM Linux) |
-| `SSH_PORT` | порт SSH для Cursor Remote SSH |
-| `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
-| `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
-| `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
-
-Пример — [.env.example](.env.example).
-
-## Переменные окружения в UI
-
-`/env.html` (⚙ в шапке портала) показывает конфигурацию из `.env`: домен, email,
-TZ, 2FA, `HERMES`, образы, ресурсы, SSH-порт, автосон и секреты (пароль Hermes,
-GLM key — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
-для чтения.
-
-Сохранение/создание/удаление:
-
-1. пишет значение в `.env`;
-2. прогоняет `scripts/check-env.sh` (невалидное не применяется);
-3. прогоняет `scripts/migrate.sh` — перегенерирует конфиги Authelia/Caddy и
-   `portal/hosts.js`;
-4. подтягивает нужные образы (pull) и пересоздаёт сервисы
-   (`docker compose up -d --no-build`, профили `gui`/`hermes`).
-
-`shell` с агентами намеренно не перезапускается, чтобы не убить tmux-сессии —
-его изменения (например, `TZ` или `SHELL_MEM`) применятся при следующем
-`./update.sh`. `power` тоже не пересоздаёт сам себя. `HERMES` переключает
-`shell`/`shell-hermes` и профиль `hermes`.
-
-![Переменные окружения](docs/screenshots/env.png)
-
-## Chromium на другом компьютере
-
-CA нужно ставить на **клиент** (машину с браузером), а не только на сервер.
-
-На сервере:
-
-```sh
-docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
-scp caddy-root.crt scripts/trust-ca-client.sh user@client:~/
-```
-
-На клиенте (Ubuntu с Chromium):
-
-```sh
-sudo apt install -y libnss3-tools
-./trust-ca-client.sh caddy-root.crt agentport.example.com --ip <IP-сервера>
-pkill -f chromium
-```
-
-`--ip` добавит домен и поддомены в `/etc/hosts` (если своего DNS нет). Скрипт создаёт snap/flatpak-базу NSS, даже если Chromium ещё ни разу не запускался. Без `--ip`
-скрипт не трогает `/etc/hosts`, только ставит CA в систему и NSS (deb/snap/flatpak,
-Firefox). Проверка: `./check-cert.sh --domain DOMAIN --ca caddy-root.crt`.
-
-## Удаление
+### Удаление
 
 ```sh
 ./scripts/uninstall.sh                 # спросит подтверждение
@@ -667,13 +574,13 @@ make update    # обновление с защитой сессий
 make upgrade   # миграция + обновление без сброса секретов (pull готовых образов)
 make audit     # аудит секретов и прав
 make test      # юнит-тесты Python-API
-make check-tls # локальный TLS: hosts, CA, NSS
-make trust-ca  # переустановить CA Caddy
+make check-tls # быстрая проверка TLS (hosts, CA, NSS)
+make trust-ca  # поставить локальный CA на этой машине (DOMAIN=...)
 make 2fa-code  # код подтверждения TOTP из notifications.txt
 make check-env # проверить .env
 make ports     # кто держит 80/443 (процессы и контейнеры)
 make check-auth # Caddy → auth-proxy → Authelia, тема и 2FA
-make check-cert # сертификат: сервер, CA в системе/NSS, отпечатки
+make check-cert # диагностика сертификата: issuer/SAN, CA в системе/NSS
 make reset-2fa  # сбросить TOTP (бэкап БД), привязать заново
 make uninstall  # полностью удалить agentport
 ```
@@ -839,23 +746,17 @@ agentport watch                                 # SSE-поток статусо�
 
 ## Диагностика
 
+- **Сертификат/CA в браузере** — см. «Сертификат (локальный CA)». Быстро: `make check-cert` на машине с браузером; `certutil -L -d sql:$HOME/snap/chromium/current/.pki/nssdb | grep -i agentport` (ожидаемо `C,,`). В новых Chromium нет `chrome://settings/certificates`.
 - **порты 80/443 заняты при установке** — их держит старый agentport или другой сервис. Посмотри `make ports` (процессы и контейнеры) или `docker ps` / `ss -ltnp`. В интерактивной установке при занятых портах установщик покажет владельцев и предложит остановить контейнеры (y/N). Старый agentport останови: `docker compose -p <project> down` (или `docker stop <имя>`); `FORCE=1 ./install.sh` (или `--force`) остановит старые agentport-контейнеры, но чужие сервисы не трогает.
-- **CA есть, но «без флага C»** — обнови `trust-local-ca.sh`/`trust-ca-client.sh` (теперь делают `certutil -M -t "C,,"`): `./scripts/trust-local-ca.sh <DOMAIN>`, затем закрой Chromium. Проверь `certutil -L -d sql:$HOME/snap/chromium/current/.pki/nssdb | grep agentport` — должно быть `C,,`.
-- **сертификат не применяется** — запусти `make check-cert` **на машине с Chromium**; он покажет серверный сертификат (issuer/SAN), CA в системе/NSS, отпечатки и вердикт. На клиенте без репозитория: `./scripts/check-cert.sh --domain DOMAIN --ca caddy-root.crt`.
-- **Firefox видит сертификат, Chrome — нет** — Chrome/Chromium доверяет своей NSS-базе (`~/.pki/nssdb`; snap/flatpak — свои пути), а не системному хранилищу. Полностью закрой Chrome/Chromium, запусти `./scripts/trust-local-ca.sh <DOMAIN>` **от своего пользователя** (не через sudo), затем `make check-tls`. В Chromium 158 старой `chrome://settings/certificates` уже нет; смотри `chrome://certificate-manager` (может не показывать NSS-базы) или проверь через `certutil -L -d sql:$HOME/.pki/nssdb`. Надёжный тест — открыть портал: если нет предупреждения о сертификате, CA доверен. Если Chrome из snap/flatpak — новые пути уже покрыты скриптом.
 - **вход не в теме / голый Authelia** — Caddy/auth-proxy не перечитали `Caddyfile`/`nginx.conf` (bind-mount). Пересоздай: `docker compose up -d --force-recreate --no-deps caddy auth-proxy authelia`; проверь `make check-auth`. Если в `Caddyfile` нет `reverse_proxy auth-proxy` — установка старая, нужен `./install.sh --upgrade`.
 - **2FA перестала работать после `--force`** — старый TOTP был зашифрован прежним `STORAGE_KEY`; после переустановки ключ сменился, и база не читается. Сбрось: `make reset-2fa` (сделает бэкап `db.sqlite3`) и привяжи 2FA заново. Начиная с этой версии `--force` **сохраняет** ключ, если `authelia/db.sqlite3` на месте.
 - **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
 - **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
 - **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
 - **`gui.agentport.localhost refused to connect`** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
-- **«Не удалось скопировать CA из контейнера caddy»** — caddy остановлен/удалён, нет тома `caddy_data`, или в `.env` нет `CADDY_GLOBAL=local_certs`. Скрипт теперь пробует сохранённый `caddy-root.crt` и том `caddy_data`; если ничего нет — `docker compose up -d caddy`, затем повтори. Если Caddy пересоздал CA (`down -v`), браузерам нужен новый CA — запусти `./scripts/trust-local-ca.sh <DOMAIN>` после старта caddy.
-- **`make check-tls` пишет «caddy недоступен»** — контейнер Caddy остановлен, сравнить с его CA нельзя. Подними `docker compose up -d caddy` или используй сохранённый `caddy-root.crt` (он появляется после `trust-local-ca.sh`). Итог теперь честно пишет «OK, но отпечаток не сверен».
-- **`FAIL CA нет в ~/.pki/nssdb`** — CA попал не в ту NSS-базу (например, из `sudo -i` или `sudo make` — в `/root`). Запусти `./scripts/trust-local-ca.sh agentport.localhost` **от себя** (скрипт сам попросит sudo только для системы), закрой Chrome и повтори `make check-tls`. Если база осталась root-owned от старого запуска: `sudo chown -R "$USER" "$HOME/.pki"` и повтори.
-- **в сетке GUI открывается, а в workspace — нет** — iframe не даёт принять предупреждение о сертификате (в новой вкладке его принимают вручную). Сначала `make check-tls`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов, чтобы iframe портала не блокировался.
+- **в сетке GUI открывается, а в workspace — нет** — iframe не даёт принять предупреждение о сертификате (в новой вкладке его принимают вручную). Сначала «Сертификат (локальный CA)», `make check-cert`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов, чтобы iframe портала не блокировался.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `./scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.

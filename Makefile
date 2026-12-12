@@ -40,7 +40,7 @@ test:
 	./scripts/2fa-code.sh
 
 trust-ca:
-	./scripts/trust-local-ca.sh agentport.localhost
+	./scripts/trust-local-ca.sh $(DOMAIN) agentport.localhost
 
 check-tls:
 	./scripts/check-tls.sh
