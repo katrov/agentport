@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- docs: удалены макеты «вход по шагам», которые были подписаны как реальные
+  скриншоты; экраны входа/2FA — Authelia с темой.
 - trust-local-ca: покрыты Chrome/Chromium из snap и flatpak, Firefox flatpak;
   ошибка Chrome больше не пропускает Firefox; предупреждение о запущенном браузере.
 - `--force` переустановка сохраняет `STORAGE_KEY` Authelia (TOTP не теряется,
