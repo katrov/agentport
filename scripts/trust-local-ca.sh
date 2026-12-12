@@ -36,13 +36,24 @@ if [ "$(id -u)" -ne 0 ]; then
   exec sudo -E bash "$0" --ca "$CA_IN" "$DOMAIN"
 fi
 
-TARGET_USER="${SUDO_USER:-}"
-if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ]; then
-  TARGET_USER="$(logname 2>/dev/null || true)"
-fi
+resolve_user() {
+  local candidate
+  for candidate in "${SUDO_USER:-}" "$(logname 2>/dev/null || true)" \
+                   "$(stat -c %U . 2>/dev/null || true)" \
+                   "$(getent passwd 1000 | cut -d: -f1)"; do
+    if [ -n "$candidate" ] && [ "$candidate" != "root" ]; then
+      printf '%s' "$candidate"
+      return
+    fi
+  done
+}
+TARGET_USER="$(resolve_user)"
 TARGET_HOME=""
 if [ -n "$TARGET_USER" ]; then
   TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+fi
+if [ -n "$TARGET_USER" ] && [ -n "$TARGET_HOME" ]; then
+  echo "Пользователь для NSS: $TARGET_USER ($TARGET_HOME)"
 fi
 
 if [ -z "$CA_IN" ]; then
@@ -97,21 +108,30 @@ install_certutil() {
   command -v certutil >/dev/null 2>&1
 }
 
+add_to_nssdb() {
+  local db="$1"
+  install -d -m 700 "$db"
+  if [ ! -f "$db/cert9.db" ]; then
+    certutil -N --empty-password -d "sql:$db" >/dev/null 2>&1 || true
+  fi
+  certutil -D -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1 || true
+  certutil -A -d "sql:$db" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+  certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1
+}
+
 NSS_OK=0
 if [ -n "$TARGET_HOME" ]; then
   if install_certutil; then
-    NSSDB="$TARGET_HOME/.pki/nssdb"
-    install -d -m 700 "$NSSDB"
-    if [ ! -f "$NSSDB/cert9.db" ]; then
-      certutil -N --empty-password -d "sql:$NSSDB" >/dev/null 2>&1 || true
-    fi
-    certutil -D -d "sql:$NSSDB" -n "agentport local CA" >/dev/null 2>&1 || true
-    if certutil -A -d "sql:$NSSDB" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 \
-       && certutil -L -d "sql:$NSSDB" -n "agentport local CA" >/dev/null 2>&1; then
+    if add_to_nssdb "$TARGET_HOME/.pki/nssdb"; then
       NSS_OK=1
     else
-      echo "Не удалось добавить CA в NSS (Chrome). Закрой браузер и повтори." >&2
+      echo "Не удалось добавить CA в ~/.pki/nssdb (Chrome). Закрой браузер и повтори." >&2
     fi
+    for db in "$TARGET_HOME"/snap/chromium/*/.pki/nssdb \
+              "$TARGET_HOME"/snap/chromium/common/.pki/nssdb; do
+      [ -d "$(dirname "$db")" ] || continue
+      add_to_nssdb "$db" || true
+    done
     for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db \
               "$TARGET_HOME"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
       [ -e "$db" ] || continue

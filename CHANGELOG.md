@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- trust-local-ca/check-tls: определение пользователя (не root) и проверка всех
+  NSS-баз (Chrome, snap, Firefox); починен разбор HTTPS-кода в check-tls.
 - `make check-tls` и снятие `X-Frame-Options`/CSP с встроенных сервисов, чтобы
   рабочий стол открывался в iframe workspace (не только в новой вкладке).
 - портал: при `GUI=0` плитки рабочего стола скрыты; если сервис остановлен,

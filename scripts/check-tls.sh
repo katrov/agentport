@@ -1,11 +1,29 @@
 #!/usr/bin/env bash
-# Проверяет локальный TLS: hosts, системный CA, NSS (Chrome) и HTTPS без -k.
+# Проверяет локальный TLS: hosts, системный CA, NSS (Chrome/Firefox) и HTTPS без -k.
 # Использование: ./scripts/check-tls.sh [domain]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 DOMAIN="${1:-agentport.localhost}"
 FAIL=0
+
+resolve_user() {
+  local candidate
+  for candidate in "${SUDO_USER:-}" "$(logname 2>/dev/null || true)" \
+                   "$(stat -c %U . 2>/dev/null || true)" \
+                   "$(getent passwd 1000 | cut -d: -f1)"; do
+    if [ -n "$candidate" ] && [ "$candidate" != "root" ]; then
+      printf '%s' "$candidate"
+      return
+    fi
+  done
+}
+
+TARGET_USER="$(resolve_user)"
+TARGET_HOME=""
+if [ -n "$TARGET_USER" ]; then
+  TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+fi
 
 echo "== /etc/hosts =="
 for h in "$DOMAIN" "auth.$DOMAIN" "gui.$DOMAIN" "cli.$DOMAIN"; do
@@ -31,7 +49,8 @@ fi
 echo "== HTTPS без -k (системное хранилище) =="
 for h in "$DOMAIN" "auth.$DOMAIN" "gui.$DOMAIN"; do
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 6 \
-        --resolve "$h:443:127.0.0.1" "https://$h/" 2>/dev/null || echo 000)"
+        --resolve "$h:443:127.0.0.1" "https://$h/" 2>/dev/null)"
+  [ -n "$code" ] || code=000
   case "$code" in
     000) echo "FAIL $h: TLS не доверен или сервис не отвечает"; FAIL=1 ;;
     *)   echo "ok   $h: HTTP $code" ;;
@@ -39,16 +58,42 @@ for h in "$DOMAIN" "auth.$DOMAIN" "gui.$DOMAIN"; do
 done
 
 echo "== NSS (Chrome/Chromium) =="
-if command -v certutil >/dev/null 2>&1; then
-  if certutil -L -d "sql:$HOME/.pki/nssdb" -n "agentport local CA" >/dev/null 2>&1; then
-    echo "ok   CA есть в ~/.pki/nssdb"
-  else
-    echo "FAIL CA нет в ~/.pki/nssdb — Chrome не поверит"
-    FAIL=1
-  fi
-else
+if [ -z "$TARGET_USER" ] || [ -z "$TARGET_HOME" ]; then
+  echo "FAIL не удалось определить пользователя (запусти без sudo или из каталога проекта)"
+  FAIL=1
+elif ! command -v certutil >/dev/null 2>&1; then
   echo "FAIL certutil не установлен (libnss3-tools / nss)"
   FAIL=1
+else
+  echo "пользователь: $TARGET_USER ($TARGET_HOME)"
+  CHECKED=0
+  for db in "$TARGET_HOME/.pki/nssdb" \
+            "$TARGET_HOME"/snap/chromium/*/.pki/nssdb \
+            "$TARGET_HOME"/snap/chromium/common/.pki/nssdb; do
+    [ -f "$db/cert9.db" ] || continue
+    CHECKED=1
+    if certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1; then
+      echo "ok   CA есть в $db"
+    else
+      echo "FAIL CA нет в $db"
+      FAIL=1
+    fi
+  done
+  if [ "$CHECKED" -eq 0 ]; then
+    echo "FAIL NSS-база Chrome не найдена — запусти Chrome один раз и повтори"
+    FAIL=1
+  fi
+  for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db \
+            "$TARGET_HOME"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
+    [ -f "$db" ] || continue
+    dir="$(dirname "$db")"
+    if certutil -L -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1; then
+      echo "ok   CA есть в Firefox $dir"
+    else
+      echo "FAIL CA нет в Firefox $dir"
+      FAIL=1
+    fi
+  done
 fi
 
 if [ "$FAIL" -eq 0 ]; then
