@@ -1,4 +1,5 @@
 # секреты и сгенерированные конфиги
+tools.conf
 .env
 authelia/configuration.yml
 authelia/users_database.yml

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `tools.conf` стал локальным (`.gitignore`, шаблон `tools.conf.example`); установка
+  больше не мешает `git pull`; install/migrate создают файл из шаблона.
 - образы: `shell` (без Hermes), `shell-hermes`, `power`, `desktop`; power вынесен
   в отдельный маленький образ, Docker CLI убран из shell.
 - сборка: BuildKit cache mounts, пины gh/glab, CI-кеш, готовые образы из GHCR

@@ -74,7 +74,8 @@ COPY bin/agentport /usr/local/bin/agentport
 RUN chmod +x /usr/local/bin/agentport
 
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
-COPY tools.conf /opt/agentport/tools.conf
+COPY tools.conf* /opt/agentport/
+RUN [ -f /opt/agentport/tools.conf ] || cp /opt/agentport/tools.conf.example /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
 COPY glm /usr/local/bin/glm
 RUN chmod +x /opt/agentport/install-agents.sh

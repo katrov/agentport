@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+[ -f tools.conf ] || cp tools.conf.example tools.conf 2>/dev/null || true
+
 LOCAL=0
 UPGRADE=0
 GUI="${GUI:-0}"

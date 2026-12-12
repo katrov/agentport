@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 ENV_FILE=.env
 [ -f "$ENV_FILE" ] || { echo "Нет .env — это не обновление" >&2; exit 1; }
+[ -f tools.conf ] || cp tools.conf.example tools.conf 2>/dev/null || true
 
 get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 set_key() {
