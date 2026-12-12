@@ -82,6 +82,15 @@ install_certutil() {
     elif [ -f /etc/redhat-release ]; then
       dnf install -y -q nss-tools >/dev/null 2>&1 || true
     fi
+  elif command -v sudo >/dev/null 2>&1; then
+    if [ -f /etc/debian_version ]; then
+      sudo apt-get update -qq >/dev/null 2>&1 || true
+      sudo apt-get install -y -qq libnss3-tools >/dev/null 2>&1 || true
+    elif [ -f /etc/arch-release ]; then
+      sudo pacman -S --noconfirm --needed nss >/dev/null 2>&1 || true
+    elif [ -f /etc/redhat-release ]; then
+      sudo dnf install -y -q nss-tools >/dev/null 2>&1 || true
+    fi
   fi
   command -v certutil >/dev/null 2>&1
 }
