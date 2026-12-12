@@ -330,7 +330,7 @@ fi
 if [ "$TRUST_OK" = 1 ]; then
   TRUST_NOTE="Локальный CA установлен в систему и NSS. Перезапусти браузер."
 else
-  TRUST_NOTE="CA НЕ установлен: закрой браузер и повтори: sudo bash scripts/trust-local-ca.sh $DOMAIN"
+  TRUST_NOTE="CA НЕ установлен: закрой браузер и повтори: ./scripts/trust-local-ca.sh $DOMAIN"
 fi
 
 

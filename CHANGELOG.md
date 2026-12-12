@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- trust-local-ca: NSS ставится от пользователя без sudo (sudo — только system/hosts);
+  root-owned база исправляется chown.
 - trust-local-ca/check-tls: определение пользователя (не root) и проверка всех
   NSS-баз (Chrome, snap, Firefox); починен разбор HTTPS-кода в check-tls.
 - `make check-tls` и снятие `X-Frame-Options`/CSP с встроенных сервисов, чтобы

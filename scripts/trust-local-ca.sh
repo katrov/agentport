@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
-# Устанавливает корневой CA Caddy в системное хранилище Linux и NSS
-# (Chrome/Chromium и Firefox), добавляет локальные имена в /etc/hosts.
-# Возвращает 0 только если CA реально попал и в систему, и в NSS.
+# Локальный CA Caddy: NSS (Chrome/Firefox) ставится от пользователя,
+# системное хранилище и /etc/hosts — через sudo (только они требуют root).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 CA_IN=""
-if [ "${1:-}" = "--ca" ]; then
-  CA_IN="${2:?--ca требует путь}"
-  shift 2
-fi
+SYSTEM_ONLY=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --ca) CA_IN="${2:?--ca требует путь}"; shift 2 ;;
+    --system) SYSTEM_ONLY=1; shift ;;
+    *) break ;;
+  esac
+done
 DOMAIN="${1:-agentport.localhost}"
 HOSTS="$DOMAIN cli.$DOMAIN gui.$DOMAIN dsh.$DOMAIN files.$DOMAIN hermes.$DOMAIN code.$DOMAIN auth.$DOMAIN"
-
-if [ -f .env ] && ! grep -q '^CADDY_GLOBAL=local_certs' .env; then
-  echo "В .env нет CADDY_GLOBAL=local_certs — локальный CA Caddy может быть не включён." >&2
-fi
 
 copy_ca() {
   local dest="$1"
@@ -26,15 +25,6 @@ copy_ca() {
     return 1
   fi
 }
-
-if [ "$(id -u)" -ne 0 ]; then
-  command -v sudo >/dev/null 2>&1 || { echo "Нужен sudo" >&2; exit 1; }
-  if [ -z "$CA_IN" ]; then
-    CA_IN="$(mktemp)"
-    copy_ca "$CA_IN"
-  fi
-  exec sudo -E bash "$0" --ca "$CA_IN" "$DOMAIN"
-fi
 
 resolve_user() {
   local candidate
@@ -47,63 +37,18 @@ resolve_user() {
     fi
   done
 }
-TARGET_USER="$(resolve_user)"
-TARGET_HOME=""
-if [ -n "$TARGET_USER" ]; then
-  TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
-fi
-if [ -n "$TARGET_USER" ] && [ -n "$TARGET_HOME" ]; then
-  echo "Пользователь для NSS: $TARGET_USER ($TARGET_HOME)"
-fi
 
-if [ -z "$CA_IN" ]; then
-  CA_IN="$(mktemp)"
-  copy_ca "$CA_IN"
-fi
-CA="$CA_IN"
-trap 'rm -f "$CA"' EXIT
-
-if ! openssl x509 -in "$CA" -noout -subject >/dev/null 2>&1; then
-  echo "CA-файл не похож на сертификат: $CA" >&2
-  exit 1
-fi
-
-# /etc/hosts
-TMP_HOSTS="$(mktemp)"
-sed '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts > "$TMP_HOSTS"
-{
-  cat "$TMP_HOSTS"
-  echo "# agentport local begin"
-  echo "127.0.0.1 $HOSTS"
-  echo "# agentport local end"
-} > /etc/hosts
-rm -f "$TMP_HOSTS"
-
-# системное хранилище
-SYSTEM_OK=0
-if [ -f /etc/debian_version ]; then
-  install -m 644 "$CA" /usr/local/share/ca-certificates/agentport-local-ca.crt
-  update-ca-certificates >/dev/null && SYSTEM_OK=1
-elif [ -f /etc/arch-release ]; then
-  install -m 644 "$CA" /etc/ca-certificates/trust-source/anchors/agentport-local-ca.crt
-  update-ca-trust >/dev/null && SYSTEM_OK=1
-elif [ -f /etc/redhat-release ]; then
-  install -m 644 "$CA" /etc/pki/ca-trust/source/anchors/agentport-local-ca.crt
-  update-ca-trust >/dev/null && SYSTEM_OK=1
-else
-  echo "Неизвестный дистрибутив: установи $CA в системное хранилище вручную" >&2
-fi
-
-# certutil нужен для Chrome/Chromium (NSS); при отсутствии пробуем поставить
 install_certutil() {
   command -v certutil >/dev/null 2>&1 && return 0
-  if [ -f /etc/arch-release ]; then
-    pacman -S --noconfirm --needed nss >/dev/null 2>&1 || true
-  elif [ -f /etc/debian_version ]; then
-    apt-get update -qq >/dev/null 2>&1 || true
-    apt-get install -y -qq libnss3-tools >/dev/null 2>&1 || true
-  elif [ -f /etc/redhat-release ]; then
-    dnf install -y -q nss-tools >/dev/null 2>&1 || true
+  if [ "$(id -u)" -eq 0 ]; then
+    if [ -f /etc/arch-release ]; then
+      pacman -S --noconfirm --needed nss >/dev/null 2>&1 || true
+    elif [ -f /etc/debian_version ]; then
+      apt-get update -qq >/dev/null 2>&1 || true
+      apt-get install -y -qq libnss3-tools >/dev/null 2>&1 || true
+    elif [ -f /etc/redhat-release ]; then
+      dnf install -y -q nss-tools >/dev/null 2>&1 || true
+    fi
   fi
   command -v certutil >/dev/null 2>&1
 }
@@ -119,42 +64,143 @@ add_to_nssdb() {
   certutil -L -d "sql:$db" -n "agentport local CA" >/dev/null 2>&1
 }
 
+nss_for_user() {
+  local user="$1" home="$2"
+  if [ -z "$home" ]; then
+    echo "Не найден home для $user" >&2
+    return 1
+  fi
+  local nssdb="$home/.pki/nssdb"
+  if [ -e "$nssdb" ] && [ ! -w "$nssdb" ]; then
+    echo "NSS-база $nssdb недоступна на запись (владелец root?)." >&2
+    echo "Исправь один раз: sudo chown -R $user: $nssdb" >&2
+    return 1
+  fi
+  install -d -m 700 "$home/.pki" "$nssdb" 2>/dev/null || true
+  if ! add_to_nssdb "$nssdb"; then
+    echo "Не удалось записать CA в $nssdb (закрой браузер и повтори)." >&2
+    return 1
+  fi
+  for db in "$home"/snap/chromium/*/.pki/nssdb "$home"/snap/chromium/common/.pki/nssdb; do
+    [ -d "$(dirname "$db")" ] || continue
+    add_to_nssdb "$db" || true
+  done
+  for db in "$home"/.mozilla/firefox/*/cert9.db "$home"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
+    [ -e "$db" ] || continue
+    local dir
+    dir="$(dirname "$db")"
+    certutil -D -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1 || true
+    certutil -A -d "sql:$dir" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
+  done
+  return 0
+}
+
+system_install() {
+  local tmp_hosts
+  tmp_hosts="$(mktemp)"
+  sed '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts > "$tmp_hosts"
+  {
+    cat "$tmp_hosts"
+    echo "# agentport local begin"
+    echo "127.0.0.1 $HOSTS"
+    echo "# agentport local end"
+  } > /etc/hosts
+  rm -f "$tmp_hosts"
+
+  SYSTEM_OK=0
+  if [ -f /etc/debian_version ]; then
+    install -m 644 "$CA" /usr/local/share/ca-certificates/agentport-local-ca.crt
+    update-ca-certificates >/dev/null && SYSTEM_OK=1
+  elif [ -f /etc/arch-release ]; then
+    install -m 644 "$CA" /etc/ca-certificates/trust-source/anchors/agentport-local-ca.crt
+    update-ca-trust >/dev/null && SYSTEM_OK=1
+  elif [ -f /etc/redhat-release ]; then
+    install -m 644 "$CA" /etc/pki/ca-trust/source/anchors/agentport-local-ca.crt
+    update-ca-trust >/dev/null && SYSTEM_OK=1
+  else
+    echo "Неизвестный дистрибутив: установи $CA в системное хранилище вручную" >&2
+  fi
+}
+
+SYSTEM_OK=0
 NSS_OK=0
-if [ -n "$TARGET_HOME" ]; then
-  if install_certutil; then
-    if add_to_nssdb "$TARGET_HOME/.pki/nssdb"; then
-      NSS_OK=1
-    else
-      echo "Не удалось добавить CA в ~/.pki/nssdb (Chrome). Закрой браузер и повтори." >&2
-    fi
-    for db in "$TARGET_HOME"/snap/chromium/*/.pki/nssdb \
-              "$TARGET_HOME"/snap/chromium/common/.pki/nssdb; do
-      [ -d "$(dirname "$db")" ] || continue
-      add_to_nssdb "$db" || true
-    done
-    for db in "$TARGET_HOME"/.mozilla/firefox/*/cert9.db \
-              "$TARGET_HOME"/snap/firefox/common/.mozilla/firefox/*/cert9.db; do
-      [ -e "$db" ] || continue
-      dir="$(dirname "$db")"
-      certutil -D -d "sql:$dir" -n "agentport local CA" >/dev/null 2>&1 || true
-      certutil -A -d "sql:$dir" -n "agentport local CA" -t "C,," -i "$CA" >/dev/null 2>&1 || true
-    done
-    if ! compgen -G "$TARGET_HOME/.mozilla/firefox/*/cert9.db" >/dev/null 2>&1 \
-       && ! compgen -G "$TARGET_HOME/snap/firefox/common/.mozilla/firefox/*/cert9.db" >/dev/null 2>&1; then
-      echo "Firefox: профилей пока нет — если используешь Firefox, запусти его один раз, закрой и повтори этот скрипт." >&2
+
+# --- не root: сначала NSS от пользователя (без sudo), потом система через sudo ---
+if [ "$(id -u)" -ne 0 ]; then
+  if [ "$SYSTEM_ONLY" = 1 ]; then
+    echo "--system требует root" >&2
+    exit 1
+  fi
+  if [ -z "$CA_IN" ]; then
+    CA_IN="$(mktemp)"
+    copy_ca "$CA_IN"
+  fi
+  CA="$CA_IN"
+  trap 'rm -f "$CA"' EXIT
+
+  if ! install_certutil; then
+    echo "certutil не найден. Установи: sudo apt install libnss3-tools (Ubuntu/Debian) или sudo pacman -S nss (Arch)" >&2
+    exit 1
+  fi
+  echo "Пользователь для NSS: $(id -un) ($HOME)"
+  if ! nss_for_user "$(id -un)" "$HOME"; then
+    exit 1
+  fi
+  echo "CA добавлен в NSS/Chrome и Firefox."
+
+  if [ "${AGENTPORT_NO_SUDO:-0}" = 1 ]; then
+    echo "AGENTPORT_NO_SUDO=1: системный CA и /etc/hosts пропущены (браузеру достаточно NSS)."
+  elif command -v sudo >/dev/null 2>&1; then
+    echo "Системный CA и /etc/hosts — через sudo (для Chrome не обязательно)..."
+    if ! sudo -E bash "$0" --ca "$CA" --system "$DOMAIN"; then
+      echo "WARN: системная часть не установлена; браузеру достаточно NSS." >&2
     fi
   else
-    echo "certutil не найден (пакет nss / libnss3-tools). Chrome не будет доверять CA." >&2
+    echo "sudo нет: системный CA и /etc/hosts не установлены (браузеру достаточно NSS)."
   fi
-else
-  echo "Не удалось определить пользователя для NSS; Chrome не будет доверять CA." >&2
+  exit 0
+fi
+
+# --- root ---
+if [ -z "$CA_IN" ]; then
+  CA_IN="$(mktemp)"
+  copy_ca "$CA_IN"
+fi
+CA="$CA_IN"
+trap 'rm -f "$CA"' EXIT
+
+if [ -f .env ] && ! grep -q '^CADDY_GLOBAL=local_certs' .env; then
+  echo "В .env нет CADDY_GLOBAL=local_certs — локальный CA Caddy может быть не включён." >&2
+fi
+
+system_install
+
+if [ "$SYSTEM_ONLY" = 0 ]; then
+  TARGET_USER="$(resolve_user)"
+  TARGET_HOME=""
+  if [ -n "$TARGET_USER" ]; then
+    TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+  fi
+  if [ -n "$TARGET_HOME" ] && install_certutil; then
+    echo "Пользователь для NSS: $TARGET_USER ($TARGET_HOME)"
+    if nss_for_user "$TARGET_USER" "$TARGET_HOME"; then
+      NSS_OK=1
+      # root мог создать базу — возвращаем её пользователю
+      chown -R "$TARGET_USER": "$TARGET_HOME/.pki" 2>/dev/null || true
+    fi
+  fi
+fi
+
+if [ "$SYSTEM_ONLY" = 1 ]; then
+  [ "$SYSTEM_OK" = 1 ] && exit 0
+  echo "Системный CA не установлен." >&2
+  exit 1
 fi
 
 if [ "$SYSTEM_OK" = 1 ] && [ "$NSS_OK" = 1 ]; then
   echo "Локальный CA установлен (system + NSS), /etc/hosts обновлён. Перезапусти браузер."
   exit 0
 fi
-
 echo "CA установлен частично: system=$SYSTEM_OK nss=$NSS_OK" >&2
-echo "Закрой Chrome/Firefox и повтори: sudo bash scripts/trust-local-ca.sh $DOMAIN" >&2
+echo "Закрой Chrome/Firefox и повтори: ./scripts/trust-local-ca.sh $DOMAIN" >&2
 exit 1

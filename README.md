@@ -323,7 +323,9 @@ sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 
 Если сертификат всё равно не принят: `install.sh` пишет «CA НЕ установлен» —
 закрой Chrome/Firefox и повтори
-`sudo bash scripts/trust-local-ca.sh agentport.localhost`. Для Chrome нужен
+`./scripts/trust-local-ca.sh agentport.localhost` (NSS ставится от пользователя;
+sudo скрипт спросит сам — только для системного CA и `/etc/hosts`). Совсем без
+sudo: `AGENTPORT_NO_SUDO=1 ./scripts/trust-local-ca.sh agentport.localhost`. Для Chrome нужен
 `certutil` (пакет `nss` на Arch, `libnss3-tools` на Debian/Ubuntu) — скрипт
 пытается поставить его сам и проверяет, что CA реально попал в NSS.
 
@@ -338,8 +340,8 @@ GUI по умолчанию не устанавливается: без `--with-
 затем `./scripts/migrate.sh`.
 
 Если стек поднимали вручную (`docker compose up`) без `install.sh`, hosts и CA
-не настроены — выполни `sudo bash scripts/trust-local-ca.sh agentport.localhost`
-(или `make trust-ca`). Проверить всё сразу: `make check-tls` (hosts, системный
+не настроены — выполни `./scripts/trust-local-ca.sh agentport.localhost`
+(или `make trust-ca`; sudo скрипт запросит сам). Проверить всё сразу: `make check-tls` (hosts, системный
 CA, NSS, HTTPS без `-k`).
 
 Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
@@ -700,11 +702,11 @@ agentport watch                                 # SSE-поток статусо�
 ## Диагностика
 
 - **`gui.agentport.localhost refused to connect`** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d --build desktop` (или переустановить с `--with-gui`). При `GUI=0` портал плитки GUI не показывает.
-- **`FAIL CA нет в ~/.pki/nssdb`** — CA попал не в ту NSS-базу (например, из `sudo -i` или `sudo make` — в `/root`). Запусти `./scripts/trust-local-ca.sh agentport.localhost` **от себя** (скрипт сам попросит sudo), закрой Chrome и повтори `make check-tls`; он печатает пользователя и проверяет Chrome/snap/Firefox.
+- **`FAIL CA нет в ~/.pki/nssdb`** — CA попал не в ту NSS-базу (например, из `sudo -i` или `sudo make` — в `/root`). Запусти `./scripts/trust-local-ca.sh agentport.localhost` **от себя** (скрипт сам попросит sudo только для системы), закрой Chrome и повтори `make check-tls`. Если база осталась root-owned от старого запуска: `sudo chown -R "$USER" "$HOME/.pki"` и повтори.
 - **в сетке GUI открывается, а в workspace — нет** — iframe не даёт принять предупреждение о сертификате (в новой вкладке его принимают вручную). Сначала `make check-tls`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов, чтобы iframe портала не блокировался.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `sudo bash scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
+- **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `./scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.

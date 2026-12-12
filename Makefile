@@ -40,7 +40,7 @@ test:
 	./scripts/2fa-code.sh
 
 trust-ca:
-	sudo bash scripts/trust-local-ca.sh agentport.localhost
+	./scripts/trust-local-ca.sh agentport.localhost
 
 check-tls:
 	./scripts/check-tls.sh
