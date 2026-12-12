@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- trust-local-ca: резервные источники CA — `caddy-root.crt` и том `caddy_data`,
+  sudo при root-owned `.env`; понятная диагностика.
 - check-tls: использует сохранённый `caddy-root.crt`, если caddy остановлен;
   честный «OK, отпечаток не сверен»; sudo при root-owned `.env`.
 - trust-local-ca: сохраняет `caddy-root.crt` для офлайн-проверки.

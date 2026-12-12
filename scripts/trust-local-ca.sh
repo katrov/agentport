@@ -3,6 +3,9 @@
 # системное хранилище и /etc/hosts — через sudo (только они требуют root).
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
+if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev/null 2>&1; then
+  exec sudo -E bash "$0" "$@"
+fi
 
 CA_IN=""
 SYSTEM_ONLY=0
@@ -16,15 +19,44 @@ done
 DOMAIN="${1:-agentport.localhost}"
 HOSTS="$DOMAIN cli.$DOMAIN gui.$DOMAIN dsh.$DOMAIN files.$DOMAIN hermes.$DOMAIN code.$DOMAIN auth.$DOMAIN"
 
+copy_ca_from_volume() {
+  local dest="$1" vol
+  vol="$(docker volume ls -q \
+        --filter "label=com.docker.compose.project=$(basename "$PWD")" \
+        --filter label=com.docker.compose.volume=caddy_data 2>/dev/null | head -1)"
+  [ -n "$vol" ] || vol="$(docker volume ls -q \
+        --filter label=com.docker.compose.volume=caddy_data 2>/dev/null | head -1)"
+  [ -n "$vol" ] || return 1
+  docker run --rm -v "$vol":/data caddy:2.11.9 \
+    cat /data/caddy/pki/authorities/local/root.crt > "$dest" 2>/dev/null || return 1
+  [ -s "$dest" ]
+}
+
 copy_ca() {
   local dest="$1"
-  if ! docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$dest" >/dev/null 2>&1; then
-    echo "Не удалось скопировать CA из контейнера caddy." >&2
-    echo "Проверь: docker compose ps caddy; grep CADDY_GLOBAL .env (нужно local_certs)" >&2
-    echo "Ожидаемый файл: /data/caddy/pki/authorities/local/root.crt" >&2
-    return 1
+  if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$dest" >/dev/null 2>&1 \
+     && [ -s "$dest" ]; then
+    cp "$dest" caddy-root.crt 2>/dev/null || true
+    return 0
   fi
-  cp "$dest" caddy-root.crt 2>/dev/null || true
+  if [ -f caddy-root.crt ] && [ -s caddy-root.crt ]; then
+    echo "Контейнер caddy недоступен — использую сохранённый caddy-root.crt" >&2
+    cp caddy-root.crt "$dest"
+    return 0
+  fi
+  if copy_ca_from_volume "$dest"; then
+    echo "Контейнер caddy недоступен — CA прочитан из тома caddy_data" >&2
+    cp "$dest" caddy-root.crt 2>/dev/null || true
+    return 0
+  fi
+  echo "Не удалось скопировать CA из контейнера caddy." >&2
+  echo "Проверь:" >&2
+  echo "  docker compose ps caddy" >&2
+  echo "  docker volume ls | grep caddy_data" >&2
+  echo "  grep CADDY_GLOBAL .env   # нужно local_certs" >&2
+  echo "Если стек остановлен: docker compose up -d caddy" >&2
+  echo "Ожидаемый файл: /data/caddy/pki/authorities/local/root.crt" >&2
+  return 1
 }
 
 resolve_user() {
