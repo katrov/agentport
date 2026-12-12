@@ -8,6 +8,9 @@
 <title>agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="agentport">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
@@ -597,6 +600,7 @@
     <p class="sub">Выберите инструмент. Он откроется в новой вкладке и продолжит работать, даже если вкладку закрыть.</p>
     <div class="sub-actions">
       <button class="btn" id="notify" type="button" title="Включить уведомления о статусах">🔔</button>
+      <button class="btn" id="install" type="button" title="Установить приложение" hidden>📲</button>
       <a class="btn" href="/sessions.html" title="Все сессии">☰ Сессии</a>
       <button class="btn" id="to-workspace" type="button" title="Открыть workspace">▦ Workspace</button>
     </div>
@@ -1185,18 +1189,31 @@
   const STATUS_LABEL = { working: "работает", waiting: "ждёт", done: "готово" };
   let lastStatuses = null;
 
+  function updateAppBadge(count) {
+    if (navigator.setAppBadge && navigator.clearAppBadge) {
+      try {
+        if (count > 0) navigator.setAppBadge(count);
+        else navigator.clearAppBadge();
+      } catch (e) { /* ignore */ }
+    }
+    document.title = count > 0 ? "(" + count + ") agentport" : "agentport";
+  }
+
   function handleStatusNotifications(statuses) {
     if (!statuses) return;
     if (lastStatuses === null) { lastStatuses = Object.assign({}, statuses); return; }
     Object.keys(statuses).forEach((name) => {
       const state = statuses[name].state;
       const prev = lastStatuses[name] ? lastStatuses[name].state : null;
-      if (state === "waiting" && prev !== "waiting") {
-        const msg = name + " ждёт ответа";
-        if (typeof wsToast === "function") wsToast(msg);
-        if ("Notification" in window && Notification.permission === "granted") {
-          try { new Notification("agentport", { body: msg, tag: "agentport-" + name }); } catch (e) { /* ignore */ }
-        }
+      let msg = "";
+      if (state === "waiting" && prev !== "waiting") msg = name + " ждёт ответа";
+      else if (state === "done" && prev === "working") msg = name + " закончил";
+      if (!msg) return;
+      if (typeof wsToast === "function") wsToast(msg);
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("agentport", { body: msg, tag: "agentport-" + name, icon: "/icon-192.png" });
+        } catch (e) { /* ignore */ }
       }
     });
     lastStatuses = Object.assign({}, statuses);
@@ -1242,6 +1259,7 @@
       });
       updateWorkspaceStatus(data);
       handleStatusNotifications(statuses);
+      updateAppBadge(Object.values(statuses).filter((s) => s && s.state === "waiting").length);
 
       liveCount.textContent = active ? active + " активн." : "";
       applyVisibility();
@@ -1622,6 +1640,47 @@
     renderNotifyBtn();
   });
   renderNotifyBtn();
+
+  // PWA: кнопка установки (Chrome/Android — beforeinstallprompt, iOS — подсказка)
+  let deferredInstall = null;
+  const installBtn = document.getElementById("install");
+  function isStandalone() {
+    return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  }
+  function renderInstallBtn() {
+    if (!installBtn) return;
+    if (isStandalone()) { installBtn.hidden = true; return; }
+    const ua = navigator.userAgent;
+    const iOS = /iphone|ipad|ipod/i.test(ua);
+    const android = /android/i.test(ua);
+    installBtn.hidden = !(deferredInstall || iOS || android);
+    installBtn.title = deferredInstall
+      ? "Установить приложение"
+      : iOS
+        ? "Safari: Поделиться → На экран «Домой»"
+        : "Меню браузера → Установить приложение";
+  }
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstall = event;
+    renderInstallBtn();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstall = null;
+    renderInstallBtn();
+    if (typeof wsToast === "function") wsToast("agentport установлен");
+  });
+  installBtn.addEventListener("click", async () => {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch (e) { /* ignore */ }
+      deferredInstall = null;
+      renderInstallBtn();
+    } else if (typeof wsToast === "function") {
+      wsToast("iOS: Поделиться → На экран «Домой». Android/Chrome: меню → Установить приложение.");
+    }
+  });
+  renderInstallBtn();
   document.getElementById("ws-grid").addEventListener("click", () => setView("grid"));
   document.getElementById("ws-collapse").addEventListener("click", () => {
     setCollapsed(!document.body.classList.contains("ws-collapsed"));

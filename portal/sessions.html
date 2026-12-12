@@ -153,6 +153,16 @@
     return Math.floor(d / 86400) + " дн назад";
   }
 
+  function updateAppBadge(count) {
+    if (navigator.setAppBadge && navigator.clearAppBadge) {
+      try {
+        if (count > 0) navigator.setAppBadge(count);
+        else navigator.clearAppBadge();
+      } catch (e) { /* ignore */ }
+    }
+    document.title = count > 0 ? "(" + count + ") Сессии — agentport" : "Сессии — agentport";
+  }
+
   function statusOf(d, name) {
     const s = d.statuses && d.statuses[name];
     return s ? s.state : "";
@@ -230,6 +240,7 @@
     const waiting = rows.filter((r) => r.state === "waiting").length;
     document.getElementById("summary").textContent =
       live.length + " активн." + (waiting ? " · " + waiting + " ждут" : "");
+    updateAppBadge(waiting);
 
     const activeBox = document.getElementById("active");
     activeBox.textContent = "";
