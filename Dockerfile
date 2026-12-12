@@ -22,6 +22,23 @@ RUN case "$TARGETARCH" in \
       "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.$A" \
  && chmod +x /usr/local/bin/ttyd
 
+# Docker CLI + compose — нужны power-сервису для env-редактора
+ARG DOCKER_VERSION=27.5.1
+ARG COMPOSE_VERSION=2.32.4
+RUN set -eux; \
+    case "$TARGETARCH" in \
+      amd64) A=x86_64 ;; \
+      arm64) A=aarch64 ;; \
+      *)     A=x86_64 ;; \
+    esac; \
+    curl -fsSL "https://download.docker.com/linux/static/stable/${A}/docker-${DOCKER_VERSION}.tgz" \
+      | tar -xz --strip-components=1 -C /usr/local/bin docker/docker; \
+    mkdir -p /usr/local/lib/docker/cli-plugins; \
+    curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+      "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-${A}"; \
+    chmod +x /usr/local/lib/docker/cli-plugins/docker-compose; \
+    docker --version; docker compose version
+
 # инструменты для работы агентов
 RUN sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \

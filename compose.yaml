@@ -17,9 +17,12 @@ services:
       TZ: ${TZ:-Europe/Moscow}
       SLEEP_AT: ${SLEEP_AT:-03:00}
       SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,dsh,hermes}
+      AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
     volumes:
       - ./power:/opt/power:ro
+      - .:${AGENTPORT_REPO_PATH:-/opt/agentport}:rw
       - /var/run/docker.sock:/var/run/docker.sock
+    working_dir: ${AGENTPORT_REPO_PATH:-/opt/agentport}
     networks:
       - powernet
 

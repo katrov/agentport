@@ -29,6 +29,10 @@
 		reverse_proxy power:8093
 	}
 
+	handle /api/env* {
+		reverse_proxy power:8093
+	}
+
 	handle /api/sessions* {
 		reverse_proxy shell:8092
 	}

@@ -11,7 +11,9 @@ start/stop для сервисов из белого списка. Никако�
 import datetime
 import json
 import os
+import re
 import socket
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +24,145 @@ PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "dsh", "hermes"}
 SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()
+BIND = os.environ.get("AGENTPORT_POWER_BIND", "0.0.0.0")
+PORT = int(os.environ.get("AGENTPORT_POWER_PORT", "8093"))
+
+REPO = os.environ.get("AGENTPORT_REPO", "/opt/agentport")
+ENV_FILE = os.path.join(REPO, ".env")
+COMPOSE_FILE = os.path.join(REPO, "compose.yaml")
+ENV_APPLY = os.environ.get("AGENTPORT_ENV_APPLY", "1") != "0"
+
+ENV_FIELDS = {
+    "DOMAIN": ("Домен", False, r"^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$"),
+    "ACME_EMAIL": ("Email", False, r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+    "TZ": ("Часовой пояс", False, r"^[A-Za-z0-9_+\-/]+$"),
+    "TWO_FACTOR": ("2FA (0/1)", False, r"^[01]$"),
+    "GUI": ("GUI (0/1)", False, r"^[01]$"),
+    "WITH_IDES": ("IDE в GUI (0/1)", False, r"^[01]$"),
+    "SSH_PORT": ("SSH-порт", False, r"^[0-9]{2,5}$"),
+    "CADDY_GLOBAL": ("Caddy (local_certs)", False, r"^(local_certs)?$"),
+    "SHELL_MEM": ("RAM shell", False, r"^[0-9]+[mg]$"),
+    "SHELL_CPUS": ("CPU shell", False, r"^[0-9]+(?:\.[0-9]+)?$"),
+    "DESKTOP_MEM": ("RAM desktop", False, r"^[0-9]+[mg]$"),
+    "DESKTOP_CPUS": ("CPU desktop", False, r"^[0-9]+(?:\.[0-9]+)?$"),
+    "SLEEP_AT": ("Автосон HH:MM", False, r"^$|^([01][0-9]|2[0-3]):[0-5][0-9]$"),
+    "SLEEP_SERVICES": ("Сервисы автосна", False, r"^[a-z0-9_,-]*$"),
+    "HERMES_WEB_PASSWORD": ("Пароль Hermes", True, r"^.{8,}$"),
+    "GLM_API_KEY": ("Z.ai API key", True, r"^.{0,300}$"),
+}
+ENV_READONLY = ["APP_HOST", "CLI_HOST", "GUI_HOST", "DSH_HOST", "FILES_HOST",
+                "HERMES_HOST", "CODE_HOST", "AUTH_HOST", "AGENTPORT_REPO_PATH"]
+
+
+def read_env():
+    values = {}
+    try:
+        with open(ENV_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not line or line.lstrip().startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                values[key.strip()] = value
+    except OSError:
+        pass
+    return values
+
+
+def write_env(key, value):
+    lines = []
+    try:
+        with open(ENV_FILE, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        lines = []
+    found = False
+    for i, line in enumerate(lines):
+        if line.startswith(key + "="):
+            lines[i] = f"{key}={value}"
+            found = True
+            break
+    if not found:
+        lines.append(f"{key}={value}")
+    os.makedirs(os.path.dirname(ENV_FILE) or ".", exist_ok=True)
+    tmp = ENV_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines).rstrip("\n") + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, ENV_FILE)
+
+
+def delete_env(key):
+    try:
+        with open(ENV_FILE, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return
+    keep = [line for line in lines if not line.startswith(key + "=")]
+    tmp = ENV_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(keep).rstrip("\n") + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, ENV_FILE)
+
+
+def env_payload():
+    values = read_env()
+    items = []
+    for key, (label, secret, _pattern) in ENV_FIELDS.items():
+        items.append({"key": key, "label": label, "secret": secret,
+                      "value": values.get(key, ""), "has": key in values})
+    readonly = [{"key": key, "value": values.get(key, "")} for key in ENV_READONLY if key in values]
+    return {"items": items, "readonly": readonly, "repo": REPO,
+            "compose": os.path.isfile(COMPOSE_FILE)}
+
+
+def apply_env():
+    if not ENV_APPLY:
+        return {"applying": False, "reason": "apply disabled"}
+    if not os.path.isfile(ENV_FILE) or not os.path.isfile(COMPOSE_FILE):
+        return {"applying": False, "reason": "нет .env или compose.yaml (проверь AGENTPORT_REPO_PATH)"}
+    try:
+        check = subprocess.run(["bash", "scripts/check-env.sh"], cwd=REPO,
+                               capture_output=True, text=True, timeout=60)
+    except Exception as exc:  # noqa: BLE001
+        return {"applying": False, "reason": str(exc)}
+    if check.returncode != 0:
+        return {"applying": False, "reason": (check.stderr or check.stdout or "check-env failed")[-600:]}
+    try:
+        migrate = subprocess.run(["bash", "scripts/migrate.sh"], cwd=REPO,
+                                 capture_output=True, text=True, timeout=120)
+    except Exception as exc:  # noqa: BLE001
+        return {"applying": False, "reason": str(exc)}
+    if migrate.returncode != 0:
+        return {"applying": False, "reason": (migrate.stderr or migrate.stdout or "migrate failed")[-600:]}
+    values = read_env()
+    gui = values.get("GUI", "0") == "1"
+    services = ["caddy", "auth-proxy", "authelia", "files", "hermes", "code", "dsh"]
+    if gui:
+        services.append("desktop")
+    cmd = ["docker", "compose", "--project-directory", REPO,
+           "--project-name", PROJECT, "-f", COMPOSE_FILE]
+    if gui:
+        cmd += ["--profile", "gui"]
+    cmd += ["up", "-d", "--no-build"] + services
+    log_path = os.path.join(REPO, ".env-apply.log")
+    try:
+        with open(log_path, "ab") as log:
+            log.write(f"\n== apply {datetime.datetime.now().isoformat()} ==\n".encode())
+            subprocess.Popen(cmd, cwd=REPO, stdout=log, stderr=log, start_new_session=True)
+    except OSError as exc:
+        return {"applying": False, "reason": str(exc)}
+    if not gui:
+        stop = ["docker", "compose", "--project-directory", REPO,
+                "--project-name", PROJECT, "-f", COMPOSE_FILE,
+                "--profile", "gui", "stop", "desktop"]
+        try:
+            with open(log_path, "ab") as log:
+                subprocess.Popen(stop, cwd=REPO, stdout=log, stderr=log, start_new_session=True)
+        except OSError:
+            pass
+    return {"applying": True, "reason": "применяется"}
 
 
 def _dechunk(data):
@@ -141,9 +282,53 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_GET(self):  # noqa: N802
+        path = urlparse(self.path).path
+        if path == "/api/env":
+            self._send({"ok": True, **env_payload()})
+            return
+        self.send_error(404)
+
+    def do_PUT(self):  # noqa: N802
+        url = urlparse(self.path)
+        if url.path != "/api/env":
+            self.send_error(404)
+            return
+        q = parse_qs(url.query)
+        key = (q.get("key") or [""])[0]
+        value = (q.get("value") or [""])[0]
+        field = ENV_FIELDS.get(key)
+        if field is None:
+            self._send({"ok": False, "reason": "unknown key"}, 400)
+            return
+        if not re.fullmatch(field[2], value):
+            self._send({"ok": False, "reason": "bad value"}, 400)
+            return
+        write_env(key, value)
+        result = apply_env()
+        self._send({"ok": True, **result, **env_payload()})
+
+    def do_DELETE(self):  # noqa: N802
+        url = urlparse(self.path)
+        if url.path != "/api/env":
+            self.send_error(404)
+            return
+        q = parse_qs(url.query)
+        key = (q.get("key") or [""])[0]
+        if key not in ENV_FIELDS:
+            self._send({"ok": False, "reason": "unknown key"}, 400)
+            return
+        delete_env(key)
+        result = apply_env()
+        self._send({"ok": True, **result, **env_payload()})
+
     def do_POST(self):  # noqa: N802
         url = urlparse(self.path)
         path = url.path
+        if path == "/api/env/apply":
+            result = apply_env()
+            self._send({"ok": True, **result, **env_payload()})
+            return
         if path.startswith("/api/power"):
             path = path[len("/api/power"):] or "/"
 
@@ -182,4 +367,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=scheduler, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", 8093), Handler).serve_forever()
+    print(f"power api on {BIND}:{PORT}, repo={REPO}", flush=True)
+    ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()

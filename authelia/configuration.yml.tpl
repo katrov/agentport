@@ -37,19 +37,19 @@ access_control:
       policy: bypass
     # портал и оба типа инструментов: пароль + второй фактор
     - domain: '__APP_HOST__'
-      policy: two_factor
+      policy: __POLICY__
     - domain: '__CLI_HOST__'
-      policy: two_factor
+      policy: __POLICY__
     - domain: '__GUI_HOST__'
-      policy: two_factor
+      policy: __POLICY__
     - domain: '__DSH_HOST__'
-      policy: two_factor
+      policy: __POLICY__
     - domain: '__FILES_HOST__'
-      policy: two_factor
+      policy: __POLICY__
     - domain: '__HERMES_HOST__'
-      policy: two_factor
+      policy: __POLICY__
     - domain: '__CODE_HOST__'
-      policy: two_factor
+      policy: __POLICY__
 
 session:
   name: authelia_session

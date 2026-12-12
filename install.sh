@@ -50,6 +50,7 @@ TZ="${TZ:-}"
 CADDY_GLOBAL="${CADDY_GLOBAL:-}"
 WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="${SSH_PORT:-2222}"
+TWO_FACTOR="${TWO_FACTOR:-1}"
 SHELL_MEM="${SHELL_MEM:-6g}"
 SHELL_CPUS="${SHELL_CPUS:-4}"
 DESKTOP_MEM="${DESKTOP_MEM:-5g}"
@@ -217,6 +218,8 @@ CADDY_GLOBAL=$CADDY_GLOBAL
 WITH_IDES=$WITH_IDES
 GUI=$GUI
 SSH_PORT=$SSH_PORT
+TWO_FACTOR=$TWO_FACTOR
+AGENTPORT_REPO_PATH=$PWD
 SHELL_MEM=$SHELL_MEM
 SHELL_CPUS=$SHELL_CPUS
 DESKTOP_MEM=$DESKTOP_MEM
@@ -234,6 +237,8 @@ EOF
 chmod 600 .env
 bash scripts/check-env.sh
 
+if [ "$TWO_FACTOR" = 1 ]; then POLICY=two_factor; else POLICY=one_factor; fi
+
 SESSION_SECRET="$(openssl rand -hex 32)"
 STORAGE_KEY="$(openssl rand -base64 32)"
 
@@ -246,6 +251,7 @@ sed -e "s|__DOMAIN__|$DOMAIN|g" \
     -e "s|__HERMES_HOST__|$HERMES_HOST|g" \
     -e "s|__CODE_HOST__|$CODE_HOST|g" \
     -e "s|__AUTH_HOST__|$AUTH_HOST|g" \
+    -e "s|__POLICY__|$POLICY|g" \
     -e "s|__SESSION_SECRET__|$SESSION_SECRET|g" \
     -e "s|__STORAGE_KEY__|$STORAGE_KEY|g" \
     authelia/configuration.yml.tpl > authelia/configuration.yml
@@ -346,6 +352,17 @@ if [ "$LOCAL" = 1 ]; then
   fi
 fi
 
+if [ "$TWO_FACTOR" = 1 ]; then
+  TOTP_NOTE="При первом входе Authelia попросит привязать TOTP:
+  1) выбери One-Time Password -> Register device;
+  2) код подтверждения не на почту, а в authelia/notifications.txt
+     (файловый notifier): ./scripts/2fa-code.sh;
+  3) введи код — появится QR для Google Authenticator / Aegis / 1Password."
+else
+  TOTP_NOTE="2FA выключен: вход только по паролю. Включить позже: TWO_FACTOR=1
+  в .env, затем ./install.sh --upgrade."
+fi
+
 if [ "$TRUST_OK" = 1 ]; then
   TRUST_NOTE="Локальный CA установлен в систему и NSS. Перезапусти браузер."
 else
@@ -366,11 +383,7 @@ if [ "$LOCAL" = 1 ]; then
 
   Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
 
-  При первом входе Authelia попросит привязать TOTP:
-  1) выбери One-Time Password -> Register device;
-  2) код подтверждения не на почту, а в authelia/notifications.txt
-     (файловый notifier): ./scripts/2fa-code.sh
-  3) введи код — появится QR для Google Authenticator / Aegis / 1Password.
+  $TOTP_NOTE
 
   Обновление: ./update.sh
   Логи: docker compose logs -f caddy
@@ -399,11 +412,7 @@ else
 
   Hermes Desktop: agentport / $HERMES_WEB_PASSWORD
 
-  При первом входе Authelia попросит привязать TOTP:
-  1) выбери One-Time Password -> Register device;
-  2) код подтверждения не на почту, а в authelia/notifications.txt
-     (файловый notifier): ./scripts/2fa-code.sh
-  3) введи код — появится QR для Google Authenticator / Aegis / 1Password.
+  $TOTP_NOTE
 
   Обновление: ./update.sh
   Логи: docker compose logs -f caddy

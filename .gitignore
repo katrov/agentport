@@ -19,3 +19,6 @@ __pycache__/
 demo/backups/
 
 ssh/authorized_keys
+
+# лог применения env из интерфейса
+.env-apply.log

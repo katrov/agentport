@@ -279,6 +279,7 @@ run_wizard() {
   _section "Администратор"
   ADMIN_USER=$(_ask "Логин администратора" "${ADMIN_USER:-admin}")
   ADMIN_PASSWORD=$(_ask_secret)
+  if _ask_yn "Включить 2FA (TOTP)?" y; then TWO_FACTOR=1; else TWO_FACTOR=0; fi
 
   # 4. GUI
   _section "GUI-рабочий стол"
@@ -325,6 +326,7 @@ wizard_summary() {
   _say "    ${_D}Email${_R}      ${_A}${ACME_EMAIL}${_R}"
   _say "    ${_D}TZ${_R}         ${_O}${TZ}${_R}"
   _say "    ${_D}Логин${_R}      ${_B}${ADMIN_USER}${_R}"
+  _say "    ${_D}2FA${_R}        ${_G}$([ "${TWO_FACTOR:-1}" = 1 ] && echo "TOTP включён" || echo "выключен (только пароль)")${_R}"
   if [ "${GUI:-0}" = 1 ]; then
     _say "    ${_D}GUI${_R}        ${_G}да (Cursor + Antigravity)${_R}"
   else
@@ -354,7 +356,7 @@ wizard_confirm() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export LOCAL=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
   export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222" WITH_IDES="1"
-  export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2"
+  export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2" TWO_FACTOR="1"
   run_wizard
   wizard_summary
   _say ""

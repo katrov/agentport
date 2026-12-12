@@ -28,6 +28,7 @@ AUTH_HOST="$(get AUTH_HOST)"; AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
 GUI="$(get GUI)"; GUI="${GUI:-1}"
 WITH_IDES="$(get WITH_IDES)"; WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
+TWO_FACTOR="$(get TWO_FACTOR)"; TWO_FACTOR="${TWO_FACTOR:-1}"
 SHELL_MEM="$(get SHELL_MEM)"; SHELL_MEM="${SHELL_MEM:-6g}"
 SHELL_CPUS="$(get SHELL_CPUS)"; SHELL_CPUS="${SHELL_CPUS:-4}"
 DESKTOP_MEM="$(get DESKTOP_MEM)"; DESKTOP_MEM="${DESKTOP_MEM:-5g}"
@@ -62,6 +63,8 @@ set_key HERMES_WEB_PASSWORD "$HERMES_WEB_PASSWORD"
 set_key GUI "$GUI"
 set_key WITH_IDES "$WITH_IDES"
 set_key SSH_PORT "$SSH_PORT"
+set_key TWO_FACTOR "$TWO_FACTOR"
+set_key AGENTPORT_REPO_PATH "$PWD"
 set_key SHELL_MEM "$SHELL_MEM"
 set_key SHELL_CPUS "$SHELL_CPUS"
 set_key DESKTOP_MEM "$DESKTOP_MEM"
@@ -83,6 +86,7 @@ sed -e "s|__DOMAIN__|$DOMAIN|g" \
     -e "s|__HERMES_HOST__|$HERMES_HOST|g" \
     -e "s|__CODE_HOST__|$CODE_HOST|g" \
     -e "s|__AUTH_HOST__|$AUTH_HOST|g" \
+    -e "s|__POLICY__|$([ "$TWO_FACTOR" = 1 ] && echo two_factor || echo one_factor)|g" \
     -e "s|__SESSION_SECRET__|$SESSION|g" \
     -e "s|__STORAGE_KEY__|$STORAGE|g" \
     authelia/configuration.yml.tpl > authelia/configuration.yml

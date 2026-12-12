@@ -26,6 +26,8 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
 - **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
+- **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`;
+  сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
 - **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys`.
 - **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
@@ -278,7 +280,8 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
 
 1. открыть `https://DOMAIN`;
 2. Authelia: логин и пароль;
-3. при первом входе — **One-Time Password → Register device**;
+3. при первом входе — **One-Time Password → Register device** (если при установке
+   не выбрано `TWO_FACTOR=0`);
 4. Authelia пришлёт код подтверждения; письма не отправляются (notifier
    `filesystem`) — код (8 символов) лежит в `authelia/notifications.txt`:
    `./scripts/2fa-code.sh` (или `make 2fa-code`);
@@ -288,6 +291,10 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `auth`.
 Шаг с кодом в Authelia 4.39 обязателен — пропустить его нельзя, поэтому адрес
 почты (`admin@agentport.localhost`) при filesystem-notifier — формальность:
 письмо не отправляется, код сразу пишется в файл.
+
+При установке мастер спрашивает про 2FA. Если выбрать «нет», Authelia будет
+пускать по одному паролю (`TWO_FACTOR=0`) — это проще, но менее безопасно;
+включить обратно можно в `/env.html` или `TWO_FACTOR=1` в `.env` + `./install.sh --upgrade`.
 
 ## Деплой на удалённый сервер
 
@@ -514,6 +521,8 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
 | `GLM_API_KEY` | необязательный ключ Z.ai |
 | `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
+| `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
+| `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
 | `WITH_IDES` | `0` — GUI без Cursor/Antigravity (ARM Linux) |
 | `SSH_PORT` | порт SSH для Cursor Remote SSH |
 | `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
@@ -521,6 +530,27 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
 
 Пример — [.env.example](.env.example).
+
+## Переменные окружения в UI
+
+`/env.html` (⚙ в шапке портала) показывает конфигурацию из `.env`: домен, email,
+TZ, 2FA, GUI, ресурсы, SSH-порт, автосон и секреты (пароль Hermes, GLM key — в
+полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
+для чтения.
+
+Сохранение/создание/удаление:
+
+1. пишет значение в `.env`;
+2. прогоняет `scripts/check-env.sh` (невалидное не применяется);
+3. прогоняет `scripts/migrate.sh` — перегенерирует конфиги Authelia/Caddy и
+   `portal/hosts.js`;
+4. пересоздаёт сервисы (`docker compose up -d --no-build`).
+
+`shell` с агентами намеренно не перезапускается, чтобы не убить tmux-сессии —
+его изменения (например, `TZ` или `SHELL_MEM`) применятся при следующем
+`./update.sh`. `power` тоже не пересоздаёт сам себя.
+
+![Переменные окружения](docs/screenshots/env.png)
 
 ## Безопасность
 
