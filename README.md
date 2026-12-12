@@ -23,20 +23,24 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного и вход в GitHub / GitLab CLI по device-code.
 - **Статусы агентов** — «работает / ждёт / готово» в карточках и workspace, браузерное уведомление, когда агент ждёт ответа (Claude — хуки, Codex — notify; для остальных — последняя активность).
 - **Все сессии** — отдельная страница: статус, последняя активность, открыть в workspace, стоп/запуск и фильтр «только ждущие».
-- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды (`claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`), кнопка «Восстановить».
+- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
 - **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
 - **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys`.
 - **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
-## Два режима портала
+## Портал и страницы
 
-- **Сетка** — как раньше: карточки всех инструментов.
+- **Сетка** — карточки всех инструментов; у CLI-карточек кнопка ▦ открывает агента сразу в workspace.
 - **Workspace** — слева сайдбар со всеми агентами и приложениями, активный
   инструмент открывается в теле страницы; сайдбар сворачивается до иконок.
+- **Все сессии** (`/sessions.html`) — статусы, последняя активность, превью вывода, стоп/запуск и фильтр «только ждущие».
+- **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
+- **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
+- **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
 
-Переключение кнопкой `Workspace` / `Сетка`, выбор запоминается в localStorage.
+Переключение `Workspace` / `Сетка` запоминается в localStorage.
 ![Workspace: сайдбар и активное приложение](docs/mockups/workspace-vscode.png)
 
 Прямая ссылка: `/?view=workspace`. Терминалы и приложения остаются живыми
@@ -45,6 +49,42 @@ Self-hosted браузерное рабочее место для AI-агент�
 Для встраивания Caddy снимает `X-Frame-Options` с `cli`, `gui`, `dsh`, `files`,
 `hermes` и `code`. Если сервис всё равно запрещает iframe через CSP, используйте
 кнопку «В новой вкладке».
+
+## Статусы, сессии и восстановление
+
+Статусы агентов: `working` (работает), `waiting` (ждёт ответа) и `done` (готово).
+
+| Статус | Кто ставит |
+|---|---|
+| работает | Claude Code — `UserPromptSubmit` |
+| ждёт | Claude Code — `Notification` (нужен ответ/разрешение) |
+| готово | Claude Code — `Stop`; Codex — `notify` по завершении хода |
+| — | остальные агенты: хуков нет, видна последняя активность |
+
+`agentport-status working|waiting|done` — маленький CLI в образе: определяет tmux-сессию и шлёт `POST /api/status`. Хуки Claude Code и `notify` Codex прописываются в `/root/.claude/settings.json` и `/root/.codex/config.toml` при старте контейнера (идемпотентно, чужие хуки сохраняются).
+
+Портал показывает бейдж в карточке, цветную точку и статус в workspace, а также браузерное уведомление на `waiting`/`done`.
+
+### Восстановление сессий
+
+tmux-resurrect + tmux-continuum сохраняют раскладку и скроллбек каждые 5 минут в `agenthome`. Кнопка «Восстановить» (и авто-restore через 3 с после старта) поднимает раскладку и запускает ранее работавших агентов с resume-командами:
+
+`claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`,
+`hermes --resume`, `cursor-agent --continue`, `omp --resume`.
+
+Отключить авто-restore: `AGENTPORT_AUTO_RESTORE=0` в окружении `shell`.
+
+![Сессии: статусы, активность и превью вывода](docs/screenshots/portal-sessions.png)
+
+## PWA, уведомления и Web Push
+
+Портал ставится как приложение на iPhone/iPad/Android и десктоп: `manifest.json` + service worker + кнопка 📲 (Chrome/Android — нативный диалог, iOS — «Поделиться → На экран «Домой»»).
+
+- **Бейдж** — число ждущих агентов на иконке (`setAppBadge`) и в заголовке; на iOS — только заголовок.
+- **Уведомления** — на `waiting` и `working → done`; разрешение по кнопке 🔔.
+- **Web Push** — после включения уведомлений портал подписывается, а `shell` присылает push даже с закрытой вкладкой. VAPID-ключи генерируются один раз в `/root/.agentport/vapid.json`.
+
+![Статус сервера](docs/screenshots/portal-sys.png)
 
 ## Архитектура
 
@@ -187,6 +227,8 @@ docker compose --profile gui up -d --build
 
 Повторный запуск на установленном стенде предложит обновиться или переустановить.
 Отключить вопросы: `--no-wizard` (или `AGENTPORT_NONINTERACTIVE=1`).
+
+![Интерактивный мастер установки](docs/screenshots/install-wizard.png)
 
 ### Неинтерактивно
 
@@ -470,7 +512,10 @@ make backup    # бэкап
 make update    # обновление с защитой сессий
 make upgrade   # миграция + обновление без сброса секретов
 make audit     # аудит секретов и прав
+make test      # юнит-тесты Python-API
 ```
+
+CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --check`.
 
 ### Обновление и сессии
 
@@ -478,9 +523,10 @@ make audit     # аудит секретов и прав
 контейнера их завершает. `update.sh` проверяет активные сессии и отказывается
 пересоздавать `shell` без `FORCE=1`.
 
-Сами диалоги агентов сохраняются в volume `agenthome` и восстанавливаются
-командами `claude --resume`, `codex resume`, `opencode --continue`,
-`kimi --continue`, `hermes --resume`.
+Сами диалоги агентов сохраняются в volume `agenthome`. После пересоздания
+контейнера сессии поднимает кнопка «Восстановить» на `/sessions.html` (или
+авто-restore при старте): раскладка из tmux-resurrect + resume-команды
+(см. «Восстановление сессий»).
 
 Для обновления с миграцией `.env` и конфигов:
 
@@ -531,6 +577,15 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 Токены сохраняются в `/root` (volume `agenthome`).
 
+### SSH и Git CLI
+
+Отдельный экран `/git.html`:
+
+- выпускает ed25519-ключ в `~/.ssh` контейнера и показывает публичный для копирования;
+- `gh auth login --web` и `glab auth login --device` — device-code, код и ссылка в UI.
+
+Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
+
 ### Ссылки из CLI
 
 Из терминала агента можно открыть ссылку в браузере на GUI-рабочем столе:
@@ -560,8 +615,43 @@ desktop/               webtop + Cursor/Antigravity
 sessions/              API статуса и управления tmux
 git/                   API SSH-ключей и авторизации gh/glab
 power/                 управление контейнерами и автосон
+bin/                   agentport-status, open-url
+scripts/               мастер установки, хелперы, push-sender.js
+tests/                 unittest для sessions/git API
 dsh/, hermes-web/      шлюзы веб-интерфейсов
 ```
+
+## API
+
+Внутренние API слушают только сеть compose; снаружи — Caddy + Authelia.
+
+**sessions** (`shell:8092`, маршрут `/api/sessions*`):
+
+| Метод | Путь | Что |
+|---|---|---|
+| GET | `/` | сессии, available, services, statuses, activity |
+| POST | `/status?name=&state=` | статус агента (`working`/`waiting`/`done`/`unknown`) |
+| POST | `/start?name=` / `/kill?name=` | запуск/остановка tmux-сессии |
+| POST | `/send?name=&key=` | клавиша в tmux (`ctrl-c`, `esc`, …) |
+| GET | `/capture?name=&lines=` | последний вывод |
+| POST | `/restore` | восстановить сессии и агентов |
+| GET/PUT | `/api/clipboard` | серверный буфер обмена |
+| GET | `/api/sys` | диск/память/load/uptime |
+| GET | `/api/push/key` | VAPID public key |
+| POST | `/api/push/subscribe` / `/unsubscribe` | подписки Web Push |
+| PUT | `/upload?name=` | файл в `/workspace` |
+
+**git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/glab`, `POST /auth/cancel`.
+
+**power** (`power:8093`, маршрут `/api/power*`): `POST /?service=&action=start|stop`, `POST /sleep`.
+
+## Диагностика
+
+- **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
+- **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
+- **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.
+- **PWA не предлагает установку** — нужен HTTPS (Caddy) и Chrome/Edge/Android; на iOS — вручную через «Поделиться → На экран «Домой»».
+- **портал не отвечает** — `docker compose ps`, `docker compose logs --tail=40 caddy`.
 
 ## Ограничения
 

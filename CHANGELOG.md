@@ -9,7 +9,8 @@
   статуса сервера (`/status.html`); resume для `cursor-agent` и `omp`.
 - PWA: кнопка установки (Chrome/Android `beforeinstallprompt`, iOS-подсказка),
   iOS-мета, бейдж с числом ждущих агентов, уведомления на `waiting`/`done`
-  и заготовка Web Push (push/notificationclick в service worker).
+  и Web Push (VAPID + отправка).
+- CI: unittest для sessions/git API, shellcheck, hadolint и `docker buildx --check`.
 - статусы агентов `working / waiting / done`: `agentport-status`, хуки Claude Code,
   `POST /api/status` и бейджи в карточках/workspace с браузерным уведомлением.
 - страница «Все сессии»: статусы, последняя активность, открыть в workspace,

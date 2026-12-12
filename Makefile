@@ -1,4 +1,4 @@
-.PHONY: up gui down logs ps backup update upgrade audit initial
+.PHONY: up gui down logs ps backup update upgrade audit test initial
 
 up:
 	docker compose up -d --build
@@ -23,6 +23,9 @@ upgrade:
 
 audit:
 	./scripts/audit-secrets.sh
+
+test:
+	python3 -m unittest discover -s tests -v
 
 initial:
 	./initial.sh

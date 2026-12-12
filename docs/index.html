@@ -278,7 +278,7 @@
     <p class="tagline">Рабочее место для AI-агентов в браузере</p>
     <p class="sub">
       Self-hosted: CLI-агенты, GUI с Cursor и Antigravity, VS Code в браузере, веб-интерфейсы
-      и один вход по TOTP. Два режима интерфейса — сетка и workspace с сайдбаром.
+      и один вход по TOTP. Два режима интерфейса, статусы агентов, PWA и Web Push.
     </p>
     <div class="actions">
       <a class="btn btn--primary" href="https://github.com/katrov/agentport">GitHub</a>
@@ -301,7 +301,7 @@
         <li> поиск, статусы и кнопки питания; </li>
         <li> активное приложение — в теле страницы. </li>
       </ul>
-      <a class="btn btn--primary" href="https://github.com/katrov/agentport#два-режима-портала">Как включить</a>
+      <a class="btn btn--primary" href="https://github.com/katrov/agentport#портал-и-страницы">Как включить</a>
     </div>
     <img class="mode__shot" src="mockups/workspace-vscode.png" alt="agentport в режиме workspace: сайдбар и активный терминал">
   </section>
@@ -319,6 +319,18 @@
     <div class="card">
       <h3>Один вход</h3>
       <p>Authelia и TOTP на все поддомены. Docker-сокет изолирован от агентов.</p>
+    </div>
+    <div class="card">
+      <h3>Статусы и сессии</h3>
+      <p>«Работает / ждёт / готово» в карточках и workspace; страница всех сессий с превью вывода.</p>
+    </div>
+    <div class="card">
+      <h3>PWA и уведомления</h3>
+      <p>Установка на телефон, бейдж с числом ждущих и Web Push даже с закрытой вкладкой.</p>
+    </div>
+    <div class="card">
+      <h3>Восстановление и Git</h3>
+      <p>tmux-resurrect + resume-команды после рестарта; SSH-ключ и вход в GitHub/GitLab CLI.</p>
     </div>
   </section>
 
