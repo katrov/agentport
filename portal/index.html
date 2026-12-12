@@ -731,6 +731,8 @@
     };
   })();
 
+  const guiEnabled = HOSTS.guiEnabled !== 0;
+
   const origin = location.protocol + "//";
   const port = location.port ? ":" + location.port : "";
   const url = (name) => origin + HOSTS[name] + port + "/";
@@ -1032,7 +1034,7 @@
     ["shell", "Чистый shell", "без агента"]
   ];
 
-  const guiApps = [
+  const guiAppsAll = [
     ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
     ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
     ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
@@ -1042,6 +1044,7 @@
     ["files", "Файлы", "менеджер файлов", filesBase, "files"],
     ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
   ];
+  const guiApps = guiEnabled ? guiAppsAll : guiAppsAll.filter((a) => a[4] !== "desktop");
 
   function card({id, href, name, hint, tag, tagClass, session, service}) {
     const a = document.createElement("a");
@@ -1051,7 +1054,15 @@
     a.rel = "noopener";
     a.dataset.id = id;
     a.dataset.name = (name + " " + hint + " " + tag).toLowerCase();
-    a.addEventListener("click", () => addRecent(id));
+    a.addEventListener("click", (event) => {
+      if (service && !a.classList.contains("is-live")) {
+        event.preventDefault();
+        if (typeof wsToast === "function") {
+          wsToast("Сервис не запущен — включи его в workspace");
+        }
+      }
+      addRecent(id);
+    });
     if (session) a.dataset.session = session;
     if (service) a.dataset.service = service;
 
@@ -1349,6 +1360,7 @@
   });
 
   let wsActive = null;
+  let wsActiveOn = null;
   let wsBuilt = false;
   let wsQuery = "";
   let wsStatus = { sessions: [], available: null, services: {}, statuses: {} };
@@ -1399,11 +1411,40 @@
       : t.hint;
   }
 
+  function showServicePlaceholder(tool) {
+    const empty = document.getElementById("ws-empty");
+    empty.innerHTML = "";
+    const img = document.createElement("img");
+    img.src = "/icon-192.png";
+    img.alt = "";
+    const h = document.createElement("h3");
+    h.textContent = tool.name;
+    const p = document.createElement("p");
+    p.textContent = tool.service === "desktop"
+      ? "Сервис не запущен. Нажми «Включить» вверху или установи GUI: sudo ./install.sh --local --with-gui"
+      : "Сервис не запущен. Нажми «Включить» вверху или запусти: docker compose up -d " + tool.service;
+    empty.append(img, h, p);
+    empty.hidden = false;
+    document.getElementById("ws-frames").hidden = true;
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.key === tool.key);
+    });
+    updateActiveChrome();
+    document.body.classList.remove("ws-mobile-open");
+  }
+
   function openWorkspaceApp(key) {
     const tool = wsTools.get(key);
     if (!tool) return;
     wsActive = tool;
+    wsActiveOn = wsIsOn(tool);
     localStorage.setItem(WS_LAST_KEY, key);
+
+    if (tool.service && !wsIsOn(tool)) {
+      showServicePlaceholder(tool);
+      return;
+    }
+
     document.getElementById("ws-empty").hidden = true;
     document.getElementById("ws-frames").hidden = false;
 
@@ -1450,6 +1491,13 @@
       }
     });
     filterWorkspace();
+    if (wsActive && wsActive.service) {
+      const on = wsIsOn(wsActive);
+      if (on !== wsActiveOn) {
+        openWorkspaceApp(wsActive.key);
+        return;
+      }
+    }
     updateActiveChrome();
   }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- портал: при `GUI=0` плитки рабочего стола скрыты; если сервис остановлен,
+  workspace показывает подсказку вместо белого iframe.
+- trust-local-ca: понятная ошибка, если CA не копируется, и проверка
+  `CADDY_GLOBAL=local_certs`.
 - `2fa-code` извлекает код подтверждения из `authelia/notifications.txt` (и умеет
   читать файл из контейнера); локальный email по умолчанию — `admin@agentport.localhost`.
 - CLI `agentport` (`status/start/stop/wait/capture/send/watch`) и API `wait`,

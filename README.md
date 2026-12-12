@@ -331,6 +331,16 @@ sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 браузера; для Firefox из snap — запусти его один раз (создать профиль), закрой
 и повтори скрипт, он добавит CA и в `~/snap/firefox/...`.
 
+GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол и IDE не
+собираются, и портал не показывает их плитки. Включить:
+`sudo ./install.sh --local --with-gui` или для уже установленного —
+`GUI=1` в `.env`, `docker compose --profile gui up -d --build desktop`,
+затем `./scripts/migrate.sh`.
+
+Если стек поднимали вручную (`docker compose up`) без `install.sh`, hosts и CA
+не настроены — выполни `sudo bash scripts/trust-local-ca.sh agentport.localhost`
+(или `make trust-ca`).
+
 Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
 RHEL/Fedora). Проект рассчитан на Linux.
 
@@ -686,6 +696,7 @@ agentport watch                                 # SSE-поток статусо�
 
 ## Диагностика
 
+- **`gui.agentport.localhost refused to connect`** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d --build desktop` (или переустановить с `--with-gui`). При `GUI=0` портал плитки GUI не показывает.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
 - **сертификат в локальном режиме** — `install.sh` пишет «CA НЕ установлен»; закрой браузер и повтори `sudo bash scripts/trust-local-ca.sh agentport.localhost` (нужен `certutil`: `nss`/`libnss3-tools`).

@@ -13,10 +13,25 @@ fi
 DOMAIN="${1:-agentport.localhost}"
 HOSTS="$DOMAIN cli.$DOMAIN gui.$DOMAIN dsh.$DOMAIN files.$DOMAIN hermes.$DOMAIN code.$DOMAIN auth.$DOMAIN"
 
+if [ -f .env ] && ! grep -q '^CADDY_GLOBAL=local_certs' .env; then
+  echo "В .env нет CADDY_GLOBAL=local_certs — локальный CA Caddy может быть не включён." >&2
+fi
+
+copy_ca() {
+  local dest="$1"
+  if ! docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$dest" >/dev/null 2>&1; then
+    echo "Не удалось скопировать CA из контейнера caddy." >&2
+    echo "Проверь: docker compose ps caddy; grep CADDY_GLOBAL .env (нужно local_certs)" >&2
+    echo "Ожидаемый файл: /data/caddy/pki/authorities/local/root.crt" >&2
+    return 1
+  fi
+}
+
 if [ "$(id -u)" -ne 0 ]; then
+  command -v sudo >/dev/null 2>&1 || { echo "Нужен sudo" >&2; exit 1; }
   if [ -z "$CA_IN" ]; then
     CA_IN="$(mktemp)"
-    docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$CA_IN" >/dev/null
+    copy_ca "$CA_IN"
   fi
   exec sudo -E bash "$0" --ca "$CA_IN" "$DOMAIN"
 fi
@@ -32,7 +47,7 @@ fi
 
 if [ -z "$CA_IN" ]; then
   CA_IN="$(mktemp)"
-  docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$CA_IN" >/dev/null
+  copy_ca "$CA_IN"
 fi
 CA="$CA_IN"
 trap 'rm -f "$CA"' EXIT

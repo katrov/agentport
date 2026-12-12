@@ -85,6 +85,7 @@ window.AGENTPORT_HOSTS = {
   app: "$APP_HOST",
   cli: "$CLI_HOST",
   gui: "$GUI_HOST",
+  guiEnabled: $GUI,
   dsh: "$DSH_HOST",
   files: "$FILES_HOST",
   hermes: "$HERMES_HOST",
