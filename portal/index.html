@@ -1371,6 +1371,11 @@
 
   function wsSyncPanes() {
     const box = document.getElementById("ws-panes");
+    const any = wsPanes.slice(0, wsLayout).some(Boolean);
+    // Сначала показываем контейнер: ttyd в iframe должен получить финальную ширину,
+    // иначе xterm.fit() считает cols по скрытому (нулевому) iframe.
+    document.getElementById("ws-empty").hidden = any;
+    box.hidden = !any;
     box.dataset.layout = String(wsLayout);
     for (let i = 0; i < wsLayout; i++) {
       const el = wsPaneEls[i];
@@ -1407,9 +1412,6 @@
         el.iframe.src = tool.href;
       }
     }
-    const any = wsPanes.some(Boolean);
-    document.getElementById("ws-empty").hidden = any;
-    box.hidden = !any;
   }
 
   function wsActivatePane(i) {
