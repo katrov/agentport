@@ -299,6 +299,9 @@ def clear_status(name):
 
 def kill_session(name):
     tmux("kill-session", "-t", name)
+    # Некоторые CLI (например GigaChat) переживают SIGHUP — добиваем сессию.
+    if name in running_sessions():
+        tmux("kill-session", "-t", name)
     clear_status(name)
     _forget_saved(name)
     _audit("kill", f"name={name}")
