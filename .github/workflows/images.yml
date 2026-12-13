@@ -44,5 +44,5 @@ jobs:
           push: true
           target: ${{ matrix.target }}
           tags: ghcr.io/${{ github.repository }}/${{ matrix.name }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

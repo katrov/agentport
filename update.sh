@@ -13,6 +13,7 @@ FORCE="${FORCE:-0}"
 GUI="$(sed -n 's/^GUI=//p' .env 2>/dev/null | tail -1)"
 GUI="${GUI:-0}"
 HERMES="$(sed -n 's/^HERMES=//p' .env 2>/dev/null | tail -1)"
+SHELL_IMAGE="$(sed -n 's/^SHELL_IMAGE=//p' .env 2>/dev/null | tail -1)"
 HERMES="${HERMES:-0}"
 PROFILE_ARGS=()
 [ "$GUI" = 1 ] && PROFILE_ARGS+=(--profile gui)
@@ -33,8 +34,10 @@ fi
 if [ "$BUILD" = 1 ]; then
   docker compose "${PROFILE_ARGS[@]}" up -d --build
 else
-  echo "Скачиваю готовые образы — прогресс по слоям ниже..."
-  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
+  echo "Скачиваю ${SHELL_IMAGE:-shell} — прогресс по слоям ниже..."
+  # Сначала именно shell-образ (shell-hermes при HERMES=1), затем остальные.
+  docker compose "${PROFILE_ARGS[@]}" pull --parallel --ignore-pull-failures "${SHELL_IMAGE:-}" || true
+  docker compose "${PROFILE_ARGS[@]}" pull --parallel --ignore-pull-failures || true
   docker compose "${PROFILE_ARGS[@]}" up -d
 fi
 
