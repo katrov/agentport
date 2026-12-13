@@ -20,3 +20,10 @@ make doctor
 - **Порты заняты** — `make ports`; останови старый стек.
 - **Долгий pull shell-hermes** — образ ~13 ГБ; дальше Docker тянет только
   изменённые слои.
+
+- **клон проекта не работает** — проверь SSH/`gh`/`glab` на странице Git;
+  `docker compose logs shell | grep projects`; URL `git@`/`https`/`ssh`, slug `[a-z0-9-]`.
+- **проект не появился** — каталог должен быть в `/workspace/projects`:
+  `docker compose exec shell ls /workspace/projects`; `GET /api/projects`.
+- **не удаляется проект** — «Удалить» с подтверждением; `DELETE /api/projects?slug=…`;
+  каталог удаляется полностью.

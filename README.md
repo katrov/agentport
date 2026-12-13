@@ -50,12 +50,13 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 
 ## Качество и тесты
 
-- CI (`checks`): compose config, shell syntax/shellcheck, `py_compile` (включая
-  `git/api.py`), **ruff**, unittest, **проверка JS** портала и service worker,
-  actionlint, whitespace, hadolint для всех Dockerfile, buildx.
+- CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
+  (`sessions`/`power`/`git`/`projects`), **ruff**, **28 unittest**, **проверка JS**
+  портала/страниц и service worker, actionlint, whitespace, hadolint для всех
+  Dockerfile, buildx; `compat` — macOS/Windows; `e2e` — Playwright-smoke.
 - `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
-- Локально: `make test` и `python3 -m unittest tests.test_portal_js -v`.
+- Локально: `make test` и `python3 -m unittest discover -s tests -v` (28).
 - Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
   e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
@@ -70,13 +71,12 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
   лимит — **5 экземпляров на инструмент** (кнопка «＋» гаснет);
   панели и раскладка сохраняются. В URL — `?arg=claude&arg=claude-2`.
 
-![Мультиэкземпляры CLI](docs/preview-instances.png)
 - ttyd: тёмная тема, шрифт, WebGL, большая история; при выходе CLI вкладка
   показывает «Connection closed», а не голый shell.
 - workspace: ресайз панелей, сохранение раскладки, поиск, статусы, питание,
   открытие в новой вкладке.
 
-## Проекты (MVP)
+## Проекты
 
 `workspace/projects/<slug>/` — каталог проекта. Корень `/workspace/projects`
 создаётся при старте shell (entrypoint), в API и лаунчере. Агент стартует в нём (cwd),
@@ -106,30 +106,24 @@ printf '@AGENTS.md\n' > CLAUDE.md
 - **Пустой проект** — имя/slug, шаблон `AGENTS.md`/`CLAUDE.md`, опционально `git init`;
 - папки, уже лежащие в `/workspace/projects`, появляются автоматически.
 
-![Страница «Проекты»](docs/preview-projects-page.png)
-
-![Выбор проекта при запуске](docs/preview-projects.png)
-
 ## Портал и страницы
 
 - **Workspace** — единственный режим: слева сайдбар со всеми агентами и приложениями,
   справа до **4 панелей**. Раскладка 1/2/3/4 переключается в шапке, каждая панель
   занимает свою зону; панель закрывается × (пустая тоже — раскладка схлопывается),
   границы ресайзятся перетаскиванием, размеры запоминаются. Сайдбар сворачивается
-  до иконок; служебные кнопки (уведомления, PWA, буфер, статус, env, 2FA, сессии,
-  выход) — внизу сайдбара.
+  до иконок; служебные действия (уведомления, PWA, буфер, статус, env, 2FA,
+  Git/SSH, проекты, выход) — на странице «Управление».
 - **Открыть в новой вкладке** — кнопка «↗ В новой вкладке» в шапке активной панели;
   терминал/tmux продолжает работать при закрытии вкладки.
 - **Управление** — отдельный пункт меню в workspace; открывает в панели `/controls.html`
   общую страницу контролов: уведомления, установка PWA, буфер, статус, env, 2FA,
-  сессии, Git/SSH и выход.
+  Git/SSH и выход. **Проекты** — отдельная страница `/projects.html`.
 - **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
 - **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
 - **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
 - **Переменные** (`/env.html`) — просмотр и правка `.env` из интерфейса.
 - **2FA и Google Authenticator** (`/2fa.html`) — пошаговая привязка, QR/Secret и воркэраунд для Firefox.
-
-![Workspace: четыре панели](docs/screenshots/workspace-4-panes.png)
 
 Портал сразу открывает workspace. Терминалы и приложения остаются живыми
 в панелях — iframe скрывается, а не перезагружается.
@@ -162,8 +156,6 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
 
 Отключить авто-restore: `AGENTPORT_AUTO_RESTORE=0` в окружении `shell`.
 
-![Сессии: статусы, активность и превью вывода](docs/screenshots/portal-sessions.png)
-
 ## PWA, уведомления и Web Push
 
 Портал ставится как приложение на iPhone/iPad/Android и десктоп: `manifest.json` + service worker + кнопка 📲 (Chrome/Android — нативный диалог, iOS — «Поделиться → На экран «Домой»»).
@@ -171,8 +163,6 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
 - **Бейдж** — число ждущих агентов на иконке (`setAppBadge`) и в заголовке; на iOS — только заголовок.
 - **Уведомления** — на `waiting` и `working → done`; разрешение по кнопке 🔔.
 - **Web Push** — после включения уведомлений портал подписывается, а `shell` присылает push даже с закрытой вкладкой. VAPID-ключи генерируются один раз в `/root/.agentport/vapid.json`.
-
-![PWA: установка](docs/screenshots/portal-pwa.png)
 
 ## Архитектура
 
@@ -334,8 +324,6 @@ localhost / локальная сеть), домен, email, SSH-порт, ча�
 Повторный запуск на установленном стенде предложит обновиться или переустановить.
 Отключить вопросы: `--no-wizard` (или `AGENTPORT_NONINTERACTIVE=1`).
 
-![Интерактивный мастер установки](docs/screenshots/install-wizard.png)
-
 ### Неинтерактивно
 
 ```sh
@@ -377,8 +365,6 @@ Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `code`, `aut
 Можно и отдельными записями — `install.sh` печатает оба варианта.
 
 ### Вход
-
-![Страница входа: Authelia в теме agentport](docs/screenshots/auth-login.png)
 
 Сами экраны входа, привязки TOTP и ввода кода — это **Authelia**; мы не заменяем её
 UI, а накладываем пиксельную тему через `auth-proxy` (`authelia/assets/custom.css`).
@@ -558,8 +544,6 @@ export COMPOSE_FILE=compose.yaml:compose.ssh.yaml
 стрелки, Enter**. Панель занимает одну строку и перетаскивается пальцем за ручку;
 позиция сохраняется, двойной тап по ручке сбрасывает её вниз. Кнопка **Вывод** открывает захваченный текст терминала с
 поиском и копированием, **Файл** загружает файл в `/workspace`.
-
-![Мобильный workspace](docs/mockups/workspace-mobile.png)
 
 Прямая вкладка `cli.DOMAIN` панель не показывает — для телефона используй
 workspace-режим.
@@ -805,8 +789,6 @@ TZ, 2FA, `HERMES`, образы, GigaChat, ресурсы, SSH-порт, авт�
 `shell`/`shell-hermes` и профиль `hermes`. `GIGACHAT_*` попадают в shell только
 после `./update.sh` (контейнер перезапускается).
 
-![Переменные окружения](docs/screenshots/env.png)
-
 ## Удаление
 
 ```sh
@@ -833,19 +815,19 @@ make purge            # то же + удалить каталог репозит
 
 ## Безопасность
 
-- вход через Authelia; по умолчанию `two_factor` для всех сервисов (при `TWO_FACTOR=0` — `one_factor`, только пароль);
-- агенты имеют root **внутри контейнера**, но не на хосте;
-- `ttyd`, `dufs`, `dsh`, `hermes` не публикуются наружу — только через Caddy;
-- `power` работает с `docker.sock` и репозиторием (для `/env.html`): правит `.env`,
-  перегенерирует конфиги и пересоздаёт фиксированный набор сервисов. API доступен
-  только через Caddy + Authelia; контейнер в отдельной сети `powernet`, куда не
-  подключены агенты. Универсального Docker API наружу нет — только этот сценарий;
-- секреты (`.env`, `authelia/`) не коммитятся и должны иметь `chmod 600`;
-- проверка: `make audit` — права, tracked-файлы, явные ключи;
-- образы и репозиторий сканируются Trivy в CI, обновления зависимостей — Dependabot;
-- SSH для Remote SSH работает только по ключам; порт 2222 лучше не публиковать
-  без firewall/Tailscale;
-- проект рассчитан на одного владельца. Многопользовательской изоляции нет.
+- вход через Authelia; по умолчанию `two_factor` (при `TWO_FACTOR=0` — только пароль);
+- агенты имеют root **внутри shell-контейнера**, но не на хосте;
+- `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
+- сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop),
+  `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
+  агенты не видят Authelia/files/code напрямую;
+- `power`: docker.sock + только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro)
+  и `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
+- `code` остаётся root внутри контейнера (доступ к workspace) — изолирован сетью + caps;
+- секреты (`.env`, `authelia/`) не коммитятся; `.env` — `600`; бэкапы — `umask 077`, 600;
+- Caddy ограничивает тело запросов (25 МБ); проекты: `projects/api.py` (порт 8095),
+  клон использует git-креды shell, slug валидируется, удаление необратимо;
+- SSH — только по ключам; проект рассчитан на одного владельца.
 
 Если нашёл уязвимость — [SECURITY.md](SECURITY.md).
 
@@ -977,17 +959,18 @@ start.sh               тонкая обёртка: запускает install.s
 install.sh             хост + ресурсы + конфигурация + установка
 update.sh              обновление с защитой сессий
 backup.sh / restore.sh бэкап и восстановление
-portal/                портал (PWA), env.html, 2fa.html
+portal/                портал (PWA), workspace, projects.html, env/2fa/status
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
 desktop/               webtop + Cursor/Antigravity
-sessions/              API статуса и управления tmux
+sessions/              API статуса и управления tmux (+ проекты сессий)
+projects/              API проектов: список/создание/клон/удаление
 git/                   API SSH-ключей и авторизации gh/glab
 power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
 shell/                 bashrc/profile: ble.sh, fzf, история, git-prompt
 bin/                   agentport-status, open-url
 scripts/               мастер, хелперы, install-hermes.sh, push-sender.js
-tests/                 unittest для sessions/git/power env
+tests/                 unittest: sessions/git/power/projects/portal JS
 dsh/, hermes-web/      шлюзы веб-интерфейсов
 ```
 
@@ -999,7 +982,7 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 | Метод | Путь | Что |
 |---|---|---|
-| GET | `/` | сессии, available, services, statuses, activity |
+| GET | `/` | сессии, available, services, statuses, activity, projects, session_projects |
 | POST | `/status?name=&state=` | статус агента (`working`/`waiting`/`done`/`unknown`) |
 | POST | `/start?name=` / `/kill?name=` | запуск/остановка tmux-сессии |
 | POST | `/send?name=&key=` | клавиша в tmux (`ctrl-c`, `esc`, …) |
@@ -1015,6 +998,10 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 | PUT | `/upload?name=` | файл в `/workspace` |
 
 **git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
+
+**projects** (`shell:8095`, маршрут `/api/projects*`):
+`GET /api/projects` — список; `POST /api/projects` — `{mode:"empty"|"clone", …}`;
+`DELETE /api/projects?slug=` — удалить (необратимо).
 
 **power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
 `POST /?service=&action=start|stop`, `POST /sleep`, `GET /api/env`,
@@ -1057,10 +1044,14 @@ agentport watch                                 # SSE-поток статусо�
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.
 - **PWA не предлагает установку** — нужен HTTPS (Caddy) и Chrome/Edge/Android; на iOS — вручную через «Поделиться → На экран «Домой»».
 - **портал не отвечает** — `docker compose ps`, `docker compose logs --tail=40 caddy`.
+- **клон проекта не работает** — проверь SSH/`gh`/`glab` на странице Git; `docker compose logs shell | grep projects`; URL `git@`/`https`/`ssh`, slug `[a-z0-9-]`.
+- **проект не появился** — каталог должен быть в `/workspace/projects`: `docker compose exec shell ls /workspace/projects`; `curl -s .../api/projects`.
 
 ## Ограничения
 
 - один владелец, без мультитенантности;
+- 5 экземпляров на CLI-инструмент (суммарно по проектам);
+- проект — это каталог + правила, не sandbox: агенты в одном shell-контейнере;
 - GUI только x86_64;
 - Hermes — отдельный вариант образа (+~2.8 ГБ), по умолчанию выключен;
 - полноценный GUI — это поток рабочего стола: печатать удобно, видео — нет.

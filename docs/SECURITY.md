@@ -28,3 +28,11 @@
   UID/GID-политика workspace.
 - `authelia`/`files` — `no-new-privileges` (files ещё `cap_drop: ALL`); caddy
   ждёт `service_healthy` для authelia/auth-proxy/shell.
+
+## Проекты
+
+- `projects/api.py` (shell, порт 8095, `/api/projects`) — список/создание/клон/удаление.
+- Клон использует git-креды shell (SSH/`gh`/`glab`); URL только `git@`/`https://`/`ssh://`.
+- slug — `[a-z0-9-]`, до 40 символов; путь не выходит за `/workspace/projects`.
+- Удаление проекта необратимо (каталог целиком); кнопка с подтверждением.
+- Любая папка в `/workspace/projects` считается проектом.
