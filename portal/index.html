@@ -1815,6 +1815,28 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refreshSessions();
   });
+  // PWA install: beforeinstallprompt работает только в top-level документе.
+  // Страница «Управление» открыта в iframe панели и просит установку через postMessage.
+  let pwaInstallEvent = null;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    pwaInstallEvent = event;
+  });
+  window.addEventListener("appinstalled", () => {
+    pwaInstallEvent = null;
+  });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin) return;
+    if (!event.data || event.data.type !== "agentport:install") return;
+    if (!pwaInstallEvent) return;
+    const promptEvent = pwaInstallEvent;
+    pwaInstallEvent = null;
+    promptEvent.prompt();
+    if (promptEvent.userChoice) {
+      promptEvent.userChoice.finally(() => {});
+    }
+  });
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }

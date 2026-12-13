@@ -162,6 +162,12 @@
     toast("agentport установлен");
   });
   installBtn.addEventListener("click", async () => {
+    // Установка PWA разрешена только в top-level окне; из панели просим портал.
+    if (window.top !== window) {
+      window.top.postMessage({type: "agentport:install"}, location.origin);
+      toast("Запрос на установку отправлен порталу");
+      return;
+    }
     if (deferredInstall) {
       deferredInstall.prompt();
       await deferredInstall.userChoice;
