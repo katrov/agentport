@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # agentport: интерактивный bash — история, completion, fzf, git-prompt, ble.sh.
 # Подключается из ~/.bashrc (entrypoint добавляет source, не затирая твой).
 [[ $- == *i* ]] || return 0

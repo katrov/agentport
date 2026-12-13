@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # agentport: login-окружение (агенты запускаются через bash -lc).
 export EDITOR="${EDITOR:-vim}" VISUAL="${VISUAL:-vim}" PAGER="${PAGER:-less}"
 export LESS='-R -F -X'
