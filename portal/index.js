@@ -468,6 +468,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   const WS_ROW_KEY = "agentport:ws-row";
   const WS_PANES_KEY = "agentport:ws-panes";
   const WS_ACTIVE_KEY = "agentport:ws-active";
+  const WS_MAX_INSTANCES = 5;
 
   const wsTools = new Map();
   for (const [id, name, hint] of cliTools) {
@@ -800,6 +801,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsNewSession(tool) {
     const live = wsToolSessions(tool);
+    if (live.length >= WS_MAX_INSTANCES) {
+      wsToast("Лимит: не больше " + WS_MAX_INSTANCES + " экземпляров " + tool.name);
+      return;
+    }
     let session = tool.id;
     if (live.includes(session)) {
       let n = 2;
@@ -868,6 +873,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const sessions = wsToolSessions(tool);
       box.hidden = !sessions.length;
       box.textContent = "";
+      const add = row.querySelector(".ws-new");
+      if (add) {
+        const atLimit = sessions.length >= WS_MAX_INSTANCES;
+        add.disabled = atLimit;
+        add.title = atLimit ? "Лимит: " + WS_MAX_INSTANCES + " экземпляров" : "Новый экземпляр " + tool.name;
+      }
       sessions.forEach((session) => {
         const chip = document.createElement("span");
         chip.className = "ws-chip";

@@ -21,11 +21,27 @@ case "$tool" in
     # Без "exec bash": если агент упал/вышел/Ctrl+C — сессия закрывается,
     # ttyd показывает Connection closed, а не голый терминал.
     session="${session:-$tool}"
+    if ! tmux has-session -t "$session" 2>/dev/null; then
+      count=$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "^${tool}(-[0-9]+)?$" || true)
+      if [ "$count" -ge 5 ]; then
+        printf '\nЛимит: не больше 5 экземпляров %s.\n' "$tool"
+        sleep 3
+        exit 1
+      fi
+    fi
     exec tmux new -A -s "$session" "bash -lc '$tool'"
     ;;
   hermes)
     # --native: вывод в обычный скроллбек, чтобы работало колесо и тач
     session="${session:-hermes}"
+    if ! tmux has-session -t "$session" 2>/dev/null; then
+      count=$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "^hermes(-[0-9]+)?$" || true)
+      if [ "$count" -ge 5 ]; then
+        printf '\nЛимит: не больше 5 экземпляров hermes.\n'
+        sleep 3
+        exit 1
+      fi
+    fi
     exec tmux new -A -s "$session" "bash -lc 'hermes chat --tui --native'"
     ;;
   *)

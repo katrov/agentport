@@ -60,10 +60,19 @@ def session_base(name):
     return base if base in BINARIES else None
 
 
+MAX_INSTANCES = 5
+
+
 def session_ok(name):
     if not name or len(name) > 64 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
         return False
     return session_base(name) is not None
+
+
+def instance_count(base):
+    """Сколько живых сессий у инструмента (claude, claude-2, ...)."""
+    return sum(1 for s in running_sessions()
+               if s == base or s.startswith(base + "-"))
 
 # Только фиксированные клавиши, без произвольного текста.
 SEND_KEYS = {
@@ -630,6 +639,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/kill":
             kill_session(name)
         elif path == "/start":
+            base = session_base(name)
+            if base and name not in running_sessions() and instance_count(base) >= MAX_INSTANCES:
+                self._send({"status": "error", "message": "limit reached",
+                            "limit": MAX_INSTANCES}, 409)
+                return
             start_session(name)
         elif path == "/send":
             key = (q.get("key") or [""])[0]

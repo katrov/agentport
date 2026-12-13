@@ -123,6 +123,14 @@ class SessionsApiTest(unittest.TestCase):
             self.api.start_session("claude-2")
         self.assertIn(("new-session", "-d", "-s", "claude-2", "bash -lc 'claude'"), calls)
 
+    def test_instance_count_and_limit(self):
+        with mock.patch.object(
+                self.api, "running_sessions",
+                return_value=["claude", "claude-2", "claude-3", "claude-4", "claude-5", "codex"]):
+            self.assertEqual(self.api.instance_count("claude"), 5)
+            self.assertEqual(self.api.instance_count("codex"), 1)
+            self.assertEqual(self.api.MAX_INSTANCES, 5)
+
 
 if __name__ == "__main__":
     unittest.main()
