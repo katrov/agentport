@@ -235,9 +235,9 @@ header { padding-top: 28px !important; }
 }
 
 /* OTP-ячейки */
-#otp-input{display:flex;justify-content:center;gap:8px;}
+#otp-input{display:flex;justify-content:center;gap:6px;}
 #otp-input input{
-  width:46px !important;
+  width:40px !important;
   height:56px !important;
   font-family:"Pixelify Sans",ui-monospace,monospace !important;
   font-size:1.45rem !important;

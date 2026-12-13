@@ -1,0 +1,74 @@
+# agentport: интерактивный bash — история, completion, fzf, git-prompt, ble.sh.
+# Подключается из ~/.bashrc (entrypoint добавляет source, не затирая твой).
+[[ $- == *i* ]] || return 0
+
+# ---------- история ----------
+HISTSIZE=100000
+HISTFILESIZE=200000
+HISTCONTROL=ignoreboth:erasedups
+HISTTIMEFORMAT='%F %T '
+shopt -s histappend checkwinsize
+
+# ---------- bash-completion ----------
+if [ -f /usr/share/bash-completion/bash_completion ]; then
+  . /usr/share/bash-completion/bash_completion
+fi
+
+# ---------- fzf: Ctrl-R история, Ctrl-T файлы, Alt-C cd ----------
+export FZF_DEFAULT_OPTS="--height 40% --layout=reverse --border --info=inline"
+if command -v rg >/dev/null 2>&1; then
+  export FZF_DEFAULT_COMMAND="rg --files --hidden --glob '!.git' 2>/dev/null"
+fi
+[ -f /usr/share/doc/fzf/examples/key-bindings.bash ] && . /usr/share/doc/fzf/examples/key-bindings.bash
+[ -f /usr/share/doc/fzf/examples/completion.bash ] && . /usr/share/doc/fzf/examples/completion.bash
+
+# ---------- git prompt ----------
+[ -f /usr/lib/git-core/git-sh-prompt ] && . /usr/lib/git-core/git-sh-prompt
+GIT_PS1_SHOWDIRTYSTATE=1
+GIT_PS1_SHOWUNTRACKEDFILES=1
+GIT_PS1_SHOWUPSTREAM=auto
+GIT_PS1_STATESEPARATOR=' '
+
+# ---------- окружение/алиасы ----------
+export EDITOR="${EDITOR:-vim}" VISUAL="${VISUAL:-vim}" PAGER="${PAGER:-less}"
+export LESS='-R -F -X'
+export CLICOLOR=1
+alias ls='ls --color=auto'
+alias ll='ls -alF'
+alias la='ls -A'
+alias l='ls -CF'
+alias grep='grep --color=auto'
+alias ..='cd ..'
+alias ...='cd ../..'
+alias ....='cd ../../..'
+alias g='git'
+alias gs='git status -sb'
+alias ga='git add'
+alias gc='git commit'
+alias gp='git push'
+alias gl='git log --oneline --graph --decorate -20'
+
+# ---------- prompt ----------
+_agentport_ps1() {
+  local st="${1:-0}" cwd git="" mark
+  cwd='\[\e[38;5;149m\]\w\[\e[0m\]'
+  if declare -F __git_ps1 >/dev/null 2>&1; then
+    git="$(__git_ps1 ' \[\e[38;5;80m\](%s)\[\e[0m\]')"
+  fi
+  if [ "$st" -ne 0 ]; then
+    mark="\[\e[38;5;203m\]✗\[\e[0m\]"
+  else
+    mark="\[\e[38;5;149m\]❯\[\e[0m\]"
+  fi
+  PS1="$mark $cwd$git "
+}
+PROMPT_COMMAND='_agentport_st=$?; history -a; _agentport_ps1 "$_agentport_st"'
+
+# ---------- ble.sh: подсветка/автодополнение/поиск ----------
+if [ -f /usr/share/blesh/ble.sh ]; then
+  . /usr/share/blesh/ble.sh
+  bleopt complete_auto_complete=1
+  bleopt complete_auto_history=1
+  bleopt history_share=1
+  bleopt edit_magic_accept=1
+fi

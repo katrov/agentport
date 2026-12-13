@@ -1793,21 +1793,37 @@
     updateActiveChrome();
   }
 
+  let fsHistoryPushed = false;
+
   function openFullscreen(href, name) {
     const overlay = document.getElementById("fs-overlay");
     const frame = document.getElementById("fs-frame");
     document.getElementById("fs-title").textContent = name || "";
     document.getElementById("fs-open").href = href;
-    if (frame.getAttribute("src") !== href) frame.src = href;
+    // Сначала показываем оверлей: iframe получает финальный размер,
+    // и ttyd считает cols/rows правильно с первого кадра.
     overlay.hidden = false;
+    if (frame.getAttribute("src") !== href) frame.src = href;
+    if (!fsHistoryPushed) {
+      history.pushState({agentportFs: true}, "", location.href);
+      fsHistoryPushed = true;
+    }
   }
 
-  function closeFullscreen() {
+  function closeFullscreen(fromPop) {
     const overlay = document.getElementById("fs-overlay");
     const frame = document.getElementById("fs-frame");
     overlay.hidden = true;
     frame.src = "about:blank";
+    if (fsHistoryPushed) {
+      fsHistoryPushed = false;
+      if (!fromPop) history.back();
+    }
   }
+
+  window.addEventListener("popstate", () => {
+    if (fsHistoryPushed) closeFullscreen(true);
+  });
 
   function filterWorkspace() {
     const q = wsQuery.trim().toLowerCase();

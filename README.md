@@ -13,6 +13,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 ## Что умеет
 
+- **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium, запуск конкретного приложения из портала.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа.
@@ -903,6 +904,7 @@ desktop/               webtop + Cursor/Antigravity
 sessions/              API статуса и управления tmux
 git/                   API SSH-ключей и авторизации gh/glab
 power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
+shell/                 bashrc/profile: ble.sh, fzf, история, git-prompt
 bin/                   agentport-status, open-url
 scripts/               мастер, хелперы, install-hermes.sh, push-sender.js
 tests/                 unittest для sessions/git/power env

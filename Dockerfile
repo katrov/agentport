@@ -39,6 +39,16 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       build-essential pkg-config vim wget tree htop zip fzf sqlite3 git-lfs
 
+# ble.sh — подсветка/автодополнение/история для bash
+ARG BLE_VERSION=0.4.0-devel3
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    f="/root/.cache/agentport/ble-${BLE_VERSION}.tar.xz"; \
+    [ -f "$f" ] || curl -fsSL "https://github.com/akinomyoga/ble.sh/releases/download/v${BLE_VERSION}/ble-${BLE_VERSION}.tar.xz" -o "$f"; \
+    mkdir -p /usr/share/blesh; \
+    tar xJf "$f" -C /usr/share/blesh --strip-components=1; \
+    test -f /usr/share/blesh/ble.sh
+
 # GitHub CLI — версия закреплена, скачивание кешируется
 ARG GH_VERSION=2.63.2
 RUN --mount=type=cache,target=/root/.cache/agentport \
@@ -85,6 +95,8 @@ COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
 COPY glm /usr/local/bin/glm
 RUN chmod +x /opt/agentport/install-agents.sh
 
+COPY shell/profile.sh /etc/profile.d/agentport.sh
+COPY shell /etc/agentport/shell
 COPY bin/open-url /usr/local/bin/open-url
 COPY bin/agentport-status /usr/local/bin/agentport-status
 COPY ssh/sshd_config /etc/ssh/sshd_config.d/agentport.conf

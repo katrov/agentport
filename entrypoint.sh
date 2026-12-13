@@ -1,5 +1,13 @@
 #!/bin/sh
 set -e
+# Улучшенный shell: подключить конфиг к ~/.bashrc в томе, не затирая пользовательский
+if [ -f /etc/agentport/shell/bashrc ]; then
+  touch /root/.bashrc
+  if ! grep -q '/etc/agentport/shell/bashrc' /root/.bashrc 2>/dev/null; then
+    printf '\n# agentport shell UX\n[ -f /etc/agentport/shell/bashrc ] && . /etc/agentport/shell/bashrc\n' >> /root/.bashrc
+  fi
+fi
+
 # статус tmux-сессий для портала
 python3 /opt/sessions/api.py >/var/log/sessions-api.log 2>&1 &
 
@@ -111,4 +119,10 @@ if [ "${AGENTPORT_AUTO_RESTORE:-1}" != "0" ]; then
 fi
 
 # -a: ttyd передаёт ?arg=<tool> в agent-launcher
-exec ttyd -W -p 7681 -a -t scrollback=10000 /usr/local/bin/agent-launcher
+exec ttyd -W -p 7681 -a \
+  -t scrollback=10000 \
+  -t fontSize=15 \
+  -t fontFamily='JetBrains Mono,Menlo,Monaco,DejaVu Sans Mono,monospace' \
+  -t 'theme={"background":"#1d1d22","foreground":"#f6f7f9","cursor":"#93c84f","cursorAccent":"#1d1d22","selectionBackground":"#3d3d45"}' \
+  -t rendererType=webgl \
+  /usr/local/bin/agent-launcher
