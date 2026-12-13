@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `make purge`: полное удаление agentport вместе с каталогом репозитория
+  (`make uninstall` оставляет репозиторий); удаление `authelia/*.bak.*`.
 - GigaChat CLI (`gigachat-cli`, Python 3.13 через uv) как агент: карточка в портале,
   мастер, `tools.conf`, `GIGACHAT_CREDENTIALS/SCOPE/MODEL`; сертификат Минцифры
   добавлен в образ; env-редактор.

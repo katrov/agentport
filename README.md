@@ -730,9 +730,17 @@ TZ, 2FA, `HERMES`, образы, GigaChat, ресурсы, SSH-порт, авт�
 ## Удаление
 
 ```sh
+make uninstall        # стек, volume'ы, образы, CA, hosts, конфиги; репозиторий остаётся
+make purge            # то же + удалить каталог репозитория (спросит подтверждение)
+```
+
+Или напрямую:
+
+```sh
 ./scripts/uninstall.sh                 # спросит подтверждение
 ./scripts/uninstall.sh --yes           # без вопросов
-./scripts/uninstall.sh --purge-repo --yes   # ещё и каталог репозитория
+./scripts/uninstall.sh --purge-repo --yes   # полностью, включая каталог
+./scripts/uninstall.sh --dry-run       # только показать, что будет удалено
 ```
 
 Удаляет контейнеры, сети и named volume'ы проекта, образы `agentport-*` и
@@ -782,7 +790,8 @@ make check-auth # Caddy → auth-proxy → Authelia, тема и 2FA
 make check-cert # диагностика сертификата: issuer/SAN, CA в системе/NSS
 make reset-2fa  # сбросить TOTP (бэкап БД), привязать заново
 make recover-2fa # вход без старого телефона (USER=...)
-make uninstall  # полностью удалить agentport
+make uninstall  # удалить стек и данные (репозиторий остаётся)
+make purge      # полностью, включая каталог репозитория
 ```
 
 CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --check`.

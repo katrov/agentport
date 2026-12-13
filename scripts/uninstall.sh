@@ -117,7 +117,7 @@ fi
 # 5. сгенерированные файлы
 for f in .env .env-apply.log tools.conf \
          authelia/configuration.yml authelia/users_database.yml authelia/db.sqlite3 \
-         authelia/notifications.txt portal/hosts.js ssh/authorized_keys; do
+         authelia/notifications.txt authelia/*.bak.* portal/hosts.js ssh/authorized_keys; do
   [ -e "$f" ] && run rm -f "$f"
 done
 if [ "$KEEP_BACKUPS" != 1 ] && [ -d backups ]; then
