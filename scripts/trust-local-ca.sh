@@ -3,6 +3,7 @@
 # системное хранилище и /etc/hosts — через sudo (только они требуют root).
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
+. scripts/lib/platform.sh
 if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev/null 2>&1; then
   exec sudo -E bash "$0" "$@"
 fi
@@ -31,6 +32,24 @@ copy_ca_from_volume() {
     cat /data/caddy/pki/authorities/local/root.crt > "$dest" 2>/dev/null || return 1
   [ -s "$dest" ]
 }
+
+# macOS/Windows: системное хранилище, NSS и hosts через адаптеры.
+if [ "$(agentport_os)" != linux ] && [ "$(agentport_os)" != wsl ]; then
+  if [ -z "$CA_IN" ]; then
+    CA_IN="$(mktemp)"
+    copy_ca "$CA_IN"
+  fi
+  CA="$CA_IN"
+  trap 'rm -f "$CA"' EXIT
+  agentport_trust_ca "$CA" || { echo "Не удалось добавить CA в системное хранилище." >&2; exit 1; }
+  agentport_nss_trust "$CA" || true
+  agentport_hosts_add "$DOMAIN" || echo "WARN: hosts не обновлён." >&2
+  echo "CA установлен ($(agentport_os)). Перезапусти браузер."
+  if [ "$(agentport_os)" != windows ]; then
+  bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true
+fi
+  exit 0
+fi
 
 copy_ca() {
   local dest="$1"
@@ -291,4 +310,6 @@ echo "CA установлен частично: system=$SYSTEM_OK nss=$NSS_OK" >
 echo "Закрой Chrome/Firefox и повтори: ./scripts/trust-local-ca.sh $DOMAIN" >&2
 exit 1
 
-bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true
+if [ "$(agentport_os)" != windows ]; then
+  bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true
+fi

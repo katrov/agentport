@@ -32,6 +32,22 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
+## Платформы и архитектура
+
+- **Linux** — основной таргет (первый класс).
+- **WSL2** — Linux-путь внутри Windows, Docker Desktop.
+- **macOS / Windows** — через Docker Desktop: контейнеры те же, но host-адаптеры
+  (`scripts/lib/platform.sh`) ставят CA в Keychain (macOS) или Root store
+  (`certutil`, Windows), правят hosts через `powershell`, открывают URL нативно.
+- **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS/Windows
+  используйте нативные Cursor/VS Code и SSH, либо `code-server` в браузере.
+- `install.sh --doctor` / `make doctor` — проверка Docker/Compose, `.env`,
+  контейнеров, портов, hosts, CA.
+
+Слои: **host-адаптер** (platform.sh) → **Docker/Compose** → **Caddy + auth-proxy +
+Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **агенты**;
+данные — в volume'ах (`agenthome`, `workspace`, `caddy_data`).
+
 ## Качество и тесты
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile` (включая

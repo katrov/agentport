@@ -29,6 +29,10 @@ for arg in "$@"; do
   esac
 done
 
+if [ "${1:-}" = "--doctor" ]; then
+  exec ./scripts/doctor.sh
+fi
+
 if [ "${AGENTPORT_ELEVATED:-0}" != 1 ] && [ "$(id -u)" -ne 0 ] && [ "$DRY_RUN" != 1 ]; then
   if command -v sudo >/dev/null 2>&1; then
     exec sudo -E env AGENTPORT_ELEVATED=1 FORCE="${FORCE:-0}" BUILD="${BUILD:-0}" HERMES="${HERMES:-0}" bash "$0" "$@"
@@ -517,4 +521,6 @@ if [ "$GUI" != 1 ]; then
 fi
 
 # Файлы репозитория — пользователю, иначе следующий git pull упадёт на root-файлах.
-bash "$(dirname "$0")/scripts/fix-perms.sh" >/dev/null 2>&1 || true
+if [ "$(agentport_os)" != windows ]; then
+  bash "$(dirname "$0")/scripts/fix-perms.sh" >/dev/null 2>&1 || true
+fi
