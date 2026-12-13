@@ -11,6 +11,8 @@
    Сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop),
    `net_auth` (internal), `net_power` (internal).
 4. **Shell** — ttyd → agent-launcher → tmux (claude/codex/...); API `/api/sessions`.
+   ttyd `?arg=<tool>&arg=<session>`; tmux-сессии `<tool>`/`<tool>-N`; sessions API
+   валидирует имена экземпляров и умеет start/kill/send по каждой.
 5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
    `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`; общий `app.css`.
 6. **Агенты** — CLI в shell, GUI (desktop/XFCE), DSH, Hermes, code-server.

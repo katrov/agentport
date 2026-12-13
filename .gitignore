@@ -49,3 +49,4 @@ theme-preview/
 node_modules/
 .venv/
 venv/
+.preview/

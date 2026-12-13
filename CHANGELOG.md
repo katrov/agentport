@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Несколько экземпляров CLI-агентов: второй `?arg` (claude-2), «＋» и чипы сессий
+  в сайдбаре, kill, сохранение панелей; sessions API принимает имена экземпляров.
+
 - Безопасность: сегментация сетей (edge/front/auth/power), shell изолирован от
   Authelia/files/code; power без монтирования всего репозитория + лимиты/healthcheck;
   code/files caps; caddy ждёт healthy-зависимости.

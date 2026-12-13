@@ -4,20 +4,29 @@
 set -e
 
 tool="${1:-shell}"
+# Второй ?arg=<session> — имя tmux-сессии, чтобы один инструмент
+# мог работать в нескольких экземплярах (claude, claude-2, ...).
+session="${2:-}"
+case "$session" in
+  ""|*[!A-Za-z0-9-]*) session="" ;;
+esac
 
 case "$tool" in
   shell)
     exec tmux new -A -s shell
     ;;
   claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|gigachat|opencode|omp)
-    # -A: если сессия уже есть — подключиться к ней, а не создавать новую.
+    # -A: если сессия с таким именем есть — подключиться к ней.
+    # Имя = второй arg (claude-2) или инструмент (claude).
     # Без "exec bash": если агент упал/вышел/Ctrl+C — сессия закрывается,
     # ttyd показывает Connection closed, а не голый терминал.
-    exec tmux new -A -s "$tool" "bash -lc '$tool'"
+    session="${session:-$tool}"
+    exec tmux new -A -s "$session" "bash -lc '$tool'"
     ;;
   hermes)
     # --native: вывод в обычный скроллбек, чтобы работало колесо и тач
-    exec tmux new -A -s hermes "bash -lc 'hermes chat --tui --native'"
+    session="${session:-hermes}"
+    exec tmux new -A -s "$session" "bash -lc 'hermes chat --tui --native'"
     ;;
   *)
     echo "Неизвестный инструмент: $tool"

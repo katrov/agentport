@@ -20,6 +20,7 @@ PUT  /upload?name=file.txt      -> загрузить файл в /workspace
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -49,6 +50,20 @@ ALLOWED = {
     "claude", "codex", "qwen", "dsh", "cursor-agent", "kimi",
     "devin", "agy", "glm", "opencode", "omp", "hermes", "shell",
 }
+
+
+def session_base(name):
+    """База инструмента для экземпляра: claude-2 -> claude."""
+    if name in BINARIES:
+        return name
+    base = re.sub(r"-\d+$", "", name)
+    return base if base in BINARIES else None
+
+
+def session_ok(name):
+    if not name or len(name) > 64 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+        return False
+    return session_base(name) is not None
 
 # Только фиксированные клавиши, без произвольного текста.
 SEND_KEYS = {
@@ -312,10 +327,11 @@ def start_session(name, resume=False):
     if name in running_sessions():
         return
     clear_status(name)
-    tool = RESUME.get(name) if resume else None
+    base = session_base(name) or name
+    tool = RESUME.get(base) if resume else None
     if not tool:
-        tool = BINARIES.get(name, name)
-    cmd = "bash -lc '" + tool + "; exec bash'"
+        tool = BINARIES.get(base, base)
+    cmd = "bash -lc '" + tool + "'"
     tmux("new-session", "-d", "-s", name, cmd)
     _audit("start", f"name={name} resume={1 if resume else 0}")
     emit("start", {"name": name, "resume": bool(resume)})
@@ -575,7 +591,7 @@ class Handler(BaseHTTPRequestHandler):
 
         q = parse_qs(url.query)
         name = (q.get("name") or [""])[0]
-        if name not in ALLOWED:
+        if not session_ok(name):
             self._send({"status": "error", "message": "unknown agent"}, 400)
             return
 

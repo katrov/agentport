@@ -466,6 +466,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   const WS_LAYOUT_KEY = "agentport:ws-layout";
   const WS_COL_KEY = "agentport:ws-col";
   const WS_ROW_KEY = "agentport:ws-row";
+  const WS_PANES_KEY = "agentport:ws-panes";
+  const WS_ACTIVE_KEY = "agentport:ws-active";
 
   const wsTools = new Map();
   for (const [id, name, hint] of cliTools) {
@@ -503,12 +505,46 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsPaneEls = [];
   let wsActivePane = 0;
   let wsActive = null;
+  let wsActiveSession = null;
 
   function wsIsOn(tool) {
     if (!tool) return false;
-    return tool.kind === "cli"
-      ? (wsStatus.sessions || []).includes(tool.id)
-      : !!wsStatus.services[tool.service];
+    if (tool.kind === "cli") return wsToolSessions(tool).length > 0;
+    return !!wsStatus.services[tool.service];
+  }
+
+  function wsIsSessionOn(session) {
+    return !!(session && (wsStatus.sessions || []).includes(session));
+  }
+
+  function wsToolSessions(tool) {
+    if (!tool || tool.kind !== "cli") return [];
+    return (wsStatus.sessions || [])
+      .filter((s) => s === tool.id || s.startsWith(tool.id + "-"))
+      .sort((a, b) => {
+        if (a === tool.id) return -1;
+        if (b === tool.id) return 1;
+        return a.localeCompare(b, undefined, {numeric: true});
+      });
+  }
+
+  function wsSessionLabel(tool, session) {
+    if (!tool || !session || session === tool.id) return "";
+    return session.slice(tool.id.length + 1);
+  }
+
+  function wsToolHref(tool, session) {
+    if (!tool) return "";
+    if (tool.kind !== "cli") return tool.href;
+    const s = session || tool.session || tool.id;
+    return s === tool.id ? tool.href : tool.href + "&arg=" + encodeURIComponent(s);
+  }
+
+  function parsePaneKey(value) {
+    if (!value) return null;
+    const i = value.indexOf("#");
+    if (i < 0) return { toolKey: value, session: null };
+    return { toolKey: value.slice(0, i), session: value.slice(i + 1) };
   }
 
   function wsLayoutButtons() {
@@ -544,9 +580,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       event.stopPropagation();
       const slot = wsPanes[i];
       const frame = wsPaneEls[i] && wsPaneEls[i].iframe;
-      if (!slot || !slot.key || !frame) return;
+      if (!slot || !frame) return;
       frame.src = "about:blank";
-      wsOpenTool(slot.key);
+      wsOpenTool(slot.toolKey, slot.session);
     });
     head.append(name, reload, close);
     const body = document.createElement("div");
@@ -629,26 +665,25 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsSetLayout(n) {
     if (n === wsLayout) return;
-    const keep = wsPanes.filter(Boolean).map((p) => p.key).slice(0, n);
+    const keep = wsPanes.filter(Boolean).slice(0, n);
     wsLayout = n;
     localStorage.setItem(WS_LAYOUT_KEY, n);
     wsLayoutButtons();
     wsBuildPanes();
-    keep.forEach((key, i) => {
-      const tool = wsTools.get(key);
-      if (tool) wsPanes[i] = { key, tool };
-    });
+    keep.forEach((slot, i) => { wsPanes[i] = slot; });
     if (wsActivePane >= n) wsActivePane = 0;
-    wsActive = wsPanes[wsActivePane] ? wsPanes[wsActivePane].tool : null;
+    const slot = wsPanes[wsActivePane];
+    wsActive = slot ? slot.tool : null;
+    wsActiveSession = slot ? slot.session : null;
+    renderInstances();
     wsSyncPanes();
     updateActiveChrome();
+    wsSavePanes();
   }
 
   function wsSyncPanes() {
     const box = document.getElementById("ws-panes");
     const any = wsPanes.slice(0, wsLayout).some(Boolean);
-    // Сначала показываем контейнер: ttyd в iframe должен получить финальную ширину,
-    // иначе xterm.fit() считает cols по скрытому (нулевому) iframe.
     document.getElementById("ws-empty").hidden = any;
     box.hidden = !any;
     box.dataset.layout = String(wsLayout);
@@ -665,7 +700,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         continue;
       }
       const tool = slot.tool;
-      el.name.textContent = tool.name;
+      const inst = wsSessionLabel(tool, slot.session);
+      el.name.textContent = tool.name + (inst ? " · " + inst : "");
       if (tool.service && !wsIsOn(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
         el.empty.textContent = "Сервис не запущен — нажми «Включить»";
@@ -673,18 +709,19 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         continue;
       }
       el.empty.hidden = true;
+      const href = wsToolHref(tool, slot.session);
       if (!el.iframe) {
         const iframe = document.createElement("iframe");
         iframe.className = "ws-pane__frame";
-        iframe.dataset.key = tool.key;
-        iframe.src = tool.href;
+        iframe.dataset.key = slot.key;
+        iframe.src = href;
         iframe.allow = "clipboard-read; clipboard-write; fullscreen";
         iframe.referrerPolicy = "same-origin";
         el.body.appendChild(iframe);
         el.iframe = iframe;
-      } else if (el.iframe.dataset.key !== tool.key) {
-        el.iframe.dataset.key = tool.key;
-        el.iframe.src = tool.href;
+      } else if (el.iframe.dataset.key !== slot.key) {
+        el.iframe.dataset.key = slot.key;
+        el.iframe.src = href;
       }
     }
   }
@@ -692,33 +729,96 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function wsActivatePane(i) {
     if (i < 0 || i >= wsLayout) return;
     wsActivePane = i;
-    wsActive = wsPanes[i] ? wsPanes[i].tool : null;
+    const slot = wsPanes[i];
+    wsActive = slot ? slot.tool : null;
+    wsActiveSession = slot ? slot.session : null;
     document.querySelectorAll(".ws-item").forEach((el) => {
       el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
     });
+    renderInstances();
     wsSyncPanes();
     updateActiveChrome();
+    wsSavePanes();
   }
 
-  function wsOpenTool(key) {
-    const tool = wsTools.get(key);
+  function wsSavePanes() {
+    try {
+      const data = wsPanes.slice(0, wsLayout).map((p) => p ? { tool: p.toolKey, session: p.session } : null);
+      localStorage.setItem(WS_PANES_KEY, JSON.stringify(data));
+      localStorage.setItem(WS_ACTIVE_KEY, String(wsActivePane));
+    } catch (e) { /* localStorage может быть недоступен */ }
+  }
+
+  function wsRestorePanes() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(WS_PANES_KEY) || "null"); } catch (e) { return 0; }
+    if (!Array.isArray(saved)) return 0;
+    let n = 0;
+    saved.slice(0, wsLayout).forEach((item, i) => {
+      if (!item || !item.tool) return;
+      const tool = wsTools.get(item.tool);
+      if (!tool) return;
+      const session = tool.kind === "cli" ? (item.session || tool.session || tool.id) : null;
+      const key = tool.kind === "cli" ? item.tool + "#" + session : item.tool;
+      wsPanes[i] = { key, toolKey: item.tool, tool, session };
+      n++;
+    });
+    if (n) {
+      const active = Number(localStorage.getItem(WS_ACTIVE_KEY) || 0);
+      wsActivePane = Number.isInteger(active) && active >= 0 && active < wsLayout ? active : 0;
+      if (!wsPanes[wsActivePane]) wsActivePane = wsPanes.findIndex(Boolean);
+      if (wsActivePane < 0) wsActivePane = 0;
+    }
+    return n;
+  }
+
+  function wsOpenTool(toolKey, session) {
+    const tool = wsTools.get(toolKey);
     if (!tool) return;
     if (!wsPanesBuilt) wsBuildPanes();
+    const sess = tool.kind === "cli" ? (session || tool.session || tool.id) : null;
+    const key = tool.kind === "cli" ? toolKey + "#" + sess : toolKey;
     let idx = wsPanes.findIndex((p) => p && p.key === key);
     if (idx < 0) {
       idx = wsPanes.findIndex((p) => !p);
       if (idx < 0) idx = wsActivePane;
-      wsPanes[idx] = { key, tool };
+      wsPanes[idx] = { key, toolKey, tool, session: sess };
     }
     wsActivePane = idx;
     wsActive = tool;
+    wsActiveSession = sess;
     localStorage.setItem(WS_LAST_KEY, key);
     document.querySelectorAll(".ws-item").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.key === key);
+      el.classList.toggle("is-active", el.dataset.key === toolKey);
     });
+    renderInstances();
     wsSyncPanes();
     updateActiveChrome();
+    wsSavePanes();
     document.body.classList.remove("ws-mobile-open");
+  }
+
+  function wsNewSession(tool) {
+    const live = wsToolSessions(tool);
+    let session = tool.id;
+    if (live.includes(session)) {
+      let n = 2;
+      while (live.includes(tool.id + "-" + n)) n++;
+      session = tool.id + "-" + n;
+    }
+    wsOpenTool(tool.key, session);
+    wsToast("Новый экземпляр: " + tool.name + " · " + session);
+  }
+
+  async function wsKillSession(session) {
+    if (!confirm("Завершить " + session + "?")) return;
+    try {
+      await fetch("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST"});
+      wsToast("Сессия " + session + " завершена");
+    } catch (e) {
+      wsToast("Не удалось завершить сессию");
+    }
+    refreshSessions();
   }
 
   function wsClosePane(i) {
@@ -727,8 +827,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsPanes[0] = null;
       wsActivePane = 0;
       wsActive = null;
+      wsActiveSession = null;
+      renderInstances();
       wsSyncPanes();
       updateActiveChrome();
+      wsSavePanes();
       return;
     }
     const remaining = wsPanes.filter((_, idx) => idx !== i).slice(0, wsLayout - 1);
@@ -744,17 +847,67 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsActivePane = next >= 0 ? next : 0;
     }
     if (wsActivePane >= wsLayout) wsActivePane = 0;
-    wsActive = wsPanes[wsActivePane] ? wsPanes[wsActivePane].tool : null;
+    const slot = wsPanes[wsActivePane];
+    wsActive = slot ? slot.tool : null;
+    wsActiveSession = slot ? slot.session : null;
     document.querySelectorAll(".ws-item").forEach((el) => {
       el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
     });
+    renderInstances();
     wsSyncPanes();
     updateActiveChrome();
+    wsSavePanes();
     wsToast("Панель закрыта");
+  }
+
+  function renderInstances() {
+    document.querySelectorAll(".ws-tool").forEach((row) => {
+      const tool = wsTools.get(row.dataset.tool);
+      const box = row.querySelector(".ws-instances");
+      if (!tool || !box) return;
+      const sessions = wsToolSessions(tool);
+      box.hidden = !sessions.length;
+      box.textContent = "";
+      sessions.forEach((session) => {
+        const chip = document.createElement("span");
+        chip.className = "ws-chip";
+        chip.dataset.session = session;
+        if (wsActive && wsActive.key === tool.key && wsActiveSession === session) {
+          chip.classList.add("is-active");
+        }
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "ws-chip__open";
+        const dot = document.createElement("span");
+        dot.className = "ws-chip__dot";
+        const info = wsStatus.statuses ? wsStatus.statuses[session] : null;
+        const state = info ? info.state : "";
+        dot.classList.toggle("is-on", wsIsSessionOn(session));
+        dot.dataset.state = state;
+        const label = document.createElement("span");
+        label.className = "ws-chip__label";
+        label.textContent = session === tool.id ? "1" : session.slice(tool.id.length + 1);
+        label.title = session + (state ? " · " + (STATUS_LABEL[state] || state) : "");
+        open.append(dot, label);
+        open.addEventListener("click", () => wsOpenTool(tool.key, session));
+        const kill = document.createElement("button");
+        kill.type = "button";
+        kill.className = "ws-chip__kill";
+        kill.textContent = "×";
+        kill.title = "Завершить экземпляр " + session;
+        kill.addEventListener("click", (event) => {
+          event.stopPropagation();
+          wsKillSession(session);
+        });
+        chip.append(open, kill);
+        box.appendChild(chip);
+      });
+    });
   }
 
   function updateActiveChrome() {
     const t = wsActive;
+    const session = t && t.kind === "cli" ? wsActiveSession : null;
     const badge = document.getElementById("ws-badge");
     const power = document.getElementById("ws-power");
     const open = document.getElementById("ws-open");
@@ -770,10 +923,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       return;
     }
     close.hidden = false;
-    const on = wsIsOn(t);
+    const on = t.kind === "cli" ? wsIsSessionOn(session) : wsIsOn(t);
     badge.hidden = false;
     badge.classList.toggle("is-off", !on);
-    const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[t.id] : null;
+    const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[session] : null;
     const stLabel = stInfo ? (STATUS_LABEL[stInfo.state] || "") : "";
     document.getElementById("ws-badge-text").textContent = on
       ? (stLabel ? "запущено · " + stLabel : "запущено")
@@ -783,15 +936,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     power.hidden = !powerable;
     power.textContent = on ? "Выключить" : "Включить";
     open.hidden = false;
-    open.href = t.href;
+    open.href = wsToolHref(t, session);
 
     const isCli = t.kind === "cli";
     document.getElementById("ws-output").hidden = !isCli;
     document.getElementById("ws-upload-label").hidden = !isCli;
     document.getElementById("ws-keys").classList.toggle("is-on", isCli);
     document.getElementById("ws-app-title").textContent = t.name;
+    const inst = session ? wsSessionLabel(t, session) : "";
     document.getElementById("ws-app-sub").textContent = t.kind === "cli"
-      ? "tmux-сессия · " + t.hint
+      ? "tmux-сессия" + (inst ? " · экземпляр " + inst : "") + " · " + t.hint
       : t.hint;
   }
 
@@ -817,6 +971,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         dot.title = STATUS_LABEL[state] || "";
       }
     });
+    renderInstances();
     filterWorkspace();
     wsSyncPanes();
     updateActiveChrome();
@@ -824,11 +979,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function filterWorkspace() {
     const q = wsQuery.trim().toLowerCase();
-    document.querySelectorAll(".ws-item").forEach((el) => {
-      const tool = wsTools.get(el.dataset.key);
+    document.querySelectorAll(".ws-tool").forEach((row) => {
+      const tool = wsTools.get(row.dataset.tool);
+      const item = row.querySelector(".ws-item");
       const text = tool ? (tool.name + " " + tool.hint).toLowerCase() : "";
-      const missing = el.dataset.missing === "1";
-      el.hidden = missing || (!!q && !text.includes(q));
+      const missing = item && item.dataset.missing === "1";
+      row.hidden = !!missing || (!!q && !text.includes(q));
     });
   }
 
@@ -852,6 +1008,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       keys.forEach((key) => {
         const tool = wsTools.get(key);
         if (!tool) return;
+        const row = document.createElement("div");
+        row.className = "ws-tool";
+        row.dataset.tool = key;
         const b = document.createElement("button");
         b.type = "button";
         b.className = "ws-item";
@@ -861,7 +1020,24 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
           '<span class="ws-item__label">' + tool.name + '</span>' +
           '<span class="ws-dot"></span>';
         b.addEventListener("click", () => wsOpenTool(key));
-        wrap.appendChild(b);
+        row.appendChild(b);
+        if (tool.kind === "cli" && tool.id !== "shell") {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.className = "ws-new";
+          add.textContent = "＋";
+          add.title = "Новый экземпляр " + tool.name;
+          add.addEventListener("click", (event) => {
+            event.stopPropagation();
+            wsNewSession(tool);
+          });
+          row.appendChild(add);
+        }
+        const inst = document.createElement("div");
+        inst.className = "ws-instances";
+        inst.hidden = true;
+        row.appendChild(inst);
+        wrap.appendChild(row);
       });
       nav.appendChild(wrap);
     });
@@ -871,14 +1047,24 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     document.body.dataset.view = "workspace";
     buildWorkspace();
     if (!wsPanesBuilt) wsBuildPanes();
-    if (!wsPanes.some(Boolean)) {
-      const last = localStorage.getItem(WS_LAST_KEY);
-      if (last && wsTools.has(last)) {
-        wsOpenTool(last);
+    const restored = wsRestorePanes();
+    if (!restored) {
+      const last = parsePaneKey(localStorage.getItem(WS_LAST_KEY));
+      if (last && wsTools.has(last.toolKey)) {
+        wsOpenTool(last.toolKey, last.session);
       } else {
         document.getElementById("ws-empty").hidden = false;
         document.getElementById("ws-panes").hidden = true;
       }
+    } else {
+      const slot = wsPanes[wsActivePane];
+      wsActive = slot ? slot.tool : null;
+      wsActiveSession = slot ? slot.session : null;
+      document.getElementById("ws-empty").hidden = true;
+      document.getElementById("ws-panes").hidden = false;
+      renderInstances();
+      wsSyncPanes();
+      updateActiveChrome();
     }
     document.body.classList.remove("ws-mobile-open");
   }
@@ -898,9 +1084,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   async function wsSendKey(key) {
-    if (!wsActive || wsActive.kind !== "cli") return;
+    if (!wsActive || wsActive.kind !== "cli" || !wsActiveSession) return;
     try {
-      await fetch("/api/sessions/send?name=" + encodeURIComponent(wsActive.id) +
+      await fetch("/api/sessions/send?name=" + encodeURIComponent(wsActiveSession) +
         "&key=" + encodeURIComponent(key), {method: "POST"});
     } catch (e) {
       wsToast("Не удалось отправить клавишу");
@@ -993,10 +1179,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   wsKeysObserver.observe(wsKeys, { attributes: true, attributeFilter: ["class"] });
   wsKeysApply(wsKeysPos);
   document.getElementById("ws-output").addEventListener("click", async () => {
-    if (!wsActive || wsActive.kind !== "cli") return;
+    if (!wsActive || wsActive.kind !== "cli" || !wsActiveSession) return;
     try {
       const res = await fetch("/api/sessions/capture?name=" +
-        encodeURIComponent(wsActive.id) + "&lines=3000", {cache: "no-store"});
+        encodeURIComponent(wsActiveSession) + "&lines=3000", {cache: "no-store"});
       const data = await res.json();
       wsOutputRaw = data.output || "";
       document.getElementById("ws-output-search").value = "";
@@ -1066,12 +1252,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   document.getElementById("ws-power").addEventListener("click", async () => {
     const t = wsActive;
     if (!t) return;
-    const on = wsIsOn(t);
     try {
       if (t.kind === "cli") {
+        const session = wsActiveSession || t.id;
+        const on = wsIsSessionOn(session);
         await fetch("/api/sessions/" + (on ? "kill" : "start") +
-          "?name=" + encodeURIComponent(t.id), {method: "POST"});
+          "?name=" + encodeURIComponent(session), {method: "POST"});
       } else {
+        const on = wsIsOn(t);
         await fetch("/api/power?service=" + encodeURIComponent(t.service) +
           "&action=" + (on ? "stop" : "start"), {method: "POST"});
       }

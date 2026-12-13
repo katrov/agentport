@@ -109,6 +109,20 @@ class SessionsApiTest(unittest.TestCase):
             [s["endpoint"] for s in self.api._load_subs()], ["https://x", "https://y"]
         )
 
+    def test_session_ok_multiple_instances(self):
+        self.assertTrue(self.api.session_ok("claude"))
+        self.assertTrue(self.api.session_ok("claude-2"))
+        self.assertTrue(self.api.session_ok("cursor-agent-3"))
+        self.assertFalse(self.api.session_ok("claude-2-3"))
+        self.assertFalse(self.api.session_ok("rm -rf"))
+
+    def test_start_instance_uses_base_tool(self):
+        calls = []
+        with mock.patch.object(self.api, "tmux", side_effect=lambda *a: calls.append(a)), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("claude-2")
+        self.assertIn(("new-session", "-d", "-s", "claude-2", "bash -lc 'claude'"), calls)
+
 
 if __name__ == "__main__":
     unittest.main()

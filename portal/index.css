@@ -379,6 +379,43 @@
   .ws-dot[data-state="working"] { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
   .ws-dot[data-state="waiting"] { background: #f0a35e; box-shadow: 0 0 0 2px rgba(240,163,94,.25); }
   .ws-dot[data-state="done"] { background: #5a5a64; }
+  .ws-tool { display: flex; flex-wrap: wrap; align-items: center; }
+  .ws-tool .ws-item { flex: 1 1 auto; width: auto; min-width: 0; }
+  .ws-new {
+    flex: 0 0 auto; width: 22px; height: 22px; margin-left: 2px; padding: 0;
+    border: 0; border-radius: 3px; background: transparent; color: var(--muted);
+    font: .8rem var(--font); cursor: pointer; opacity: .7;
+  }
+  .ws-new:hover { background: var(--panel); color: var(--ink); opacity: 1; }
+  .ws-instances {
+    display: flex; flex-wrap: wrap; gap: 4px; width: 100%;
+    padding: 0 10px 6px 40px;
+  }
+  .ws-instances[hidden] { display: none; }
+  .ws-chip {
+    display: inline-flex; align-items: center; gap: 2px;
+    border: 1px solid #45454e; border-radius: 3px; background: #2b2b31;
+  }
+  .ws-chip.is-active { border-color: var(--accent); }
+  .ws-chip__open {
+    display: inline-flex; align-items: center; gap: 4px;
+    border: 0; background: transparent; color: var(--muted);
+    font: .68rem var(--font); padding: 2px 4px 2px 5px; cursor: pointer;
+  }
+  .ws-chip__open:hover { color: var(--ink); }
+  .ws-chip__dot { width: 6px; height: 6px; border-radius: 50%; background: #6b6b75; }
+  .ws-chip__dot.is-on { background: var(--accent); }
+  .ws-chip__dot[data-state="waiting"] { background: #f0a35e; }
+  .ws-chip__dot[data-state="working"] { background: var(--accent); }
+  .ws-chip__label { min-width: 8px; text-align: center; }
+  .ws-chip__kill {
+    width: 18px; height: 18px; padding: 0; margin-right: 2px;
+    border: 0; background: transparent; color: #8a8a95;
+    font: .8rem var(--font); line-height: 1; cursor: pointer;
+  }
+  .ws-chip__kill:hover { color: #ff9c9c; }
+  body.ws-collapsed .ws-new, body.ws-collapsed .ws-instances { display: none; }
+
   body.ws-collapsed .ws-item { justify-content: center; padding: 10px 0; }
   body.ws-collapsed .ws-item__label, body.ws-collapsed .ws-dot { display: none; }
   body.ws-collapsed .ws-item.is-active::before { left: -8px; }
