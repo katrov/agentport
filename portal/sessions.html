@@ -134,9 +134,10 @@
   <h2 id="stopped-title">Не запущены</h2>
   <div class="rows" id="stopped"></div>
 
-  <footer>Открыть сессию можно в workspace; там же вывод и клавиши.</footer>
+  <footer>Открыть сессию можно в новой вкладке; tmux-сессия продолжит работать.</footer>
 </main>
 
+<script src="/hosts.js"></script>
 <script>
   const API = "/api/sessions";
   const TOOLS = {
@@ -234,7 +235,9 @@
     if (running) {
       const a = document.createElement("a");
       a.className = "btn btn--sm";
-      a.href = "/?view=workspace&app=cli:" + encodeURIComponent(name);
+      a.href = HOSTS.cli + "?arg=" + encodeURIComponent(name);
+      a.target = "_blank";
+      a.rel = "noopener";
       a.textContent = "Открыть";
       acts.append(a);
       const b = document.createElement("button");
