@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- macOS/Apple Silicon: multi-arch образы `shell`, `shell-hermes`, `power`
+  (linux/amd64 + linux/arm64); `desktop` — amd64 (IDEs x64), webtop — multi-arch.
+
 - API: rate limit (60/мин power/git/projects, 300/мин sessions) и HTTP-таймаут 15s;
   превышение — 429.
 

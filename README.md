@@ -39,6 +39,9 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **macOS / Windows** — через Docker Desktop: контейнеры те же, но host-адаптеры
   (`scripts/lib/platform.sh`) ставят CA в Keychain (macOS) или Root store
   (`certutil`, Windows), правят hosts через `powershell`, открывают URL нативно.
+- **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
+  multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64
+  (Cursor/Antigravity — x64 .deb), база webtop — multi-arch.
 - **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS/Windows
   используйте нативные Cursor/VS Code и SSH, либо `code-server` в браузере.
 - `install.sh --doctor` / `make doctor` — проверка Docker/Compose, `.env`,

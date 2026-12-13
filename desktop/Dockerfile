@@ -2,6 +2,7 @@ FROM lscr.io/linuxserver/webtop:debian-xfce
 
 # 0 — не ставить Cursor/Antigravity (например, на ARM Linux)
 ARG WITH_IDES=1
+ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -14,7 +15,7 @@ RUN sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 
 
 # Cursor — официальный .deb через их API (URL меняется с версией)
 RUN set -eux; \
-    if [ "$WITH_IDES" = "1" ]; then \
+    if [ "$WITH_IDES" = "1" ] && [ "$TARGETARCH" = "amd64" ]; then \
       URL="$(curl -fsSL 'https://www.cursor.com/api/download?platform=linux-x64&releaseTrack=stable' | jq -r .debUrl)"; \
       echo "Cursor: $URL"; \
       curl -fsSL "$URL" -o /tmp/cursor.deb; \
@@ -26,7 +27,7 @@ RUN set -eux; \
 
 # Antigravity IDE — официальный APT-репозиторий
 RUN set -eux; \
-    if [ "$WITH_IDES" = "1" ]; then \
+    if [ "$WITH_IDES" = "1" ] && [ "$TARGETARCH" = "amd64" ]; then \
       mkdir -p /etc/apt/keyrings; \
       curl -fsSL https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg \
         | gpg --dearmor --yes -o /etc/apt/keyrings/antigravity-repo-key.gpg; \
