@@ -46,3 +46,10 @@
   `/var/log/agentport-audit.log` (пользователь — `Remote-User` от Caddy).
 - Authelia cookie: `same_site: lax`; сессия 1h, inactivity 5m — в
   `authelia/configuration.yml.tpl`.
+
+## Лимиты
+
+- Rate limit: 60 запросов/мин (`power`, `git`, `projects`), 300/мин (`sessions`),
+  ключ — `Remote-User` или IP; превышение — 429.
+- HTTP-таймаут обработчика — 15s (медленные клиенты не держат потоки).
+- Таймауты операций: Docker 30s, git clone 600s, tmux 10s.

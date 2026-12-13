@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- API: rate limit (60/мин power/git/projects, 300/мин sessions) и HTTP-таймаут 15s;
+  превышение — 429.
+
 - `power` больше не монтирует raw `docker.sock`: добавлен `docker-socket-proxy`
   с allowlist (containers/start/stop/images/networks/volumes, без exec/build/swarm).
   `power` ходит к Docker по HTTP, compose для env apply — через тот же proxy.

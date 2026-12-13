@@ -278,7 +278,27 @@ def full_status():
 
 # ---------- HTTP ----------
 
+
+RATE_LIMIT = 60
+RATE_WINDOW = 60
+RATE = {}
+RATE_LOCK = threading.Lock()
+
+
+def rate_ok(key):
+    now = time.time()
+    with RATE_LOCK:
+        bucket = RATE.setdefault(key, [])
+        bucket[:] = [t for t in bucket if now - t < RATE_WINDOW]
+        if len(bucket) >= RATE_LIMIT:
+            return False
+        bucket.append(now)
+        return True
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
     def _csrf(self):
         if self.headers.get("X-Agentport") == "1":
             return True
@@ -294,6 +314,13 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def _rate(self):
+        key = self.headers.get("Remote-User") or self.client_address[0]
+        if rate_ok(key):
+            return True
+        self._send({"status": "error", "message": "rate limit"}, 429)
+        return False
+
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -304,6 +331,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):  # noqa: N802
+        if not self._rate():
+            return
         path = urlparse(self.path).path
         if path in ("/", "/api/git", "/api/git/"):
             self._send(full_status())
@@ -311,6 +340,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):  # noqa: N802
+        if not self._rate():
+            return
         if not self._csrf():
             return
         url = urlparse(self.path)

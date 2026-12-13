@@ -474,7 +474,27 @@ def capture_session(name, lines):
     return res.stdout
 
 
+
+RATE_LIMIT = 300
+RATE_WINDOW = 60
+RATE = {}
+RATE_LOCK = threading.Lock()
+
+
+def rate_ok(key):
+    now = time.time()
+    with RATE_LOCK:
+        bucket = RATE.setdefault(key, [])
+        bucket[:] = [t for t in bucket if now - t < RATE_WINDOW]
+        if len(bucket) >= RATE_LIMIT:
+            return False
+        bucket.append(now)
+        return True
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
     protocol_version = "HTTP/1.1"
 
     def _csrf(self):
@@ -491,6 +511,13 @@ class Handler(BaseHTTPRequestHandler):
                 fh.write(line)
         except OSError:
             pass
+
+    def _rate(self):
+        key = self.headers.get("Remote-User") or self.client_address[0]
+        if rate_ok(key):
+            return True
+        self._send({"status": "error", "message": "rate limit"}, 429)
+        return False
 
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode("utf-8")
@@ -537,6 +564,8 @@ class Handler(BaseHTTPRequestHandler):
                     EVENT_SUBSCRIBERS.remove(subscriber)
 
     def do_GET(self):  # noqa: N802
+        if not self._rate():
+            return
         path = urlparse(self.path).path
         if path in ("/", "/api/sessions", "/api/sessions/"):
             self._send(status_payload())
@@ -609,6 +638,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):  # noqa: N802
+        if not self._rate():
+            return
         if not self._csrf():
             return
         url = urlparse(self.path)
@@ -716,6 +747,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status_payload())
 
     def do_PUT(self):  # noqa: N802
+        if not self._rate():
+            return
         if not self._csrf():
             return
         path = urlparse(self.path).path
