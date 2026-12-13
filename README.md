@@ -436,7 +436,9 @@ RHEL/Fedora). Проект рассчитан на Linux.
    cp ~/.ssh/agentport.pub ssh/authorized_keys
    ```
 
-   `ssh/authorized_keys` в `.gitignore` и в образ не попадает.
+   `ssh/authorized_keys` в `.gitignore` и в образ не попадает. В compose `ssh/`
+монтируется в `/opt/ssh:ro`, а entrypoint копирует ключ в writable `~/.ssh`;
+сгенерированные ключи агента живут в `agenthome`.
 
 2. Подними shell с SSH-портом:
 
@@ -844,8 +846,9 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 Отдельный экран `/git.html`:
 
-- выпускает ed25519-ключ в `~/.ssh` контейнера и показывает публичный для копирования;
-- `gh auth login --web` и `glab auth login --device` — device-code, код и ссылка в UI.
+- выпускает ed25519-ключ в `~/.ssh` (agenthome) и показывает публичный для копирования;
+- GitHub: device-code (`gh auth login --web`) или Personal Access Token;
+- GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
 
 Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
 
@@ -908,7 +911,7 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 | POST | `/api/push/subscribe` / `/unsubscribe` | подписки Web Push |
 | PUT | `/upload?name=` | файл в `/workspace` |
 
-**git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/glab`, `POST /auth/cancel`.
+**git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
 
 **power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
 `POST /?service=&action=start|stop`, `POST /sleep`, `GET /api/env`,

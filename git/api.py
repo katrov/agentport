@@ -9,8 +9,9 @@ GET  /                         -> статус: есть ли SSH-ключ, ав
                                   активные device-потоки.
 POST /ssh                      -> выпустить SSH-ключ ed25519 (или вернуть существующий).
                                   ?force=1 — перевыпустить.
-POST /auth/gh                  -> запустить device-flow GitHub CLI, вернуть код и ссылку.
-POST /auth/glab                -> запустить device-flow GitLab CLI, вернуть код и ссылку.
+POST /auth/gh                  -> device-flow GitHub CLI (код и ссылка).
+POST /auth/glab                -> не поддерживается glab 1.53; используй токен.
+POST /auth/token?provider=gh|glab -> вход по готовому токену (gh --with-token / glab --stdin).
 POST /auth/cancel?provider=gh  -> отменить активный поток.
 
 Слушает только внутреннюю сеть compose, снаружи — Caddy + Authelia.
@@ -62,9 +63,9 @@ def parse_flow(lines):
 
 # ---------- команды ----------
 
-def run(cmd, timeout=15, env=None):
+def run(cmd, timeout=15, env=None, input=None):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, input=input)
     except Exception:
         return None
 
@@ -226,28 +227,8 @@ def start_gh_flow(force=False):
         "--git-protocol", "ssh",
         "--web",
         "--skip-ssh-key",
-        "--clipboard=false",
     ]
     state = _start_flow("gh", argv, force=force)
-    _wait_for_code(state)
-    return state, None
-
-
-def start_glab_flow(force=False):
-    if auth_status("glab") and not force:
-        return None, "already"
-    env = dict(os.environ)
-    # Стандартизируем gitlab.com, чтобы `--device` не задавал интерактивных вопросов.
-    env.update({
-        "GITLAB_HOST": GLAB_HOST,
-        "GITLAB_API_HOST": GLAB_HOST,
-        "GITLAB_SSH_HOST": GLAB_HOST,
-        "GLAB_API_PROTOCOL": "https",
-        "GLAB_GIT_PROTOCOL": "ssh",
-        "GLAB_CONTAINER_REGISTRY_DOMAINS": "registry.gitlab.com",
-    })
-    argv = ["glab", "auth", "login", "--hostname", GLAB_HOST, "--device"]
-    state = _start_flow("glab", argv, env=env, force=force)
     _wait_for_code(state)
     return state, None
 
@@ -262,6 +243,25 @@ def cancel_flow(provider):
             pass
         state["done"] = True
         state["error"] = "cancelled by user"
+
+
+def token_login(provider, token):
+    """Логин по готовому токену: gh --with-token / glab --stdin."""
+    token = (token or "").strip()
+    if not token or len(token) > 8192:
+        return False, "пустой или слишком длинный токен"
+    if provider == "gh":
+        r = run(["gh", "auth", "login", "--with-token", "--hostname", GH_HOST,
+                 "--git-protocol", "ssh"], timeout=30, input=token + "\n")
+    else:
+        r = run(["glab", "auth", "login", "--hostname", GLAB_HOST, "--stdin"],
+                timeout=30, input=token + "\n")
+    if r and r.returncode == 0:
+        return True, ""
+    text = ""
+    if r:
+        text = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+    return False, (text[-600:] or "CLI не смог войти по токену")
 
 
 def full_status():
@@ -319,13 +319,38 @@ class Handler(BaseHTTPRequestHandler):
             self._send(full_status())
             return
 
+        if path == "/auth/token":
+            if provider not in ("gh", "glab"):
+                self._send({"ok": False, "error": "bad provider"}, 400)
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length <= 0 or length > 8192:
+                self._send({"ok": False, "error": "bad request"}, 400)
+                return
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                token = str(payload.get("token") or "").strip()
+            except Exception:
+                self._send({"ok": False, "error": "bad json"}, 400)
+                return
+            ok, detail = token_login(provider, token)
+            if ok:
+                self._send({"ok": True, **full_status()})
+            else:
+                self._send({"ok": False, "error": detail}, 400)
+            return
+
         if path in ("/auth/gh", "/auth/glab"):
             kind = "gh" if path.endswith("gh") else "glab"
+            if kind == "glab":
+                self._send({"ok": False,
+                            "error": "glab 1.53 не поддерживает device-code — используй токен GitLab"}, 400)
+                return
             try:
-                if kind == "gh":
-                    _, already = start_gh_flow(force)
-                else:
-                    _, already = start_glab_flow(force)
+                _, already = start_gh_flow(force)
             except FileNotFoundError:
                 self._send({"ok": False, "error": "CLI not installed"}, 500)
                 return

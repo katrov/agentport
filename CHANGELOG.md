@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- git/SSH: GitHub device-flow (убран неверный `--clipboard`), GitLab по токену
+  (glab 1.53 не умеет `--device`), вход по токену для GitHub/GitLab; ssh-ключ
+  пишется в writable `~/.ssh` (compose: `ssh/` → `/opt/ssh`, entrypoint копирует
+  `authorized_keys`).
 - workspace: × закрывает панель, включая пустую (раскладка схлопывается);
   draggable-разделители между панелями, размеры сохраняются.
 - тема Authelia: карточка, логотип и wordmark, аккуратные поля/кнопка, OTP,

@@ -12,7 +12,15 @@ if command -v setfacl >/dev/null 2>&1 && [ -d /workspace ]; then
   find /workspace -type d -exec setfacl -d -m u:1000:rwx {} + 2>/dev/null || true
 fi
 
-# SSH для Cursor Remote SSH — только если смонтирован authorized_keys
+# authorized_keys для Cursor SSH: read-only ssh/ -> writable ~/.ssh.
+# В том же ~/.ssh лежат ключи агента (выпуск через /git.html).
+mkdir -p /root/.ssh
+chmod 700 /root/.ssh
+if [ -f /opt/ssh/authorized_keys ]; then
+  cp /opt/ssh/authorized_keys /root/.ssh/authorized_keys
+  chmod 600 /root/.ssh/authorized_keys
+fi
+
 if [ -s /root/.ssh/authorized_keys ]; then
   mkdir -p /root/.ssh-host /run/sshd
   if [ ! -f /root/.ssh-host/ssh_host_ed25519_key ]; then

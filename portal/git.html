@@ -74,6 +74,13 @@
 
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
   .actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+  .token-row{align-items:stretch}
+  .token{
+    flex:1;min-width:180px;padding:9px 11px;color:var(--ink);background:#3a3a42;
+    border:3px solid var(--line);border-radius:4px;font:inherit;font-size:.9rem;outline:none;
+    box-shadow:inset 2px 2px 0 rgba(0,0,0,.35),inset -2px -2px 0 rgba(255,255,255,.08);
+  }
+  .token:focus{border-color:var(--accent)}
 
   .pubkey{
     width:100%;margin-top:12px;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.78rem;line-height:1.5;
@@ -122,7 +129,7 @@
     </div>
     <a class="btn btn--ghost" href="/">← Назад</a>
   </div>
-  <p class="sub">SSH-ключ для git-операций и вход в GitHub / GitLab CLI. Авторизация идёт по device-code: откройте ссылку в браузере и введите код.</p>
+  <p class="sub">SSH-ключ для git-операций и вход в GitHub / GitLab CLI. GitHub — device-code или токен; GitLab — personal access token.</p>
 </header>
 
 <div class="grass"></div>
@@ -152,6 +159,11 @@
     <div class="actions">
       <button class="btn btn--accent" id="gh-auth" type="button">Авторизоваться</button>
     </div>
+    <div class="actions token-row">
+      <input class="token" id="gh-token" type="password" placeholder="или токен: ghp_… / github_pat_…" autocomplete="off" spellcheck="false">
+      <button class="btn" id="gh-token-btn" type="button">Войти по токену</button>
+    </div>
+    <p class="hint">Токен GitHub: Settings → Developer settings → Personal access tokens. Для classic — scopes <code>repo</code>, <code>read:org</code>.</p>
     <div class="flow" id="gh-flow" hidden>
       <div>Код: <span class="code" id="gh-code"></span></div>
       <div class="url" id="gh-url"></div>
@@ -171,21 +183,11 @@
       <div class="card__title"><span class="dot" id="glab-dot"></span>GitLab</div>
       <span class="status" id="glab-status"></span>
     </div>
-    <div class="actions">
-      <button class="btn btn--accent" id="glab-auth" type="button">Авторизоваться</button>
+    <div class="actions token-row">
+      <input class="token" id="glab-token" type="password" placeholder="токен GitLab: glpat-…" autocomplete="off" spellcheck="false">
+      <button class="btn btn--accent" id="glab-token-btn" type="button">Войти по токену</button>
     </div>
-    <div class="flow" id="glab-flow" hidden>
-      <div>Код: <span class="code" id="glab-code"></span></div>
-      <div class="url" id="glab-url"></div>
-      <div class="actions">
-        <button class="btn" id="glab-copy" type="button">Скопировать код</button>
-        <button class="btn" id="glab-open" type="button">Открыть ссылку</button>
-        <button class="btn btn--ghost" id="glab-cancel" type="button">Отмена</button>
-      </div>
-      <p class="hint">Откройте ссылку, войдите и введите код. Страница обновится сама.</p>
-      <div class="error" id="glab-error" hidden></div>
-      <div class="transcript" id="glab-transcript"></div>
-    </div>
+    <p class="hint">GitLab CLI 1.53 не умеет device-code; нужен Personal Access Token со scopes <code>api</code>, <code>write_repository</code> (Settings → Access Tokens).</p>
   </section>
 
   <footer>Изменения применяются к контейнеру агентов и сохраняются в его home.</footer>
@@ -263,39 +265,35 @@
     const active = !!(f && f.active);
     const finished = !!(f && f.done);
 
+    setDot(dot, active ? "busy" : (info.authed ? "on" : "off"));
     if (active) {
-      setDot(dot, "busy");
       status.textContent = "ожидание подтверждения…";
       status.classList.remove("is-on");
-      btn.textContent = "Перезапустить";
     } else if (info.authed) {
-      setDot(dot, "on");
       status.textContent = info.login ? ("вход: " + info.login) : "авторизован";
       status.classList.add("is-on");
-      btn.textContent = "Переподключить";
     } else {
-      setDot(dot, "off");
       status.textContent = "не авторизован";
       status.classList.remove("is-on");
-      btn.textContent = "Авторизоваться";
+    }
+    if (btn) {
+      btn.textContent = active ? "Перезапустить" : (info.authed ? "Переподключить" : "Авторизоваться");
     }
 
-    // Показываем поток, пока он активен, либо если последний завершился ошибкой.
-    flow.hidden = !(active || (finished && !info.authed));
-
-    if (active) {
-      $(p + "-code").textContent = f.code || "…";
-      $(p + "-url").textContent = f.url || "";
-      $(p + "-open").hidden = !f.url;
-      $(p + "-copy").disabled = !f.code;
-      $(p + "-transcript").textContent = (f.transcript || []).join("\n");
+    // Поток device-code есть только у GitHub; у GitLab — токен.
+    if (flow) {
+      flow.hidden = !(active || (finished && !info.authed));
+      if (active) {
+        $(p + "-code").textContent = f.code || "…";
+        $(p + "-url").textContent = f.url || "";
+        $(p + "-open").hidden = !f.url;
+        $(p + "-copy").disabled = !f.code;
+        $(p + "-transcript").textContent = (f.transcript || []).join("\n");
+      }
     }
-
-    if (f && f.error) {
-      err.hidden = false;
-      err.textContent = "Ошибка: " + f.error;
-    } else {
-      err.hidden = true;
+    if (err) {
+      err.hidden = !(f && f.error);
+      if (f && f.error) err.textContent = "Ошибка: " + f.error;
     }
   }
 
@@ -355,23 +353,39 @@
     doAction(path, btn);
   }
 
+  async function tokenLogin(provider, btn) {
+    const input = $(provider + "-token");
+    const token = (input.value || "").trim();
+    if (!token) { input.focus(); return; }
+    btn.disabled = true;
+    try {
+      const res = await fetch(API + "/auth/token?provider=" + provider, {
+        method: "POST",
+        cache: "no-store",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({token})
+      });
+      const data = await res.json();
+      if (data.ok === false) alert(data.error || "Не удалось войти по токену");
+      else { input.value = ""; render(data); }
+    } catch (e) {
+      alert("Сервис недоступен");
+    } finally {
+      btn.disabled = false;
+      refresh();
+    }
+  }
+
   $("gh-auth").addEventListener("click", (e) => authClick("gh", e.currentTarget));
-  $("glab-auth").addEventListener("click", (e) => authClick("glab", e.currentTarget));
+  $("gh-token-btn").addEventListener("click", (e) => tokenLogin("gh", e.currentTarget));
+  $("glab-token-btn").addEventListener("click", (e) => tokenLogin("glab", e.currentTarget));
 
   $("gh-copy").addEventListener("click", (e) => copyText($("gh-code").textContent, e.currentTarget));
-  $("glab-copy").addEventListener("click", (e) => copyText($("glab-code").textContent, e.currentTarget));
-
   $("gh-open").addEventListener("click", () => {
     const u = $("gh-url").textContent;
     if (u) window.open(u, "_blank", "noopener");
   });
-  $("glab-open").addEventListener("click", () => {
-    const u = $("glab-url").textContent;
-    if (u) window.open(u, "_blank", "noopener");
-  });
-
   $("gh-cancel").addEventListener("click", () => doAction("/auth/cancel?provider=gh", $("gh-cancel")));
-  $("glab-cancel").addEventListener("click", () => doAction("/auth/cancel?provider=glab", $("glab-cancel")));
 
   refresh();
   document.addEventListener("visibilitychange", () => {
