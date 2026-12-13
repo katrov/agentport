@@ -1,25 +1,52 @@
 #!/bin/sh
-# Вход CLI-вкладки: имя инструмента приходит из URL (?arg=claude).
-# Белый список — чтобы через ?arg нельзя было запустить что угодно.
+# Вход CLI-вкладки: ?arg=<tool>&arg=<session>&arg=<project>.
+# Белый список инструментов, имя сессии и slug проекта валидируются.
 set -e
 
 tool="${1:-shell}"
-# Второй ?arg=<session> — имя tmux-сессии, чтобы один инструмент
-# мог работать в нескольких экземплярах (claude, claude-2, ...).
 session="${2:-}"
+project="${3:-}"
+PROJECTS_DIR="${AGENTPORT_PROJECTS:-/workspace/projects}"
+
 case "$session" in
   ""|*[!A-Za-z0-9-]*) session="" ;;
 esac
+case "$project" in
+  ""|*[!a-z0-9-]*) project="" ;;
+esac
+
+dir=""
+if [ -n "$project" ]; then
+  dir="$PROJECTS_DIR/$project"
+  if [ ! -d "$dir" ]; then
+    printf '\nНет проекта: %s\n' "$project"
+    sleep 3
+    exit 1
+  fi
+  set -a
+  if [ -f "$dir/.env.project" ]; then . "$dir/.env.project"; fi
+  set +a
+fi
+
+# Создаёт/подключает сессию, ставит @project и отдаёт её ttyd.
+start() {
+  if [ -n "$dir" ]; then
+    tmux new -A -d -s "$session" -c "$dir" "$1"
+  else
+    tmux new -A -d -s "$session" "$1"
+  fi
+  if [ -n "$project" ]; then
+    tmux set-option -t "$session" @project "$project" 2>/dev/null || true
+  fi
+  exec tmux attach -t "$session"
+}
 
 case "$tool" in
   shell)
-    exec tmux new -A -s shell
+    session="${session:-shell}"
+    start "bash"
     ;;
   claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|gigachat|opencode|omp)
-    # -A: если сессия с таким именем есть — подключиться к ней.
-    # Имя = второй arg (claude-2) или инструмент (claude).
-    # Без "exec bash": если агент упал/вышел/Ctrl+C — сессия закрывается,
-    # ttyd показывает Connection closed, а не голый терминал.
     session="${session:-$tool}"
     if ! tmux has-session -t "$session" 2>/dev/null; then
       count=$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "^${tool}(-[0-9]+)?$" || true)
@@ -29,10 +56,9 @@ case "$tool" in
         exit 1
       fi
     fi
-    exec tmux new -A -s "$session" "bash -lc '$tool'"
+    start "bash -lc '$tool'"
     ;;
   hermes)
-    # --native: вывод в обычный скроллбек, чтобы работало колесо и тач
     session="${session:-hermes}"
     if ! tmux has-session -t "$session" 2>/dev/null; then
       count=$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -cE "^hermes(-[0-9]+)?$" || true)
@@ -42,12 +68,13 @@ case "$tool" in
         exit 1
       fi
     fi
-    exec tmux new -A -s "$session" "bash -lc 'hermes chat --tui --native'"
+    start "bash -lc 'hermes chat --tui --native'"
     ;;
   *)
     echo "Неизвестный инструмент: $tool"
     echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm gigachat opencode omp hermes shell"
     sleep 3
-    exec tmux new -A -s shell
+    session="${session:-shell}"
+    start "bash"
     ;;
 esac

@@ -342,6 +342,14 @@
   .ws-search:focus { border-color: var(--accent); }
   body.ws-collapsed .ws-search { display: none; }
 
+  .ws-project {
+    margin: 8px 10px 0; padding: 7px 9px; width: calc(100% - 20px);
+    background: #3a3a42; color: var(--ink); border: 2px solid var(--line);
+    border-radius: 4px; font: .8rem var(--font-body); outline: none;
+  }
+  .ws-project:focus { border-color: var(--accent); }
+  body.ws-collapsed .ws-project { display: none; }
+
   .ws-nav { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
   .ws-nav::-webkit-scrollbar { width: 8px; }
   .ws-nav::-webkit-scrollbar-thumb { background: #4a4a53; border-radius: 4px; }

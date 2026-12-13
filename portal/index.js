@@ -469,6 +469,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   const WS_PANES_KEY = "agentport:ws-panes";
   const WS_ACTIVE_KEY = "agentport:ws-active";
   const WS_MAX_INSTANCES = 5;
+  const WS_PROJECT_KEY = "agentport:ws-project";
 
   const wsTools = new Map();
   for (const [id, name, hint] of cliTools) {
@@ -495,7 +496,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsBuilt = false;
   let wsPanesBuilt = false;
   let wsQuery = "";
-  let wsStatus = { sessions: [], available: null, services: {}, statuses: {} };
+  let wsStatus = { sessions: [], available: null, services: {}, statuses: {}, projects: [], sessionProjects: {} };
   let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
   if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
   let wsColPct = Number(localStorage.getItem(WS_COL_KEY) || 50);
@@ -507,6 +508,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsActivePane = 0;
   let wsActive = null;
   let wsActiveSession = null;
+  let wsActiveProject = null;
+  let wsProject = localStorage.getItem(WS_PROJECT_KEY) || "";
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -534,11 +537,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return session.slice(tool.id.length + 1);
   }
 
-  function wsToolHref(tool, session) {
+  function wsToolHref(tool, session, project) {
     if (!tool) return "";
     if (tool.kind !== "cli") return tool.href;
     const s = session || tool.session || tool.id;
-    return s === tool.id ? tool.href : tool.href + "&arg=" + encodeURIComponent(s);
+    let url = tool.href;
+    if (project) {
+      url += "&arg=" + encodeURIComponent(s) + "&arg=" + encodeURIComponent(project);
+    } else if (s !== tool.id) {
+      url += "&arg=" + encodeURIComponent(s);
+    }
+    return url;
   }
 
   function parsePaneKey(value) {
@@ -583,7 +592,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const frame = wsPaneEls[i] && wsPaneEls[i].iframe;
       if (!slot || !frame) return;
       frame.src = "about:blank";
-      wsOpenTool(slot.toolKey, slot.session);
+      wsOpenTool(slot.toolKey, slot.session, slot.project);
     });
     head.append(name, reload, close);
     const body = document.createElement("div");
@@ -676,6 +685,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const slot = wsPanes[wsActivePane];
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;
+    wsActiveProject = slot ? slot.project : null;
     renderInstances();
     wsSyncPanes();
     updateActiveChrome();
@@ -702,7 +712,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       }
       const tool = slot.tool;
       const inst = wsSessionLabel(tool, slot.session);
-      el.name.textContent = tool.name + (inst ? " · " + inst : "");
+      el.name.textContent = tool.name + (inst ? " · " + inst : "") + (slot.project ? " · " + slot.project : "");
       if (tool.service && !wsIsOn(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
         el.empty.textContent = "Сервис не запущен — нажми «Включить»";
@@ -710,7 +720,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         continue;
       }
       el.empty.hidden = true;
-      const href = wsToolHref(tool, slot.session);
+      const href = wsToolHref(tool, slot.session, slot.project);
       if (!el.iframe) {
         const iframe = document.createElement("iframe");
         iframe.className = "ws-pane__frame";
@@ -733,6 +743,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const slot = wsPanes[i];
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;
+    wsActiveProject = slot ? slot.project : null;
     document.querySelectorAll(".ws-item").forEach((el) => {
       el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
     });
@@ -744,7 +755,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsSavePanes() {
     try {
-      const data = wsPanes.slice(0, wsLayout).map((p) => p ? { tool: p.toolKey, session: p.session } : null);
+      const data = wsPanes.slice(0, wsLayout).map((p) => p ? { tool: p.toolKey, session: p.session, project: p.project } : null);
       localStorage.setItem(WS_PANES_KEY, JSON.stringify(data));
       localStorage.setItem(WS_ACTIVE_KEY, String(wsActivePane));
     } catch (e) { /* localStorage может быть недоступен */ }
@@ -760,8 +771,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const tool = wsTools.get(item.tool);
       if (!tool) return;
       const session = tool.kind === "cli" ? (item.session || tool.session || tool.id) : null;
+      const project = tool.kind === "cli" ? (item.project !== undefined ? item.project : null) : null;
       const key = tool.kind === "cli" ? item.tool + "#" + session : item.tool;
-      wsPanes[i] = { key, toolKey: item.tool, tool, session };
+      wsPanes[i] = { key, toolKey: item.tool, tool, session, project };
       n++;
     });
     if (n) {
@@ -773,21 +785,25 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return n;
   }
 
-  function wsOpenTool(toolKey, session) {
+  function wsOpenTool(toolKey, session, project) {
     const tool = wsTools.get(toolKey);
     if (!tool) return;
     if (!wsPanesBuilt) wsBuildPanes();
     const sess = tool.kind === "cli" ? (session || tool.session || tool.id) : null;
+    const proj = tool.kind === "cli" ? (project !== undefined ? project : wsProject) : null;
     const key = tool.kind === "cli" ? toolKey + "#" + sess : toolKey;
     let idx = wsPanes.findIndex((p) => p && p.key === key);
     if (idx < 0) {
       idx = wsPanes.findIndex((p) => !p);
       if (idx < 0) idx = wsActivePane;
-      wsPanes[idx] = { key, toolKey, tool, session: sess };
+      wsPanes[idx] = { key, toolKey, tool, session: sess, project: proj };
+    } else {
+      wsPanes[idx].project = proj;
     }
     wsActivePane = idx;
     wsActive = tool;
     wsActiveSession = sess;
+    wsActiveProject = proj;
     localStorage.setItem(WS_LAST_KEY, key);
     document.querySelectorAll(".ws-item").forEach((el) => {
       el.classList.toggle("is-active", el.dataset.key === toolKey);
@@ -811,7 +827,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       while (live.includes(tool.id + "-" + n)) n++;
       session = tool.id + "-" + n;
     }
-    wsOpenTool(tool.key, session);
+    wsOpenTool(tool.key, session, wsProject);
     wsToast("Новый экземпляр: " + tool.name + " · " + session);
   }
 
@@ -833,6 +849,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsActivePane = 0;
       wsActive = null;
       wsActiveSession = null;
+      wsActiveProject = null;
       renderInstances();
       wsSyncPanes();
       updateActiveChrome();
@@ -855,6 +872,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const slot = wsPanes[wsActivePane];
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;
+    wsActiveProject = slot ? slot.project : null;
     document.querySelectorAll(".ws-item").forEach((el) => {
       el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
     });
@@ -898,7 +916,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         const label = document.createElement("span");
         label.className = "ws-chip__label";
         label.textContent = session === tool.id ? "1" : session.slice(tool.id.length + 1);
-        label.title = session + (state ? " · " + (STATUS_LABEL[state] || state) : "");
+        const project = wsStatus.sessionProjects ? wsStatus.sessionProjects[session] : "";
+        label.title = session + (project ? " · " + project : "") + (state ? " · " + (STATUS_LABEL[state] || state) : "");
         open.append(dot, label);
         open.addEventListener("click", () => wsOpenTool(tool.key, session));
         const kill = document.createElement("button");
@@ -919,6 +938,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function updateActiveChrome() {
     const t = wsActive;
     const session = t && t.kind === "cli" ? wsActiveSession : null;
+    const project = t && t.kind === "cli" ? wsActiveProject : null;
     const badge = document.getElementById("ws-badge");
     const power = document.getElementById("ws-power");
     const open = document.getElementById("ws-open");
@@ -947,7 +967,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     power.hidden = !powerable;
     power.textContent = on ? "Выключить" : "Включить";
     open.hidden = false;
-    open.href = wsToolHref(t, session);
+    open.href = wsToolHref(t, session, project);
 
     const isCli = t.kind === "cli";
     document.getElementById("ws-output").hidden = !isCli;
@@ -956,7 +976,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     document.getElementById("ws-app-title").textContent = t.name;
     const inst = session ? wsSessionLabel(t, session) : "";
     document.getElementById("ws-app-sub").textContent = t.kind === "cli"
-      ? "tmux-сессия" + (inst ? " · экземпляр " + inst : "") + " · " + t.hint
+      ? "tmux-сессия" + (project ? " · проект " + project : "") +
+        (inst ? " · экземпляр " + inst : "") + " · " + t.hint
       : t.hint;
   }
 
@@ -966,8 +987,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       sessions: data.sessions || [],
       available: Array.isArray(data.available) ? new Set(data.available) : null,
       services: data.services || {},
-      statuses: data.statuses || {}
+      statuses: data.statuses || {},
+      projects: Array.isArray(data.projects) ? data.projects : [],
+      sessionProjects: data.session_projects || {}
     };
+    wsRenderProjectSelect();
     document.querySelectorAll(".ws-item").forEach((el) => {
       const tool = wsTools.get(el.dataset.key);
       if (!tool) return;
@@ -986,6 +1010,28 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     filterWorkspace();
     wsSyncPanes();
     updateActiveChrome();
+  }
+
+  function wsRenderProjectSelect() {
+    const sel = document.getElementById("ws-project");
+    if (!sel) return;
+    const list = wsStatus.projects || [];
+    if (wsProject && !list.includes(wsProject)) {
+      wsProject = "";
+      localStorage.removeItem(WS_PROJECT_KEY);
+    }
+    sel.replaceChildren();
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "Без проекта";
+    sel.appendChild(none);
+    list.forEach((name) => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      sel.appendChild(option);
+    });
+    sel.value = wsProject;
   }
 
   function filterWorkspace() {
@@ -1281,6 +1327,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   document.getElementById("ws-search").addEventListener("input", (event) => {
     wsQuery = event.target.value;
     filterWorkspace();
+  });
+  document.getElementById("ws-project").addEventListener("change", (event) => {
+    wsProject = event.target.value || "";
+    localStorage.setItem(WS_PROJECT_KEY, wsProject);
   });
 
   buildWorkspace();

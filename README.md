@@ -76,6 +76,26 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 - workspace: ресайз панелей, сохранение раскладки, поиск, статусы, питание,
   открытие в новой вкладке.
 
+## Проекты (MVP)
+
+`workspace/projects/<slug>/` — каталог проекта. Агент стартует в нём (cwd),
+поэтому читает правила проекта: `AGENTS.md` (универсальные), `CLAUDE.md`
+(`@AGENTS.md`), `.cursor/rules`, `.codex/`. Переменные/секреты —
+`.env.project` (в gitignore). В сайдбаре — селектор проекта; URL
+`?arg=claude&arg=claude-2&arg=my-app`; tmux-сессия помечается `@project`,
+чипы/панель показывают проект.
+
+Создать проект — обычный каталог + правила:
+
+```sh
+mkdir -p /workspace/projects/my-app
+cd /workspace/projects/my-app
+printf '# my-app\n\nПравила: ...\n' > AGENTS.md
+printf '@AGENTS.md\n' > CLAUDE.md
+```
+
+![Проекты](docs/preview-projects.png)
+
 ## Портал и страницы
 
 - **Workspace** — единственный режим: слева сайдбар со всеми агентами и приложениями,

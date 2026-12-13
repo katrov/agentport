@@ -131,6 +131,23 @@ class SessionsApiTest(unittest.TestCase):
             self.assertEqual(self.api.instance_count("codex"), 1)
             self.assertEqual(self.api.MAX_INSTANCES, 5)
 
+    def test_project_list_and_session_projects(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "my-app"))
+            os.makedirs(os.path.join(d, "bad name"))
+            with mock.patch.object(self.api, "PROJECTS_DIR", d):
+                self.assertEqual(self.api.project_list(), ["my-app"])
+
+    def test_start_session_with_project(self):
+        calls = []
+        with mock.patch.object(self.api, "tmux", side_effect=lambda *a: calls.append(a)), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("claude-2", project="my-app")
+        expected = ("new-session", "-d", "-s", "claude-2", "-c",
+                    os.path.join(self.api.PROJECTS_DIR, "my-app"), "bash -lc 'claude'")
+        self.assertIn(expected, calls)
+        self.assertIn(("set-option", "-t", "claude-2", "@project", "my-app"), calls)
+
 
 if __name__ == "__main__":
     unittest.main()

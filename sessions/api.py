@@ -83,6 +83,7 @@ SEND_KEYS = {
 }
 
 UPLOAD_DIR = "/workspace"
+PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 MAX_UPLOAD = 200 * 1024 * 1024
 
 CLIPBOARD_FILE = os.environ.get("AGENTPORT_CLIPBOARD", "/root/.agentport/clipboard.txt")
@@ -272,6 +273,29 @@ def session_activity():
     return out
 
 
+def project_list():
+    try:
+        items = os.listdir(PROJECTS_DIR)
+    except OSError:
+        return []
+    out = [name for name in items
+           if re.fullmatch(r"[a-z0-9-]{1,40}", name)
+           and os.path.isdir(os.path.join(PROJECTS_DIR, name))]
+    return sorted(out)
+
+
+def session_projects():
+    res = tmux("list-sessions", "-F", "#{session_name}\t#{@project}")
+    out = {}
+    if res is None or res.returncode != 0:
+        return out
+    for line in res.stdout.splitlines():
+        name, _, project = line.partition("\t")
+        if name:
+            out[name] = project
+    return out
+
+
 def statuses_snapshot():
     with STATUS_LOCK:
         return {name: dict(value) for name, value in STATUSES.items()}
@@ -304,6 +328,8 @@ def status_payload():
         "services": services_status(),
         "statuses": statuses_snapshot(),
         "activity": session_activity(),
+        "projects": project_list(),
+        "session_projects": session_projects(),
     }
 
 
@@ -332,7 +358,7 @@ def kill_session(name):
     emit("kill", {"name": name})
 
 
-def start_session(name, resume=False):
+def start_session(name, resume=False, project=None):
     if name in running_sessions():
         return
     clear_status(name)
@@ -341,7 +367,13 @@ def start_session(name, resume=False):
     if not tool:
         tool = BINARIES.get(base, base)
     cmd = "bash -lc '" + tool + "'"
-    tmux("new-session", "-d", "-s", name, cmd)
+    args = ["new-session", "-d", "-s", name]
+    if project:
+        args += ["-c", os.path.join(PROJECTS_DIR, project)]
+    args.append(cmd)
+    tmux(*args)
+    if project:
+        tmux("set-option", "-t", name, "@project", project)
     _audit("start", f"name={name} resume={1 if resume else 0}")
     emit("start", {"name": name, "resume": bool(resume)})
 
@@ -640,11 +672,16 @@ class Handler(BaseHTTPRequestHandler):
             kill_session(name)
         elif path == "/start":
             base = session_base(name)
+            project = (q.get("project") or [""])[0]
+            if project and (not re.fullmatch(r"[a-z0-9-]{1,40}", project)
+                            or not os.path.isdir(os.path.join(PROJECTS_DIR, project))):
+                self._send({"status": "error", "message": "unknown project"}, 400)
+                return
             if base and name not in running_sessions() and instance_count(base) >= MAX_INSTANCES:
                 self._send({"status": "error", "message": "limit reached",
                             "limit": MAX_INSTANCES}, 409)
                 return
-            start_session(name)
+            start_session(name, project=project or None)
         elif path == "/send":
             key = (q.get("key") or [""])[0]
             if key not in SEND_KEYS:
