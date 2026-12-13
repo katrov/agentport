@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- установка: сертификат — отдельный шаг мастера (локальный CA: поставить сейчас
+  или на клиенте); `.gitignore` дополнен `caddy-root.crt`, WAL/SHM Authelia,
+  бэкапами `db.sqlite3.bak.*`, ssh-ключами и временными каталогами.
 - git/SSH: GitHub device-flow (убран неверный `--clipboard`), GitLab по токену
   (glab 1.53 не умеет `--device`), вход по токену для GitHub/GitLab; ssh-ключ
   пишется в writable `~/.ssh` (compose: `ssh/` → `/opt/ssh`, entrypoint копирует

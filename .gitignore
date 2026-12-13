@@ -23,3 +23,29 @@ ssh/authorized_keys
 
 # лог применения env из интерфейса
 .env-apply.log
+
+# сертификаты и ключи
+caddy-root.crt
+*.crt
+*.key
+*.pem
+ssh/id_*
+ssh/*.pub
+
+# runtime Authelia
+authelia/db.sqlite3-*
+authelia/*.bak.*
+
+# временные тестовые каталоги
+.theme-test/
+theme-preview/
+.clis-test/
+
+# прочий мусор
+*.log
+.DS_Store
+*.swp
+.pytest_cache/
+node_modules/
+.venv/
+venv/

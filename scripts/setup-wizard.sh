@@ -35,7 +35,7 @@ _warn() { printf '%s!%s %s\n' "$_Y" "$_R" "$*" >&2; }
 _err()  { printf '%s✗%s %s\n' "$_E" "$_R" "$*" >&2; }
 
 _STEP=0
-_STEPS=6
+_STEPS=7
 _section() {
   _STEP=$((_STEP + 1))
   printf '\n  %s▸ %d/%d%s  %s%s%s\n' "$_A" "$_STEP" "$_STEPS" "$_R" "$_C$_B" "$1" "$_R"
@@ -269,19 +269,33 @@ run_wizard() {
   ACME_EMAIL=$(_ask "Email (Let's Encrypt / уведомления)" "${ACME_EMAIL:-$def_email}")
   SSH_PORT=$(_ask "Порт SSH (для Cursor Remote SSH)" "${SSH_PORT:-2222}")
 
-  # 2. время
+  # 3. сертификат
+  _section "Сертификат"
+  if [ "$CADDY_GLOBAL" = "local_certs" ]; then
+    if _ask_yn "Установить локальный CA в браузеры этой машины?" y; then
+      TRUST_CA=1
+    else
+      TRUST_CA=0
+    fi
+    _dim "Если браузер на другом компьютере — ответь «нет», затем на клиенте запусти scripts/trust-ca-client.sh."
+  else
+    TRUST_CA=0
+    _ok "Публичный домен: Let's Encrypt — локальный CA не нужен."
+  fi
+
+  # 4. время
   _section "Время"
   local tz_def
   tz_def="$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo Europe/Moscow)"
   TZ=$(_ask "Часовой пояс" "${TZ:-$tz_def}")
 
-  # 3. администратор
+  # 5. администратор
   _section "Администратор"
   ADMIN_USER=$(_ask "Логин администратора" "${ADMIN_USER:-admin}")
   ADMIN_PASSWORD=$(_ask_secret)
   if _ask_yn "Включить 2FA (TOTP)?" y; then TWO_FACTOR=1; else TWO_FACTOR=0; fi
 
-  # 4. GUI
+  # 6. GUI
   _section "GUI-рабочий стол"
   if _ask_yn "Установить GUI (Cursor + Antigravity)?" n; then
     GUI=1
@@ -290,7 +304,7 @@ run_wizard() {
     GUI=0
   fi
 
-  # 5. агенты
+  # 7. агенты
   _section "Агенты в образе shell"
   local preset
   preset=$(_ask_choice "Что ставить?" 1 \
@@ -327,6 +341,13 @@ wizard_summary() {
   _say "    ${_D}TZ${_R}         ${_O}${TZ}${_R}"
   _say "    ${_D}Логин${_R}      ${_B}${ADMIN_USER}${_R}"
   _say "    ${_D}2FA${_R}        ${_G}$([ "${TWO_FACTOR:-1}" = 1 ] && echo "TOTP включён" || echo "выключен (только пароль)")${_R}"
+  if [ "${CADDY_GLOBAL:-}" = "local_certs" ] && [ "${TRUST_CA:-1}" = 1 ]; then
+    _say "    ${_D}Сертификат${_R} ${_L}локальный CA: установить сейчас${_R}"
+  elif [ "${CADDY_GLOBAL:-}" = "local_certs" ]; then
+    _say "    ${_D}Сертификат${_R} ${_L}локальный CA: не устанавливать (клиент)${_R}"
+  else
+    _say "    ${_D}Сертификат${_R} ${_L}Let's Encrypt (CA не нужен)${_R}"
+  fi
   if [ "${GUI:-0}" = 1 ]; then
     _say "    ${_D}GUI${_R}        ${_G}да (Cursor + Antigravity)${_R}"
   else

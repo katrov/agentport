@@ -58,6 +58,7 @@ CADDY_GLOBAL="${CADDY_GLOBAL:-}"
 WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="${SSH_PORT:-2222}"
 TWO_FACTOR="${TWO_FACTOR:-1}"
+TRUST_CA="${TRUST_CA:-1}"
 SHELL_MEM="${SHELL_MEM:-6g}"
 SHELL_CPUS="${SHELL_CPUS:-4}"
 DESKTOP_MEM="${DESKTOP_MEM:-5g}"
@@ -411,12 +412,17 @@ smoke() {
 smoke || exit 1
 
 TRUST_OK=0
+TRUST_SKIPPED=0
 if [ "$LOCAL" = 1 ]; then
-  echo "Устанавливаю локальный CA в систему и браузеры..."
-  if bash scripts/trust-local-ca.sh "$DOMAIN"; then
-    TRUST_OK=1
+  if [ "${TRUST_CA:-1}" = 1 ]; then
+    echo "Устанавливаю локальный CA в систему и браузеры..."
+    if bash scripts/trust-local-ca.sh "$DOMAIN"; then
+      TRUST_OK=1
+    else
+      echo "WARN: не удалось установить CA автоматически — см. вывод выше и README" >&2
+    fi
   else
-    echo "WARN: не удалось установить CA автоматически — см. вывод выше и README" >&2
+    TRUST_SKIPPED=1
   fi
 fi
 
@@ -444,6 +450,9 @@ if [ "$TRUST_OK" = 1 ]; then
   Если Chromium на другом компьютере: скопируй caddy-root.crt и scripts/trust-ca-client.sh
   на него и запусти: ./trust-ca-client.sh caddy-root.crt $DOMAIN --ip <IP-сервера>"
   fi
+elif [ "$TRUST_SKIPPED" = 1 ]; then
+  TRUST_NOTE="CA не устанавливался (выбрано в мастере). На машине с браузером:
+  ./scripts/trust-local-ca.sh $DOMAIN (или ./scripts/trust-ca-client.sh caddy-root.crt $DOMAIN --ip <IP>)."
 else
   TRUST_NOTE="CA НЕ установлен: закрой браузер и повтори: ./scripts/trust-local-ca.sh $DOMAIN"
 fi
