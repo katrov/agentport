@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Проекты (MVP): `workspace/projects/<slug>`, правила `AGENTS.md`/`CLAUDE.md`,
-  `.env.project`, cwd агента, tmux `@project`, селектор проекта в сайдбаре,
-  проект в панели/чипах/URL; sessions API отдаёт проекты и стартует в них.
+- Проекты: выбор проекта **для каждого экземпляра** (модалка при запуске),
+  а не глобально; `workspace/projects/<slug>`, правила `AGENTS.md`/`CLAUDE.md`,
+  `.env.project`, cwd агента, tmux `@project`; проект в панели/чипах/URL.
 
 - Лимит **5 экземпляров на CLI-инструмент**: UI (кнопка «＋» гаснет), API (409),
   agent-launcher (отказывает 6-му). 
