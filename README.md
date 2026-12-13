@@ -13,7 +13,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 ## Что умеет
 
-- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
+- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium, запуск конкретного приложения из портала.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа.
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
@@ -144,8 +144,8 @@ Authelia проверяет пользователя до того, как за�
 
 | Что | Размер |
 |---|---|
-| Образ `shell` (все агенты, без Hermes) | ~10 ГБ |
-| Образ `shell-hermes` (с Hermes) | ~12.8 ГБ |
+| Образ `shell` (все агенты, без Hermes, с GigaChat) | ~10.3 ГБ |
+| Образ `shell-hermes` (с Hermes и GigaChat) | ~13.1 ГБ |
 | Образ `desktop` (Cursor + Antigravity) | 6.8 ГБ |
 | Образ `power` и остальные | ~0.5 ГБ |
 | Volume'ы (agenthome, hermeshome, dshhome, desktop_home) | ~13 ГБ |
@@ -165,8 +165,8 @@ Authelia проверяет пользователя до того, как за�
 
 По умолчанию `install.sh`/`update.sh` **скачивают готовые образы из GHCR** —
 деплой занимает минуты и не требует build-кэша. Если собирать самому (`--build`),
-добавь **+2 ГБ RAM и +15 ГБ места** на время сборки (10–25 минут; Hermes — самый
-тяжёлый).
+добавь **+2 ГБ RAM и +15 ГБ места** на время сборки (12–27 минут; Hermes — самый
+тяжёлый, GigaChat добавляет Python 3.13 через uv).
 
 ### Локальный сандбокс
 
@@ -665,7 +665,8 @@ APP_HOST=app.example.com CLI_HOST=terminal.example.com ./install.sh
 ```
 claude=1
 codex=1
-hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
+gigachat=1   # Python 3.13 + GigaChat CLI, ~0.3 ГБ
+hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 ```
 
 `1` — ставить, `0` — пропустить. После правки: `./install.sh --build` или
@@ -689,6 +690,8 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `SHELL_IMAGE`, `SHELL_TARGET` | образ и таргет shell (`shell` или `shell-hermes`) |
 | `POWER_IMAGE`, `DESKTOP_IMAGE` | образы power и GUI (по умолчанию GHCR) |
 | `GLM_API_KEY` | необязательный ключ Z.ai |
+| `GIGACHAT_CREDENTIALS` | GigaChat Authorization Key (base64 `client_id:client_secret`) |
+| `GIGACHAT_SCOPE`, `GIGACHAT_MODEL` | scope (по умолчанию `GIGACHAT_API_PERS`) и модель |
 | `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
 | `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
 | `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
@@ -703,8 +706,8 @@ hermes=0   # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 ## Переменные окружения в UI
 
 `/env.html` (⚙ в шапке портала) показывает конфигурацию из `.env`: домен, email,
-TZ, 2FA, `HERMES`, образы, ресурсы, SSH-порт, автосон и секреты (пароль Hermes,
-GLM key — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
+TZ, 2FA, `HERMES`, образы, GigaChat, ресурсы, SSH-порт, автосон и секреты
+(пароль Hermes, GLM key, GigaChat — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
 для чтения.
 
 Сохранение/создание/удаление:
@@ -719,7 +722,8 @@ GLM key — в полях типа password). Вычисляемые хосты 
 `shell` с агентами намеренно не перезапускается, чтобы не убить tmux-сессии —
 его изменения (например, `TZ` или `SHELL_MEM`) применятся при следующем
 `./update.sh`. `power` тоже не пересоздаёт сам себя. `HERMES` переключает
-`shell`/`shell-hermes` и профиль `hermes`.
+`shell`/`shell-hermes` и профиль `hermes`. `GIGACHAT_*` попадают в shell только
+после `./update.sh` (контейнер перезапускается).
 
 ![Переменные окружения](docs/screenshots/env.png)
 
@@ -845,6 +849,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | Hermes CLI | `hermes portal login --no-browser` (при `HERMES=1`) |
 | Devin | `devin auth login` |
 | GLM | `glm` — ключ Z.ai при первом запуске |
+| GigaChat | `GIGACHAT_CREDENTIALS` (Authorization Key) в `.env` / `/env.html`; модель `GigaChat-2`; сертификат Минцифры уже в образе |
 
 Токены сохраняются в `/root` (volume `agenthome`).
 

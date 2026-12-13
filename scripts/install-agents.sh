@@ -54,6 +54,21 @@ if [ "$(get agy)" = "1" ]; then
 fi
 
 
+if [ "$(get gigachat)" = "1" ]; then
+  echo "Installing GigaChat CLI (Python 3.13 via uv)"
+  if ! command -v uv >/dev/null 2>&1 && [ ! -x /root/.local/bin/uv ]; then
+    curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1 || true
+  fi
+  UV_BIN="$(command -v uv 2>/dev/null || echo /root/.local/bin/uv)"
+  if [ -x "$UV_BIN" ]; then
+    "$UV_BIN" python install 3.13 || echo "WARN: uv python 3.13 install failed" >&2
+    "$UV_BIN" tool install --force --python 3.13 gigachat-cli \
+      || echo "WARN: gigachat-cli install failed" >&2
+  else
+    echo "WARN: uv not found — GigaChat CLI skipped" >&2
+  fi
+fi
+
 if [ "$(get omp)" = "1" ]; then
   case "$ARCH" in
     arm64) OMP_ARCH=arm64 ;;
@@ -82,7 +97,7 @@ if [ "$(get glm)" != "1" ]; then
 fi
 
 echo "--- selected agents ---"
-for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp; do
+for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp gigachat; do
   if command -v "$c" >/dev/null 2>&1; then
     printf '%-14s %s\n' "$c" "$(command -v "$c")"
   else

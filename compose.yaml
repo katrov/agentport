@@ -131,6 +131,9 @@ services:
     environment:
       TZ: ${TZ:-Europe/Moscow}
       GLM_API_KEY: ${GLM_API_KEY:-}
+      GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
     volumes:
       - workspace:/workspace
       - agenthome:/root

@@ -32,7 +32,7 @@ from urllib.parse import parse_qs, urlparse
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
     "cursor-agent": "cursor-agent", "kimi": "kimi", "devin": "devin",
-    "agy": "agy", "glm": "glm", "opencode": "opencode", "omp": "omp",
+    "agy": "agy", "glm": "glm", "gigachat": "gigachat", "opencode": "opencode", "omp": "omp",
     "hermes": "hermes",
     "shell": "bash",
 }

@@ -182,7 +182,7 @@ wizard_host_stage() {
 }
 
 # ---------- агенты ----------
-AGENT_ORDER=(claude codex qwen dsh kimi opencode cursor-agent devin agy glm hermes omp)
+AGENT_ORDER=(claude codex qwen dsh kimi opencode cursor-agent devin agy glm gigachat hermes omp)
 declare -A AGENT_DESC=(
   [claude]="Claude Code (Anthropic)"
   [codex]="Codex (OpenAI)"
@@ -194,6 +194,7 @@ declare -A AGENT_DESC=(
   [devin]="Devin CLI"
   [agy]="Antigravity CLI"
   [glm]="GLM (Claude Code + Z.ai)"
+  [gigachat]="GigaChat CLI (Сбер, Python 3.13)"
   [hermes]="Hermes (~2.8 ГБ, +15 мин сборки)"
   [omp]="oh-my-pi (~317 МБ)"
 )

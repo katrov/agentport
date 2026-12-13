@@ -15,6 +15,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       openssh-client python3 python3-pip python3-venv unzip xz-utils \
       bash-completion tini locales acl openssh-server
 
+# Корневой CA Минцифры — для API GigaChat (Sber)
+RUN curl -fsSLk https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+      -o /usr/local/share/ca-certificates/russian_trusted_root_ca.crt \
+  && update-ca-certificates
+
 # ttyd — веб-терминал, бинарник под архитектуру сервера
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
@@ -96,6 +101,7 @@ ARG TARGETARCH
 ARG CURSOR_VERSION=2026.04.08-a41fba1
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=cache,target=/root/.cache/uv \
     CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
     /opt/agentport/install-agents.sh /opt/agentport/tools.conf
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
