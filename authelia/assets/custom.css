@@ -210,6 +210,13 @@ h1,h2,h3,h4,h5,h6{
 }
 #reset-password-button:hover{color:var(--ring) !important;}
 
+/* отступ от верхней полосы: она fixed, поэтому резервируем место */
+header { padding-top: 28px !important; }
+#first-factor-stage, [id$="-stage"] {
+  scroll-margin-top: 32px;
+  min-height: calc(100vh - 100px) !important;
+}
+
 /* язык и подпись Authelia */
 #language-button{
   border:2px solid rgba(255,255,255,.10) !important;
@@ -273,6 +280,8 @@ body::before{
 }
 
 @media (max-width:520px){
+  header { padding-top: 24px !important; }
+  #first-factor-stage, [id$="-stage"] { min-height: calc(100vh - 90px) !important; }
   [id$="-stage"]{padding:28px 12px !important;}
   [id$="-stage"] > div{padding:26px 18px 18px !important;border-radius:8px !important;}
   #first-factor-stage h5::before{font-size:1.75rem;}
