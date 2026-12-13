@@ -1,4 +1,5 @@
-@import url("/tokens.css");
+/* agentport: workspace = общий компонентный слой + переопределения ниже. */
+@import url("/components.css");
 *{box-sizing:border-box}
 
   body{

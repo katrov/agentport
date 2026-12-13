@@ -5,6 +5,7 @@
 #   ./backup.sh /opt/agentport   # другой каталог проекта
 #   KEEP=14 BACKUP_DIR=/mnt/bak ./backup.sh
 set -euo pipefail
+umask 077
 
 PROJECT_DIR="${1:-$(cd "$(dirname "$0")" && pwd)}"
 cd "$PROJECT_DIR"
@@ -17,6 +18,7 @@ DEST_ROOT="${BACKUP_DIR:-$PROJECT_DIR/backups}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$DEST_ROOT/$STAMP"
 mkdir -p "$OUT"
+chmod 700 "$OUT"
 
 CONFIG="$(docker compose --profile gui config --format json)"
 NAME="$(printf '%s' "$CONFIG" | jq -r '.name')"
@@ -39,6 +41,7 @@ for vol in $(printf '%s' "$CONFIG" | jq -r '.volumes | keys[]'); do
   else
     docker run --rm -v "$full:/data:ro" -v "$OUT:/backup" alpine \
       sh -c "cd /data && tar czf /backup/${vol}.tgz ."
+    chmod 600 "$OUT/${vol}.tgz"
   fi
   echo "  volume: $vol"
 done
@@ -61,6 +64,7 @@ if [ "${#FILES[@]}" -gt 0 ] && [ -z "$ONLY" ]; then
     docker run --rm -v "$PROJECT_DIR:/src:ro" -v "$OUT:/backup" alpine \
       sh -c 'cd /src && tar czf /backup/config.tgz --exclude=backups --exclude=.docker "$@"' \
       sh "${FILES[@]}"
+    chmod 600 "$OUT/config.tgz"
   fi
   echo "  config: ${#FILES[@]} entries"
 fi

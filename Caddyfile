@@ -21,6 +21,9 @@
 # портал выбора инструментов
 {$APP_HOST} {
 	import secure
+	request_body {
+		max_size 25MB
+	}
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
