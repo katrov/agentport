@@ -10,12 +10,14 @@ case "$tool" in
     exec tmux new -A -s shell
     ;;
   claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|gigachat|opencode|omp)
-    # -A: если сессия уже есть — подключиться к ней, а не создавать новую
-    exec tmux new -A -s "$tool" "bash -lc '$tool; exec bash'"
+    # -A: если сессия уже есть — подключиться к ней, а не создавать новую.
+    # Без "exec bash": если агент упал/вышел/Ctrl+C — сессия закрывается,
+    # ttyd показывает Connection closed, а не голый терминал.
+    exec tmux new -A -s "$tool" "bash -lc '$tool'"
     ;;
   hermes)
     # --native: вывод в обычный скроллбек, чтобы работало колесо и тач
-    exec tmux new -A -s hermes "bash -lc 'hermes chat --tui --native; exec bash'"
+    exec tmux new -A -s hermes "bash -lc 'hermes chat --tui --native'"
     ;;
   *)
     echo "Неизвестный инструмент: $tool"
