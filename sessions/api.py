@@ -275,6 +275,7 @@ def session_activity():
 
 def project_list():
     try:
+        os.makedirs(PROJECTS_DIR, exist_ok=True)
         items = os.listdir(PROJECTS_DIR)
     except OSError:
         return []

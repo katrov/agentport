@@ -78,7 +78,8 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 
 ## Проекты (MVP)
 
-`workspace/projects/<slug>/` — каталог проекта. Агент стартует в нём (cwd),
+`workspace/projects/<slug>/` — каталог проекта. Корень `/workspace/projects`
+создаётся при старте shell (entrypoint), в API и лаунчере. Агент стартует в нём (cwd),
 поэтому читает правила проекта: `AGENTS.md` (универсальные), `CLAUDE.md`
 (`@AGENTS.md`), `.cursor/rules`, `.codex/`. Переменные/секреты —
 `.env.project` (в gitignore). При запуске экземпляра (клик по агенту или «＋»)

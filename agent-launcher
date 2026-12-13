@@ -17,6 +17,7 @@ esac
 
 dir=""
 if [ -n "$project" ]; then
+  mkdir -p "$PROJECTS_DIR" 2>/dev/null || true
   dir="$PROJECTS_DIR/$project"
   if [ ! -d "$dir" ]; then
     printf '\nНет проекта: %s\n' "$project"

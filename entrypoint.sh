@@ -1,5 +1,8 @@
 #!/bin/sh
 set -e
+
+# Каталог проектов должен существовать при первом старте (volume пустой).
+mkdir -p /workspace/projects
 # Улучшенный shell: подключить конфиг к ~/.bashrc в томе, не затирая пользовательский
 if [ -f /etc/agentport/shell/bashrc ]; then
   touch /root/.bashrc

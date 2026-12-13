@@ -148,6 +148,13 @@ class SessionsApiTest(unittest.TestCase):
         self.assertIn(expected, calls)
         self.assertIn(("set-option", "-t", "claude-2", "@project", "my-app"), calls)
 
+    def test_project_list_creates_root(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = os.path.join(d, "projects")
+            with mock.patch.object(self.api, "PROJECTS_DIR", target):
+                self.assertEqual(self.api.project_list(), [])
+                self.assertTrue(os.path.isdir(target))
+
 
 if __name__ == "__main__":
     unittest.main()
