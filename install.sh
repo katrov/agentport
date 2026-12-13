@@ -515,3 +515,6 @@ if [ "$GUI" != 1 ]; then
   echo "GUI не установлен (по умолчанию). Включить:"
   echo "  docker compose --profile gui up -d --build"
 fi
+
+# Файлы репозитория — пользователю, иначе следующий git pull упадёт на root-файлах.
+bash "$(dirname "$0")/scripts/fix-perms.sh" >/dev/null 2>&1 || true

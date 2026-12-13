@@ -44,3 +44,5 @@ docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps caddy auth-
 
 echo "Готово. Статус:"
 docker compose ps
+
+bash "$(dirname "$0")/scripts/fix-perms.sh" >/dev/null 2>&1 || true

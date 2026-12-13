@@ -50,3 +50,5 @@ echo "Если CLI не сработал, временно:"
 echo "  TWO_FACTOR=0 в .env -> ./scripts/migrate.sh"
 echo "  docker compose up -d --force-recreate --no-deps authelia caddy auth-proxy"
 echo "  войди паролем, затем верни TWO_FACTOR=1 и привяжи новый TOTP."
+
+bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true

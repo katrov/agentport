@@ -1,6 +1,6 @@
 DOMAIN ?= $(shell sed -n 's/^DOMAIN=//p' .env 2>/dev/null | tail -1)
 
-.PHONY: start up gui down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth check-cert reset-2fa recover-2fa uninstall purge initial
+.PHONY: start up gui fix-perms down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth check-cert reset-2fa recover-2fa uninstall purge initial
 
 ENV_GUARD = @test -f .env || { echo "Нет .env — запусти ./install.sh"; exit 1; }
 
@@ -67,6 +67,9 @@ recover-2fa:
 
 uninstall:
 	./scripts/uninstall.sh
+
+fix-perms:
+	./scripts/fix-perms.sh
 
 purge:
 	./scripts/uninstall.sh --purge-repo

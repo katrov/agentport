@@ -20,3 +20,5 @@ echo
 echo "Готово. При первом входе Authelia предложит привязать 2FA заново."
 echo "Старую TOTP-запись в аутентификаторе можно удалить."
 echo "Вернуть старую базу: cp '$backup' authelia/db.sqlite3 && docker compose restart authelia"
+
+bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true

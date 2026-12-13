@@ -290,3 +290,5 @@ fi
 echo "CA установлен частично: system=$SYSTEM_OK nss=$NSS_OK" >&2
 echo "Закрой Chrome/Firefox и повтори: ./scripts/trust-local-ca.sh $DOMAIN" >&2
 exit 1
+
+bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true
