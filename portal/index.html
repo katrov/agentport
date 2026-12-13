@@ -415,15 +415,6 @@
   body.ws-collapsed .ws-item__label, body.ws-collapsed .ws-dot { display: none; }
   body.ws-collapsed .ws-item.is-active::before { left: -8px; }
 
-  .ws-utils {
-    display: flex; flex-wrap: wrap; gap: 4px;
-    padding: 6px 8px; border-top: 2px solid var(--line);
-  }
-  .ws-utils .ws-iconbtn { width: auto; min-width: 30px; height: 28px; padding: 0 6px; font-size: .8rem; }
-  .ws-user__logout { margin-left: auto; color: var(--muted); text-decoration: none; font-size: .75rem; }
-  .ws-user__logout:hover { color: var(--ink); }
-  body.ws-collapsed .ws-user__logout { display: none; }
-  body.ws-collapsed .ws-utils { display: none; }
   .ws-user {
     display: flex; align-items: center; gap: 10px;
     border-top: 2px solid var(--line); padding: 12px 14px;
@@ -681,16 +672,7 @@
     </div>
     <input class="ws-search" id="ws-search" type="search" placeholder="Поиск…" autocomplete="off">
     <nav class="ws-nav" id="ws-nav"></nav>
-    <div class="ws-utils">
-      <button class="ws-iconbtn" id="notify" type="button" title="Уведомления">🔔</button>
-      <button class="ws-iconbtn" id="install" type="button" title="Установить приложение" hidden>📲</button>
-      <a class="ws-iconbtn" href="/clipboard.html" title="Буфер обмена">📋</a>
-      <a class="ws-iconbtn" href="/status.html" title="Статус сервера">📊</a>
-      <a class="ws-iconbtn" href="/env.html" title="Переменные">⚙</a>
-      <a class="ws-iconbtn" href="/2fa.html" title="2FA">🔑</a>
-      <a class="ws-iconbtn" href="/sessions.html" title="Сессии">☰</a>
-    </div>
-    <div class="ws-user"><span class="ws-avatar"></span><span class="ws-user__name">admin</span><a class="ws-user__logout" id="logout" href="#">Выйти</a></div>
+    <div class="ws-user"><span class="ws-avatar"></span><span class="ws-user__name">admin</span></div>
   </aside>
 
   <section class="ws-main">
@@ -783,7 +765,6 @@
   const hermesBase = url("hermes");
   const codeBase = url("code");
 
-  document.getElementById("logout").href = authBase + "logout";
 
   const ICONS = {
     "claude": [
@@ -861,6 +842,16 @@
       ".#....#.",
       ".#......",
       ".#..##..",
+      ".#....#.",
+      ".#....#.",
+      "..####..",
+      "........"
+    ],
+    "controls": [
+      "..####..",
+      ".#....#.",
+      ".#.##.#.",
+      ".#.##.#.",
       ".#....#.",
       ".#....#.",
       "..####..",
@@ -1007,6 +998,7 @@
     "devin": ["#7fb238", "#c8e6a0"],
     "agy": ["#93c84f", "#e2f2c4"],
     "glm": ["#5eead4", "#bcfff2"],
+    "controls": ["#8f93a0", "#c3c7d1"],
     "gigachat": ["#7fb238", "#c8e6a0"],
     "opencode": [
       "..###...",
@@ -1228,6 +1220,11 @@
   wsTools.set("app:git", {
     key: "app:git", id: "git", name: "Git и SSH",
     hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
+  });
+  wsTools.set("app:controls", {
+    key: "app:controls", id: "controls", name: "Управление",
+    hint: "уведомления, PWA, буфер, статус, env, 2FA, сессии, выход",
+    kind: "gui", href: "/controls.html", service: null
   });
 
   let wsBuilt = false;
@@ -1565,6 +1562,7 @@
     const groups = [
       ["ТЕРМИНАЛ", cliTools.map((t) => "cli:" + t[0])],
       ["ПРИЛОЖЕНИЯ", guiApps.map((t) => "app:" + t[0])],
+      ["УПРАВЛЕНИЕ", ["app:controls"]],
       ["НАСТРОЙКИ", ["app:git"]]
     ];
     groups.forEach(([title, keys]) => {
@@ -1765,97 +1763,6 @@
     }
   });
 
-  const notifyBtn = document.getElementById("notify");
-  function renderNotifyBtn() {
-    if (!("Notification" in window)) { notifyBtn.hidden = true; return; }
-    const granted = Notification.permission === "granted";
-    notifyBtn.textContent = granted ? "🔔 Вкл" : "🔔";
-    notifyBtn.title = granted
-      ? "Уведомления включены"
-      : "Включить уведомления: агент ждёт ответа";
-  }
-  function urlBase64ToUint8Array(base64String) {
-    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-    const raw = atob(base64);
-    const out = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-    return out;
-  }
-
-  async function subscribePush() {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const res = await fetch("/api/push/key", {cache: "no-store"});
-      const data = await res.json();
-      if (!data.key) return false;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(data.key),
-      });
-      await fetch("/api/push/subscribe", {method: "POST", body: JSON.stringify(sub)});
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  notifyBtn.addEventListener("click", async () => {
-    if (!("Notification" in window)) return;
-    if (Notification.permission !== "granted") {
-      try { await Notification.requestPermission(); } catch (e) { /* ignore */ }
-    }
-    if (Notification.permission === "granted") {
-      const ok = await subscribePush();
-      if (typeof wsToast === "function") {
-        wsToast(ok ? "Web Push включён" : "Уведомления разрешены (push недоступен)");
-      }
-    }
-    renderNotifyBtn();
-  });
-  renderNotifyBtn();
-
-  // PWA: кнопка установки (Chrome/Android — beforeinstallprompt, iOS — подсказка)
-  let deferredInstall = null;
-  const installBtn = document.getElementById("install");
-  function isStandalone() {
-    return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  }
-  function renderInstallBtn() {
-    if (!installBtn) return;
-    if (isStandalone()) { installBtn.hidden = true; return; }
-    const ua = navigator.userAgent;
-    const iOS = /iphone|ipad|ipod/i.test(ua);
-    const android = /android/i.test(ua);
-    installBtn.hidden = !(deferredInstall || iOS || android);
-    installBtn.title = deferredInstall
-      ? "Установить приложение"
-      : iOS
-        ? "Safari: Поделиться → На экран «Домой»"
-        : "Меню браузера → Установить приложение";
-  }
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferredInstall = event;
-    renderInstallBtn();
-  });
-  window.addEventListener("appinstalled", () => {
-    deferredInstall = null;
-    renderInstallBtn();
-    if (typeof wsToast === "function") wsToast("agentport установлен");
-  });
-  installBtn.addEventListener("click", async () => {
-    if (deferredInstall) {
-      deferredInstall.prompt();
-      try { await deferredInstall.userChoice; } catch (e) { /* ignore */ }
-      deferredInstall = null;
-      renderInstallBtn();
-    } else if (typeof wsToast === "function") {
-      wsToast("iOS: Поделиться → На экран «Домой». Android/Chrome: меню → Установить приложение.");
-    }
-  });
-  renderInstallBtn();
   document.querySelectorAll("#ws-layout [data-layout]").forEach((btn) => {
     btn.addEventListener("click", () => wsSetLayout(Number(btn.dataset.layout)));
   });
