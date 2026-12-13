@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `power` больше не монтирует raw `docker.sock`: добавлен `docker-socket-proxy`
+  с allowlist (containers/start/stop/images/networks/volumes, без exec/build/swarm).
+  `power` ходит к Docker по HTTP, compose для env apply — через тот же proxy.
+
 - Authelia DB перенесена в named volume `authelia_data` (`/data/db.sqlite3`);
   `migrate.sh` переносит старую базу; backup — `sqlite3 .backup` (консистентно),
   restore возвращает её в volume; добавлен restore-тест.

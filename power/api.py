@@ -2,9 +2,8 @@
 """
 Управление питанием тяжёлых сервисов через Docker API.
 
-Работает напрямую с /var/run/docker.sock и умеет только две операции:
-start/stop для сервисов из белого списка. Никакого универсального Docker API
-наружу не отдаётся.
+Работает через docker-socket-proxy (allowlist) и умеет только две операции:
+start/stop для сервисов из белого списка. Raw docker.sock в контейнер не монтируется.
 
 Слушает только внутреннюю сеть powernet, куда не подключены контейнеры агентов.
 """
@@ -12,15 +11,16 @@ import datetime
 import json
 import os
 import re
-import socket
 import shlex
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-DOCKER_SOCKET = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")
+DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "dsh", "hermes"}
 SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,dsh,hermes").split(",") if s.strip()]
@@ -194,36 +194,15 @@ def _dechunk(data):
 
 
 def docker_request(method, path):
-    """Минимальный HTTP-клиент поверх unix-сокета Docker."""
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.settimeout(30)
+    """HTTP-клиент к docker-socket-proxy (allowlist), без raw-socket."""
+    req = urllib.request.Request(DOCKER_HOST + path, method=method)
     try:
-        sock.connect(DOCKER_SOCKET)
-        request = (
-            f"{method} {path} HTTP/1.1\r\n"
-            "Host: docker\r\n"
-            "Connection: close\r\n"
-            "Content-Length: 0\r\n\r\n"
-        )
-        sock.sendall(request.encode())
-        chunks = []
-        while True:
-            data = sock.recv(65536)
-            if not data:
-                break
-            chunks.append(data)
-    finally:
-        sock.close()
-
-    raw = b"".join(chunks)
-    head, _, body = raw.partition(b"\r\n\r\n")
-    try:
-        status = int(head.split(b" ", 2)[1])
-    except (IndexError, ValueError):
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+    except (urllib.error.URLError, OSError):
         return 0, b""
-    if b"transfer-encoding: chunked" in head.lower():
-        body = _dechunk(body)
-    return status, body
 
 
 def docker_json(path):

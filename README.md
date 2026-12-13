@@ -821,8 +821,10 @@ make purge            # то же + удалить каталог репозит
 - сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
   агенты не видят Authelia/files/code напрямую;
-- `power`: docker.sock + только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro)
-  и `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
+- `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
+  containers/start/stop/images/networks/volumes; без exec/build/swarm/system);
+  монтирует только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro) и
+  `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
 - `code` остаётся root внутри контейнера (доступ к workspace) — изолирован сетью + caps;
 - мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
   требуют заголовок `X-Agentport: 1` (CSRF); cookie Authelia — `SameSite=Lax`;
