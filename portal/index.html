@@ -91,11 +91,20 @@
 <script src="/hosts.js"></script>
 <script src="/index.js"></script>
   <div class="ws-modal" id="ws-project-modal" hidden>
-    <div class="ws-modal__box">
-      <h3 id="ws-project-title">Проект</h3>
-      <p class="ws-project-hint">В каком проекте запустить этот экземпляр?</p>
+    <div class="ws-modal__box ws-project-box">
+      <button class="ws-project-close" type="button" id="ws-project-close" title="Закрыть">×</button>
+      <div class="ws-project-head">
+        <span class="ws-project-icon" id="ws-project-icon"></span>
+        <div class="ws-project-heading">
+          <h3 id="ws-project-title">Проект</h3>
+          <p class="ws-project-hint">В каком проекте запустить этот экземпляр?</p>
+        </div>
+      </div>
       <div class="ws-project-list" id="ws-project-list"></div>
-      <button class="ws-btn" type="button" id="ws-project-cancel">Отмена</button>
+      <div class="ws-project-foot">
+        <span class="ws-project-note">Агент запустится в каталоге проекта и прочитает AGENTS.md / CLAUDE.md.</span>
+        <button class="ws-btn" type="button" id="ws-project-cancel">Отмена</button>
+      </div>
     </div>
   </div>
 </body>

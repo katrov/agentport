@@ -832,18 +832,48 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function wsPickProject(tool, onPick) {
     const modal = document.getElementById("ws-project-modal");
     const title = document.getElementById("ws-project-title");
+    const icon = document.getElementById("ws-project-icon");
     const list = document.getElementById("ws-project-list");
     if (!modal || !title || !list) return;
     title.textContent = "Проект для " + tool.name;
+    if (icon) icon.innerHTML = iconSvg(tool.id);
     list.replaceChildren();
-    const items = [{ value: "", label: "Без проекта" }].concat(
-      (wsStatus.projects || []).map((name) => ({ value: name, label: name }))
-    );
+    const counts = {};
+    Object.values(wsStatus.sessionProjects || {}).forEach((project) => {
+      const key = project || "";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const items = [{ value: "", label: "Без проекта", hint: "корень /workspace", icon: "⌂", root: true }]
+      .concat((wsStatus.projects || []).map((name) => ({
+        value: name, label: name, hint: "projects/" + name, icon: "📁", count: counts[name] || 0
+      })));
     items.forEach((item) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "ws-btn ws-project-option";
-      button.textContent = item.label;
+      button.className = "ws-project-option" + (item.root ? " ws-project-option--root" : "");
+      const iconEl = document.createElement("span");
+      iconEl.className = "ws-project-option__icon";
+      iconEl.textContent = item.icon;
+      const body = document.createElement("span");
+      body.className = "ws-project-option__body";
+      const nameEl = document.createElement("span");
+      nameEl.className = "ws-project-option__name";
+      nameEl.textContent = item.label;
+      const pathEl = document.createElement("span");
+      pathEl.className = "ws-project-option__path";
+      pathEl.textContent = item.hint;
+      body.append(nameEl, pathEl);
+      button.append(iconEl, body);
+      if (item.count) {
+        const countEl = document.createElement("span");
+        countEl.className = "ws-project-option__count";
+        countEl.textContent = String(item.count);
+        button.appendChild(countEl);
+      }
+      const arrow = document.createElement("span");
+      arrow.className = "ws-project-option__arrow";
+      arrow.textContent = "→";
+      button.appendChild(arrow);
       button.addEventListener("click", () => {
         modal.hidden = true;
         onPick(item.value);
@@ -1329,6 +1359,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   const projectCancel = document.getElementById("ws-project-cancel");
   if (projectCancel) {
     projectCancel.addEventListener("click", () => {
+      document.getElementById("ws-project-modal").hidden = true;
+    });
+  }
+  const projectClose = document.getElementById("ws-project-close");
+  if (projectClose) {
+    projectClose.addEventListener("click", () => {
       document.getElementById("ws-project-modal").hidden = true;
     });
   }
