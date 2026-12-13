@@ -16,6 +16,19 @@ services:
     build:
       context: ./power
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8093/api/env', timeout=3)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 10s
+    mem_limit: 512m
+    cpus: "1"
     entrypoint: ["python3", "/opt/power/api.py"]
     environment:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT:-agentport}
@@ -25,11 +38,16 @@ services:
       AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
     volumes:
       - ./power:/opt/power:ro
-      - .:${AGENTPORT_REPO_PATH:-/opt/agentport}:rw
+      - ./compose.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/compose.yaml:ro
+      - ./.env:${AGENTPORT_REPO_PATH:-/opt/agentport}/.env:rw
+      - ./scripts:${AGENTPORT_REPO_PATH:-/opt/agentport}/scripts:ro
+      - ./authelia:${AGENTPORT_REPO_PATH:-/opt/agentport}/authelia:rw
+      - ./portal:${AGENTPORT_REPO_PATH:-/opt/agentport}/portal:ro
+      - ./portal/hosts.js:${AGENTPORT_REPO_PATH:-/opt/agentport}/portal/hosts.js:rw
       - /var/run/docker.sock:/var/run/docker.sock
     working_dir: ${AGENTPORT_REPO_PATH:-/opt/agentport}
     networks:
-      - powernet
+      - net_power
 
   caddy:
     security_opt:
@@ -75,12 +93,17 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - authelia
-      - auth-proxy
-      - shell
+      authelia:
+        condition: service_healthy
+      auth-proxy:
+        condition: service_healthy
+      shell:
+        condition: service_healthy
     networks:
-      - default
-      - powernet
+      - net_edge
+      - net_front
+      - net_auth
+      - net_power
 
   auth-proxy:
     image: nginx:1.31.10-alpine3.24
@@ -103,7 +126,8 @@ services:
       - ./authelia/assets:/srv/auth-assets:ro
     depends_on:
       - authelia
-
+    networks:
+      - net_auth
   authelia:
     image: authelia/authelia:4.39.28
     restart: unless-stopped
@@ -118,7 +142,16 @@ services:
       TZ: ${TZ:-Europe/Moscow}
     volumes:
       - ./authelia:/config
-
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9091/api/health"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - net_auth
   shell:
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
@@ -154,7 +187,8 @@ services:
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
       - ./ssh:/opt/ssh:ro
-
+    networks:
+      - net_edge
   desktop:
     profiles: ["gui"]
     image: ${DESKTOP_IMAGE:-ghcr.io/katrov/agentport/desktop:latest}
@@ -185,7 +219,8 @@ services:
       - desktop_home:/config
       - workspace:/workspace
       - ./desktop/app-launcher.py:/usr/local/bin/app-launcher.py:ro
-
+    networks:
+      - net_front
   files:
     image: sigoden/dufs:v0.47.0
     restart: unless-stopped
@@ -199,7 +234,12 @@ services:
     command: ["/srv", "-A", "-b", "0.0.0.0", "-p", "5000"]
     volumes:
       - workspace:/srv
-
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - net_front
   hermes:
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
@@ -228,7 +268,8 @@ services:
     volumes:
       - hermeshome:/root
       - ./hermes-web:/opt/hermes-web:ro
-
+    networks:
+      - net_front
   code:
     image: gitpod/openvscode-server:1.105.1
     restart: unless-stopped
@@ -253,7 +294,12 @@ services:
     volumes:
       - workspace:/home/workspace
       - codehome:/home/openvscode-server
-
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - net_front
   dsh:
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
@@ -282,7 +328,8 @@ services:
     volumes:
       - dshhome:/root
       - ./dsh:/opt/dsh:ro
-
+    networks:
+      - net_front
 volumes:
   hermeshome:
   caddy_data:
@@ -294,6 +341,9 @@ volumes:
   dshhome:
 
 networks:
-  default:
-  powernet:
+  net_edge:
+  net_front:
+  net_auth:
+    internal: true
+  net_power:
     internal: true

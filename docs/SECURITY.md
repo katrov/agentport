@@ -15,3 +15,16 @@
 - **API-лимиты**: тела запросов ограничены на Caddy (25MB); env apply пишет `600`.
 - **Бэкапы**: `umask 077`, каталоги 700, архивы 600; `.env` внутри config-архива.
 - **Обновления**: `pre-commit`, dependabot, CI (ruff/shellcheck/hadolint/compose).
+
+## Сеть и изоляция
+
+- `net_edge` — caddy + shell; `net_front` — caddy + files/code/hermes/dsh/desktop;
+  `net_auth` (internal) — caddy + auth-proxy + authelia; `net_power` (internal) —
+  caddy + power. Агенты в shell не видят Authelia/files/code напрямую.
+- `power` не монтирует весь репозиторий: только `compose.yaml`, `.env`, `scripts/`,
+  `authelia/`, `portal/` (ro) и `portal/hosts.js` (rw); плюс лимиты и healthcheck.
+- `code` остаётся root + без токена (нужен доступ к workspace), но изолирован
+  сетью и получил `no-new-privileges`/`cap_drop: ALL`; следующий шаг — единая
+  UID/GID-политика workspace.
+- `authelia`/`files` — `no-new-privileges` (files ещё `cap_drop: ALL`); caddy
+  ждёт `service_healthy` для authelia/auth-proxy/shell.

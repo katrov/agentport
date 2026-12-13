@@ -8,6 +8,8 @@
    power, dsh, files, hermes, desktop; volume'ы `agenthome`, `workspace`,
    `caddy_data`, `dshhome`, `hermeshome`, `desktop_home`.
 3. **Вход** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
+   Сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop),
+   `net_auth` (internal), `net_power` (internal).
 4. **Shell** — ttyd → agent-launcher → tmux (claude/codex/...); API `/api/sessions`.
 5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
    `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`; общий `app.css`.

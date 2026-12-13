@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Безопасность: сегментация сетей (edge/front/auth/power), shell изолирован от
+  Authelia/files/code; power без монтирования всего репозитория + лимиты/healthcheck;
+  code/files caps; caddy ждёт healthy-зависимости.
+
 - Платформы: `scripts/lib/platform.sh` (Linux/WSL/macOS/Windows), `doctor`,
   CA в Keychain/certutil, hosts через PowerShell, `compat` CI.
 - Качество: ruff/JS/actionlint/pre-commit/dependabot; `tests/test_portal_js.py`.
