@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentport — workspace mockup</title>
+<style>
+  @font-face { font-family: "Pixelify Sans"; src: url("../assets/fonts/pixelify-latin.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Pixelify Sans"; src: url("../assets/fonts/pixelify-cyrillic.woff2") format("woff2"); font-display: swap; unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  :root {
+    --bg: #26262b;
+    --panel: #3a3a41;
+    --panel-2: #48484f;
+    --hover: #55555e;
+    --line: #15151a;
+    --accent: #93c84f;
+    --accent-dark: #6f9a35;
+    --ink: #f2f2ee;
+    --muted: #b9bcc7;
+    --pixel: "Pixelify Sans", "Trebuchet MS", sans-serif;
+    --body: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    background-image: radial-gradient(rgba(255,255,255,.03) 1px, transparent 1px);
+    background-size: 8px 8px;
+    color: var(--ink);
+    font-family: var(--body);
+    overflow: hidden;
+  }
+  .layout { display: flex; height: 100vh; }
+
+  /* ---------- sidebar ---------- */
+  .sidebar {
+    width: 264px;
+    flex: 0 0 264px;
+    display: flex;
+    flex-direction: column;
+    background: #2f2f36;
+    border-right: 3px solid var(--line);
+    transition: width .18s ease, flex-basis .18s ease;
+    overflow: hidden;
+  }
+  body.collapsed .sidebar { width: 76px; flex-basis: 76px; }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 16px 14px;
+    border-bottom: 2px solid var(--line);
+    white-space: nowrap;
+  }
+  .brand__logo { width: 28px; height: 28px; image-rendering: pixelated; flex: 0 0 28px; }
+  .brand__name { font-family: var(--pixel); font-size: 1.35rem; letter-spacing: .04em; }
+  body.collapsed .brand { justify-content: center; padding-left: 8px; padding-right: 8px; }
+  body.collapsed .brand__name { display: none; }
+
+  .search {
+    margin: 12px 12px 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #232328;
+    border: 2px solid var(--line);
+    border-radius: 4px;
+    padding: 7px 9px;
+    color: var(--muted);
+    font-size: .82rem;
+  }
+  body.collapsed .search { display: none; }
+  .search kbd {
+    margin-left: auto;
+    font: 10px var(--mono);
+    color: #8b93a7;
+    border: 1px solid #4a4a53;
+    border-radius: 3px;
+    padding: 1px 4px;
+  }
+
+  .nav { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
+  .nav::-webkit-scrollbar { width: 8px; }
+  .nav::-webkit-scrollbar-thumb { background: #4a4a53; border-radius: 4px; }
+
+  .group { margin: 10px 0 4px; }
+  .group__title {
+    font-family: var(--pixel);
+    font-size: .68rem;
+    letter-spacing: .12em;
+    color: #8f93a0;
+    padding: 0 10px 6px;
+    white-space: nowrap;
+  }
+  body.collapsed .group__title {
+    height: 1px;
+    padding: 0;
+    margin: 8px 12px;
+    background: #45454e;
+    overflow: hidden;
+    color: transparent;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    margin: 2px 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: .9rem;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    position: relative;
+  }
+  .item:hover { background: var(--panel); }
+  .item.is-active { background: var(--panel-2); }
+  .item.is-active::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 6px; bottom: 6px;
+    width: 3px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .item__icon { width: 20px; height: 20px; flex: 0 0 20px; image-rendering: pixelated; }
+  .item__label { overflow: hidden; text-overflow: ellipsis; }
+  .item__dot {
+    margin-left: auto;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #6b6b75;
+    flex: 0 0 7px;
+  }
+  .item__dot.is-on { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
+  body.collapsed .item { justify-content: center; padding: 10px 0; }
+  body.collapsed .item__label, body.collapsed .item__dot { display: none; }
+  body.collapsed .item.is-active::before { left: -8px; }
+
+  .sidebar__bottom { border-top: 2px solid var(--line); padding: 8px; }
+  .user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    color: var(--muted);
+    font-size: .82rem;
+    white-space: nowrap;
+  }
+  .user__avatar {
+    width: 22px; height: 22px; flex: 0 0 22px;
+    background: var(--accent);
+    border: 2px solid var(--line);
+    border-radius: 3px;
+  }
+  body.collapsed .user { justify-content: center; padding: 8px 0; }
+  body.collapsed .user__name { display: none; }
+
+  /* ---------- main ---------- */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    height: 58px;
+    flex: 0 0 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    border-bottom: 3px solid var(--line);
+    background: #2b2b31;
+  }
+  .iconbtn {
+    width: 34px; height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    color: var(--ink);
+    border: 2px solid var(--line);
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 var(--line);
+    font-size: 15px;
+  }
+  .iconbtn:hover { background: var(--hover); }
+  .crumbs { display: flex; flex-direction: column; min-width: 0; }
+  .crumbs__title { font-family: var(--pixel); font-size: 1.05rem; letter-spacing: .04em; line-height: 1.1; }
+  .crumbs__sub { font-size: .74rem; color: var(--muted); margin-top: 2px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .72rem;
+    color: var(--accent);
+    border: 2px solid #3f5a1e;
+    background: rgba(147,200,79,.1);
+    border-radius: 3px;
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+  .badge__dot { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
+  .topbar__actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--pixel);
+    font-size: .74rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: var(--panel);
+    border: 2px solid var(--line);
+    border-radius: 4px;
+    padding: 7px 10px;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 var(--line);
+    text-decoration: none;
+  }
+  .btn:hover { background: var(--hover); }
+  .btn--accent { background: var(--accent); color: #1b2410; }
+  .btn--accent:hover { background: #a4d95d; }
+
+  .workspace { flex: 1; min-height: 0; padding: 14px; }
+  .frame {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border: 3px solid var(--line);
+    border-radius: 4px;
+    background: #1d1d22;
+    box-shadow: 6px 6px 0 rgba(0,0,0,.35);
+    overflow: hidden;
+  }
+  .frame__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    background: #26262b;
+    border-bottom: 2px solid #101014;
+    color: #9aa0ad;
+    font: 11px var(--mono);
+  }
+  .lights { display: flex; gap: 5px; margin-right: 4px; }
+  .lights i { width: 8px; height: 8px; border-radius: 50%; background: #4a4a53; display: block; }
+  .lights i:first-child { background: #d9694f; }
+  .lights i:nth-child(2) { background: #d9b24f; }
+  .lights i:nth-child(3) { background: #93c84f; }
+  .frame__title { color: #c9cdd6; }
+
+  .terminal { flex: 1; overflow: auto; padding: 16px 18px; font: 13px/1.65 var(--mono); color: #d7dbe2; }
+  .terminal p { margin: 0 0 6px; white-space: pre-wrap; }
+  .t-dim { color: #7f8796; }
+  .t-green { color: var(--accent); }
+  .t-accent { color: #f0a3ff; }
+  .t-blue { color: #78b7ff; }
+  .t-warn { color: #e6c15a; }
+  .t-red { color: #e07a6a; }
+  .prompt { color: var(--accent); }
+  .cursor {
+    display: inline-block;
+    width: 7px; height: 14px;
+    background: var(--accent);
+    vertical-align: -2px;
+    animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  @media (max-width: 760px) {
+    .sidebar { position: fixed; z-index: 5; height: 100%; left: 0; top: 0; box-shadow: 10px 0 0 rgba(0,0,0,.35); }
+    body:not(.mobile-open) .sidebar { transform: translateX(-100%); }
+    body.collapsed .sidebar { transform: translateX(-100%); }
+    .topbar__actions .btn span { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <img class="brand__logo" src="../assets/logo.png" alt="">
+      <span class="brand__name">agentport</span>
+    </div>
+    <div class="search">Поиск <kbd>⌘K</kbd></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="sidebar__bottom">
+      <div class="user">
+        <span class="user__avatar"></span>
+        <span class="user__name">admin · локально</span>
+      </div>
+    </div>
+  </aside>
+
+  <section class="main">
+    <header class="topbar">
+      <button class="iconbtn" id="toggle" title="Свернуть сайдбар">☰</button>
+      <div class="crumbs">
+        <span class="crumbs__title">Claude Code</span>
+        <span class="crumbs__sub">tmux-сессия · /workspace</span>
+      </div>
+      <span class="badge"><span class="badge__dot"></span> запущено</span>
+      <div class="topbar__actions">
+        <button class="btn">⟳ <span>Перезапустить</span></button>
+        <a class="btn" href="#">↗ <span>В новой вкладке</span></a>
+        <button class="btn btn--accent">＋ <span>Новый</span></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div class="frame">
+        <div class="frame__head">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="frame__title">agentport / claude · tmux</span>
+        </div>
+        <div class="terminal">
+          <p class="t-dim">Claude Code v2.1 · сессия восстановлена · /workspace</p>
+          <p><span class="prompt">❯</span> объясни, как устроен проект</p>
+          <p class="t-dim">● Планирую…</p>
+          <p>Сначала посмотрю структуру и точки входа.</p>
+          <p><span class="t-blue">read</span>  README.md</p>
+          <p><span class="t-blue">read</span>  compose.yaml</p>
+          <p><span class="t-blue">grep</span>  "reverse_proxy" Caddyfile</p>
+          <p class="t-dim">… 4 файла, 1.2k токенов</p>
+          <p>Это монорепозиторий из четырёх слоёв: Caddy + Authelia, shell с tmux, GUI-контейнер и веб-сервисы. Портал — статика, собирается установщиком.</p>
+          <p><span class="t-green">✓</span> Готово. Хочешь, разберу поток авторизации?</p>
+          <p><span class="prompt">❯</span> <span class="cursor"></span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const ICONS = {
+    claude: ["...##...","...##...",".#.##.#.","..####..","..####..",".#.##.#.","...##...","...##..."],
+    codex: ["#.....#.",".#...#..","..#.#...","...#....","..#.#...",".#...#..","#.....#.","........"],
+    kimi: [".#...#..",".#..#...",".#.#....",".##.....",".#.#....",".#..#...",".#...#..","........"],
+    omp: ["...##...","..####..",".######.","########",".######.","..####..","...##...","........"],
+    opencode: ["..###...",".#...#..",".#...#..",".#...#..",".#...#..",".#...#..","..###...","........"],
+    shell: ["##......",".##.....","..##....","...##...","..##....",".##.....",".....###","........"],
+    dsh: ["..#..#..",".######.","##....##","#......#","#......#","##....##",".######.","..#..#.."],
+    hermes: [".#...#..",".#...#..",".#...#..",".#####..",".#...#..",".#...#..",".#...#..","........"],
+    cursor: ["##......","###.....","####....","#####...","######..","###.....","#.#.....","........"],
+    antigravity: ["...##...","...++...","..####..","..#++#..",".######.","..#..#..","..#..#..",".#....#."],
+    browser: ["..####..",".#....#.","#..##..#","#.####.#","#.####.#","#..##..#",".#....#.","..####.."],
+    files: [".###....","#...#...","#...####","#......#","#......#","#......#","########","........"],
+    desktop: ["########","#......#","#......#","#......#","########","...##...","..####..","........"]
+  };
+  const COLORS = {
+    claude: ["#d97757","#f0a58f"], codex: ["#c3c7d1","#f6f7f9"],
+    kimi: ["#a78bfa","#ddd6fe"], omp: ["#f59e42","#ffd8a8"],
+    opencode: ["#e6e9ef","#93c84f"], shell: ["#c3c7d1","#f6f7f9"],
+    dsh: ["#4f8cff","#a9c7ff"], hermes: ["#c084fc","#e9d5ff"],
+    cursor: ["#c3c7d1","#93c84f"], antigravity: ["#f0a3ff","#ffd8ff"],
+    browser: ["#4fc3f7","#b3e5fc"], files: ["#d9a441","#f0c464"],
+    desktop: ["#8b93a7","#d4d9e3"]
+  };
+  function icon(id) {
+    const map = ICONS[id] || ICONS.shell;
+    const c = COLORS[id] || COLORS.shell;
+    let r = "";
+    map.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === ".") return;
+      r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${ch === "+" ? c[1] : c[0]}"/>`;
+    }));
+    return `<svg class="item__icon" viewBox="0 0 8 8" shape-rendering="crispEdges">${r}</svg>`;
+  }
+
+  const groups = [
+    { title: "ТЕРМИНАЛ", items: [
+      { id: "claude", label: "Claude Code", on: true, active: true },
+      { id: "codex", label: "Codex" },
+      { id: "kimi", label: "Kimi Code" },
+      { id: "omp", label: "oh-my-pi" },
+      { id: "opencode", label: "OpenCode" },
+      { id: "shell", label: "Shell" }
+    ]},
+    { title: "ПРИЛОЖЕНИЯ", items: [
+      { id: "dsh", label: "DeepSeek Harness" },
+      { id: "hermes", label: "Hermes Desktop" },
+      { id: "cursor", label: "Cursor" },
+      { id: "antigravity", label: "Antigravity" },
+      { id: "browser", label: "Браузер" },
+      { id: "files", label: "Файлы" },
+      { id: "desktop", label: "Рабочий стол", on: true }
+    ]}
+  ];
+
+  const nav = document.getElementById("nav");
+  groups.forEach((g) => {
+    const wrap = document.createElement("div");
+    wrap.className = "group";
+    wrap.innerHTML = `<div class="group__title">${g.title}</div>`;
+    g.items.forEach((it) => {
+      const b = document.createElement("button");
+      b.className = "item" + (it.active ? " is-active" : "");
+      b.title = it.label;
+      b.innerHTML = icon(it.id) + `<span class="item__label">${it.label}</span>` +
+        `<span class="item__dot${it.on ? " is-on" : ""}"></span>`;
+      wrap.appendChild(b);
+    });
+    nav.appendChild(wrap);
+  });
+
+  document.getElementById("toggle").addEventListener("click", () => {
+    document.body.classList.toggle("collapsed");
+  });
+
+  if (new URLSearchParams(location.search).get("collapsed") === "1") {
+    document.body.classList.add("collapsed");
+  }
+</script>
+</body>
+</html>
