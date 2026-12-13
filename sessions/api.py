@@ -302,11 +302,6 @@ def kill_session(name):
     # Некоторые CLI (например GigaChat) переживают SIGHUP — добиваем сессию.
     if name in running_sessions():
         tmux("kill-session", "-t", name)
-    if name == "gigachat":
-        subprocess.run(
-            ["docker", "compose", "exec", "-T", "shell", "pkill", "-f", "gigachat"],
-            check=False, timeout=10,
-        )
     clear_status(name)
     _forget_saved(name)
     _audit("kill", f"name={name}")

@@ -119,7 +119,7 @@ if [ "${AGENTPORT_AUTO_RESTORE:-1}" != "0" ]; then
 fi
 
 # -a: ttyd передаёт ?arg=<tool> в agent-launcher
-exec ttyd -W -p 7681 -a -I /etc/ttyd/index.html \
+exec ttyd -W -p 7681 -a \
   -t scrollback=10000 \
   -t fontSize=15 \
   -t fontFamily='JetBrains Mono,Menlo,Monaco,DejaVu Sans Mono,monospace' \
