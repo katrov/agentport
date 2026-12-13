@@ -36,8 +36,9 @@ if [ "$BUILD" = 1 ]; then
 else
   echo "Скачиваю ${SHELL_IMAGE:-shell} — прогресс по слоям ниже..."
   # Сначала именно shell-образ (shell-hermes при HERMES=1), затем остальные.
-  docker compose "${PROFILE_ARGS[@]}" pull --parallel --ignore-pull-failures "${SHELL_IMAGE:-}" || true
-  docker compose "${PROFILE_ARGS[@]}" pull --parallel --ignore-pull-failures || true
+  # compose pull принимает имя сервиса, не образа; SHELL_IMAGE подставит сам compose.
+  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures shell || true
+  docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
   docker compose "${PROFILE_ARGS[@]}" up -d
 fi
 
