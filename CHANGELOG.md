@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Платформы: `scripts/lib/platform.sh` (Linux/WSL/macOS/Windows), `doctor`,
+  CA в Keychain/certutil, hosts через PowerShell, `compat` CI.
+- Качество: ruff/JS/actionlint/pre-commit/dependabot; `tests/test_portal_js.py`.
+- Портал: `index.css`/`index.js` вынесены из HTML; общий `components.css`
+  (app.css/index.css импортируют его), `tokens.css`.
+- Security: power/caddy `no-new-privileges`+`cap_drop`; Caddy body 25MB;
+  `.env` 600; бэкапы `umask 077`/600; `docs/SECURITY.md`.
+- E2E: `tests/e2e` + фикстуры Authelia/hosts и workflow `e2e.yml`.
+- Терминал: `prefix /` и `prefix ?` (поиск вперёд/назад), `↻` панели,
+  `Ctrl+W`, `Ctrl+1..4`.
+- Коммит: CLI-агенты больше не падают в shell после выхода/Ctrl+C.
+
 - `make start` — алиас на `./start.sh` (мастер установки).
 - `.gitattributes`/`.editorconfig`: LF и явные бинарники — клоны больше не
   показывают 100+ «изменённых» файлов из-за CRLF.
