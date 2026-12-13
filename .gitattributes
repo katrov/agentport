@@ -1,0 +1,22 @@
+# Единые переводы строк: в индексе и на Linux/macOS — LF.
+# Клоны на Windows/NTFS не должны показывать весь репозиторий изменённым.
+* text=auto eol=lf
+
+# Бинарные файлы
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.gz binary
+*.tgz binary
+*.xz binary
+*.pdf binary
+*.bundle binary
+*.sqlite3 binary

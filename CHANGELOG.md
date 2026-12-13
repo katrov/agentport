@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `.gitattributes`/`.editorconfig`: LF и явные бинарники — клоны больше не
+  показывают 100+ «изменённых» файлов из-за CRLF.
 - `make purge`: полное удаление agentport вместе с каталогом репозитория
   (`make uninstall` оставляет репозиторий); удаление `authelia/*.bak.*`.
 - GigaChat CLI (`gigachat-cli`, Python 3.13 через uv) как агент: карточка в портале,
