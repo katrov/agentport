@@ -390,8 +390,8 @@
   .ws-new:disabled { opacity: .25; cursor: not-allowed; }
   .ws-new:disabled:hover { background: transparent; color: var(--muted); }
   .ws-instances {
-    display: flex; flex-wrap: wrap; gap: 4px; width: 100%;
-    padding: 0 10px 6px 40px;
+    display: flex; flex-wrap: wrap; gap: 2px; width: 100%;
+    padding: 0 8px 6px 8px;
   }
   .ws-instances[hidden] { display: none; }
   .ws-chip {
@@ -400,20 +400,20 @@
   }
   .ws-chip.is-active { border-color: var(--accent); }
   .ws-chip__open {
-    display: inline-flex; align-items: center; gap: 4px;
+    display: inline-flex; align-items: center; gap: 3px;
     border: 0; background: transparent; color: var(--muted);
-    font: .68rem var(--font); padding: 2px 4px 2px 5px; cursor: pointer;
+    font: .64rem var(--font); padding: 2px 3px; cursor: pointer;
   }
   .ws-chip__open:hover { color: var(--ink); }
-  .ws-chip__dot { width: 6px; height: 6px; border-radius: 50%; background: #6b6b75; }
+  .ws-chip__dot { width: 5px; height: 5px; border-radius: 50%; background: #6b6b75; }
   .ws-chip__dot.is-on { background: var(--accent); }
   .ws-chip__dot[data-state="waiting"] { background: #f0a35e; }
   .ws-chip__dot[data-state="working"] { background: var(--accent); }
   .ws-chip__label { min-width: 8px; text-align: center; }
   .ws-chip__kill {
-    width: 18px; height: 18px; padding: 0; margin-right: 2px;
+    width: 12px; height: 16px; padding: 0; margin-right: 0;
     border: 0; background: transparent; color: #8a8a95;
-    font: .8rem var(--font); line-height: 1; cursor: pointer;
+    font: .7rem var(--font); line-height: 1; cursor: pointer;
   }
   .ws-chip__kill:hover { color: #ff9c9c; }
   body.ws-collapsed .ws-new, body.ws-collapsed .ws-instances { display: none; }
