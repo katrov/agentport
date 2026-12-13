@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Быстрый аудит секретов и прав доступа.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,7 +9,7 @@ fail() { echo "FAIL: $*" >&2; ERRORS=$((ERRORS + 1)); }
 warn() { echo "WARN: $*" >&2; }
 ok() { echo "ok: $*"; }
 
-perm() { stat -c %a "$1" 2>/dev/null || echo "?"; }
+perm() { agentport_stat_perm "$1" 2>/dev/null || echo "?"; }
 
 if [ -f .env ]; then
   [ "$(perm .env)" = "600" ] && ok ".env 600" || fail ".env права $(perm .env), нужно 600"

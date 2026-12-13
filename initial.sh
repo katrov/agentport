@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/scripts/lib/platform.sh"
 # Подготовка чистого Linux-хоста под agentport.
 #
 #   sudo ./initial.sh              подготовить хост
@@ -38,7 +39,7 @@ run() {
 
 if [ "$DRY" = 0 ] && [ "$(id -u)" -ne 0 ]; then
   if command -v sudo >/dev/null 2>&1; then
-    exec sudo -E bash "$(readlink -f "$0")" "$@"
+    exec sudo -E bash "$(agentport_realpath "$0")" "$@"
   fi
   echo "Нужен root (или установи sudo)"
   exit 1

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Полное удаление agentport: контейнеры, volume'ы, сети, образы agentport,
 # /etc/hosts, локальный CA, сгенерированные конфиги. Каталог репозитория —
 # только с --purge-repo. По умолчанию спрашивает подтверждение.
@@ -37,7 +38,7 @@ run() { if [ "$DRY" = 1 ]; then printf '  [dry] %s\n' "$*"; else "$@"; fi; }
 say() { printf '%s\n' "$*"; }
 get() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1; }
 TARGET_USER="${SUDO_USER:-$(id -un)}"
-TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6)"
+TARGET_HOME="$(agentport_uid_home "$TARGET_USER" 2>/dev/null || true)"
 [ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME"
 
 DOMAIN="$(get DOMAIN)"
@@ -88,12 +89,12 @@ fi
 
 # 3. /etc/hosts
 if [ -f /etc/hosts ] && grep -q '# agentport local begin' /etc/hosts 2>/dev/null; then
-  run sed -i '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts
+  run agentport_sed_i '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts
 fi
 for h in "$APP_HOST" "$CLI_HOST" "$GUI_HOST" "$DSH_HOST" "$FILES_HOST" "$HERMES_HOST" "$CODE_HOST" "$AUTH_HOST"; do
   [ -n "$h" ] || continue
   if grep -qE "[[:space:]]$h\$" /etc/hosts 2>/dev/null; then
-    run sed -i "\|[[:space:]]$h\$|d" /etc/hosts
+    run agentport_sed_i "\|[[:space:]]$h\$|d" /etc/hosts
   fi
 done
 

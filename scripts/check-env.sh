@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Проверяет .env до запуска контейнеров.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,7 +12,7 @@ warn() { echo "WARN: $*" >&2; }
 [ -f "$ENV_FILE" ] || { echo "Нет .env" >&2; exit 1; }
 get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 
-perm="$(stat -c %a "$ENV_FILE" 2>/dev/null || echo unknown)"
+perm="$(agentport_stat_perm "$ENV_FILE" 2>/dev/null || echo unknown)"
 [ "$perm" = "600" ] || warn ".env имеет права $perm, лучше 600"
 
 dups="$(grep -E '^[A-Z0-9_]+=' "$ENV_FILE" | cut -d= -f1 | sort | uniq -d | tr '\n' ' ')"

@@ -109,3 +109,54 @@ agentport_open() {
     *) command -v xdg-open >/dev/null 2>&1 && xdg-open "$@" ;;
   esac
 }
+
+# ---- портативные обёртки (GNU/BSD) ----
+agentport_sed_i() {
+  if sed --version >/dev/null 2>&1; then
+    sed -i "$1" "$2"
+  else
+    sed -i '' "$1" "$2"
+  fi
+}
+
+agentport_stat_perm() {
+  if stat -c %a "$1" >/dev/null 2>&1; then stat -c %a "$1"; else stat -f %Lp "$1"; fi
+}
+
+agentport_stat_owner() {
+  if stat -c %U "$1" >/dev/null 2>&1; then stat -c %U "$1"; else stat -f %Su "$1"; fi
+}
+
+agentport_uid_home() {
+  if command -v getent >/dev/null 2>&1; then
+    getent passwd "$1" | cut -d: -f6
+  else
+    local name
+    name="$(dscl . -list /Users UniqueID 2>/dev/null | awk -v uid="$1" '$2 == uid {print $1; exit}')"
+    [ -n "$name" ] && dscl . -read "/Users/$name" NFSHomeDirectory 2>/dev/null | awk '{print $2}'
+  fi
+}
+
+agentport_host_ip() {
+  if command -v getent >/dev/null 2>&1; then
+    getent hosts "$1" 2>/dev/null | awk '{print $1}' | head -1
+  else
+    dscacheutil -q host -a name "$1" 2>/dev/null | awk '/ip_address:/ {print $2; exit}'
+  fi
+}
+
+agentport_nproc() {
+  if command -v nproc >/dev/null 2>&1; then nproc; else sysctl -n hw.ncpu 2>/dev/null || echo 2; fi
+}
+
+agentport_realpath() {
+  if command -v realpath >/dev/null 2>&1; then realpath "$1"; else python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"; fi
+}
+
+agentport_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+
+agentport_xargs_r() {
+  if xargs -r true </dev/null >/dev/null 2>&1; then xargs -r "$@"; else xargs "$@"; fi
+}

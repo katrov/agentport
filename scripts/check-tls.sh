@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Проверяет локальный TLS: hosts, системный CA, NSS (Chrome/Firefox) и HTTPS без -k.
 # Использование: ./scripts/check-tls.sh [domain]
 set -uo pipefail
@@ -17,8 +18,8 @@ FAIL=0
 resolve_user() {
   local candidate
   for candidate in "${SUDO_USER:-}" "$(logname 2>/dev/null || true)" \
-                   "$(stat -c %U . 2>/dev/null || true)" \
-                   "$(getent passwd 1000 | cut -d: -f1)"; do
+                   "$(agentport_stat_owner . 2>/dev/null || true)" \
+                   "$(agentport_uid_home 1000 >/dev/null 2>&1; id -un 2>/dev/null || true)"; do
     if [ -n "$candidate" ] && [ "$candidate" != "root" ]; then
       printf '%s' "$candidate"
       return
@@ -29,12 +30,12 @@ resolve_user() {
 TARGET_USER="$(resolve_user)"
 TARGET_HOME=""
 if [ -n "$TARGET_USER" ]; then
-  TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+  TARGET_HOME="$(agentport_uid_home "$TARGET_USER")"
 fi
 
 echo "== /etc/hosts =="
 for h in "$DOMAIN" "auth.$DOMAIN" "gui.$DOMAIN" "cli.$DOMAIN"; do
-  ip="$(getent hosts "$h" 2>/dev/null | awk '{print $1}' | head -1)"
+  ip="$(agentport_host_ip "$h")"
   if [ -n "$ip" ]; then
     echo "ok   $h -> $ip"
   else

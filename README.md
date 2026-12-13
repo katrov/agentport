@@ -42,6 +42,9 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
   multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64
   (Cursor/Antigravity — x64 .deb), база webtop — multi-arch.
+- **Статус macOS: beta.** Проверено статически (адаптеры, CA/hosts, doctor,
+  multi-arch, CI shellcheck); полный install/стек на реальном Mac ещё не
+  прогонялся. GNU-утилиты заменены портативными обёртками в `platform.sh`.
 - **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS/Windows
   используйте нативные Cursor/VS Code и SSH, либо `code-server` в браузере.
 - `install.sh --doctor` / `make doctor` — проверка Docker/Compose, `.env`,

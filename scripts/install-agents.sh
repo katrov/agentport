@@ -1,4 +1,5 @@
 #!/bin/sh
+. "$(dirname "$0")/lib/platform.sh"
 # Устанавливает CLI-агентов по флагам из tools.conf.
 set -eu
 
@@ -81,7 +82,7 @@ if [ "$(get omp)" = "1" ]; then
     OMP_SUMS="$(curl -fsSL "https://github.com/can1357/oh-my-pi/releases/download/${OMP_VERSION}/SHA256SUMS.txt" || true)"
     OMP_SUM="$(printf '%s\n' "$OMP_SUMS" | awk -v f="omp-linux-${OMP_ARCH}" '$2==f {print $1}')"
     if [ -n "$OMP_SUM" ]; then
-      printf '%s  %s\n' "$OMP_SUM" /usr/local/bin/omp | sha256sum -c - \
+      printf '%s  %s\n' "$OMP_SUM" /usr/local/bin/omp | agentport_sha256 -c - \
         || { echo "WARN: oh-my-pi checksum mismatch" >&2; rm -f /usr/local/bin/omp; }
     fi
   else

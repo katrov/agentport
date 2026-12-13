@@ -86,3 +86,11 @@ jobs:
         shell: bash
         run: |
           for f in scripts/lib/platform.sh scripts/doctor.sh install.sh update.sh; do bash -n "$f"; done
+      - name: ShellCheck (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install shellcheck
+          shellcheck -S error scripts/lib/platform.sh scripts/doctor.sh \
+            scripts/check-env.sh scripts/check-tls.sh scripts/check-cert.sh \
+            scripts/trust-local-ca.sh scripts/trust-ca-client.sh scripts/migrate.sh \
+            scripts/uninstall.sh install.sh update.sh backup.sh restore.sh initial.sh

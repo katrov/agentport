@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- macOS-hardening: портативные обёртки (`sed -i`, `stat`, `getent`, `nproc`,
+  `readlink`, `xargs -r`, `sha256sum`) в `scripts/lib/platform.sh`; заменены
+  GNU-измы в скриптах; shellcheck на macOS в CI; README фиксирует beta-статус.
+
 - macOS/Apple Silicon: multi-arch образы `shell`, `shell-hermes`, `power`
   (linux/amd64 + linux/arm64); `desktop` — amd64 (IDEs x64), webtop — multi-arch.
 

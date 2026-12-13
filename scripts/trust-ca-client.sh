@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Ставит локальный CA agentport на ЭТОЙ машине (Chromium/Firefox), без Docker.
 # Использование:
 #   ./trust-ca-client.sh caddy-root.crt [domain] [--ip SERVER_IP]
@@ -28,7 +29,7 @@ done
   exit 1
 }
 [ -n "$DOMAIN" ] || DOMAIN="agentport.localhost"
-CA="$(readlink -f "$CA")"
+CA="$(agentport_realpath "$CA")"
 
 SUDO=""
 [ "$(id -u)" -ne 0 ] && SUDO="sudo"
@@ -38,7 +39,7 @@ else
   TARGET_USER="$(id -un)"
 fi
 TARGET_HOME=""
-[ -n "$TARGET_USER" ] && TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+[ -n "$TARGET_USER" ] && TARGET_HOME="$(agentport_uid_home "$TARGET_USER")"
 [ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME"
 
 echo "CA: $CA"

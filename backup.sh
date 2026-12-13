@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/scripts/lib/platform.sh"
 # Бэкап volume'ов и конфигов проекта.
 # Использование:
 #   ./backup.sh                 # проект рядом со скриптом
@@ -84,6 +85,6 @@ if [ "${#FILES[@]}" -gt 0 ] && [ -z "$ONLY" ]; then
 fi
 
 # ротация: оставляем KEEP последних бэкапов
-ls -1dt "$DEST_ROOT"/*/ 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -rf
+ls -1dt "$DEST_ROOT"/*/ 2>/dev/null | tail -n +$((KEEP + 1)) | agentport_xargs_r rm -rf
 
 echo "done: $(du -sh "$OUT" | cut -f1)"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Диагностика сертификата портала: серверная цепочка, CA в системе/NSS,
 # отпечатки и вердикт. Ничего не меняет.
 #   ./scripts/check-cert.sh [--domain DOMAIN] [--ca CA.pem] [--ip IP]
@@ -36,13 +37,13 @@ HOST="${DOMAIN:-$(get APP_HOST)}"
 resolve_user() {
   local c
   for c in "${SUDO_USER:-}" "$(logname 2>/dev/null || true)" \
-           "$(stat -c %U . 2>/dev/null || true)" "$(getent passwd 1000 | cut -d: -f1)"; do
+           "$(agentport_stat_owner . 2>/dev/null || true)" "$(id -un 2>/dev/null || true)"; do
     if [ -n "$c" ] && [ "$c" != "root" ]; then printf '%s' "$c"; return; fi
   done
 }
 TARGET_USER="$(resolve_user)"
 TARGET_HOME=""
-[ -n "$TARGET_USER" ] && TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+[ -n "$TARGET_USER" ] && TARGET_HOME="$(agentport_uid_home "$TARGET_USER")"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -51,8 +52,8 @@ fp() { openssl x509 -in "$1" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*
 FAIL=0
 echo "== хост =="
 if [ -z "$IP" ]; then
-  IP="$(getent ahostsv4 "$HOST" 2>/dev/null | awk '{print $1}' | head -1)"
-  [ -n "$IP" ] || IP="$(getent hosts "$HOST" 2>/dev/null | awk '{print $1}' | head -1)"
+  IP="$(agentport_host_ip "$HOST")"
+  :
 fi
 if [ -z "$IP" ]; then
   echo "FAIL $HOST не резолвится (укажи --ip)"

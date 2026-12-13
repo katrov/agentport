@@ -81,8 +81,8 @@ copy_ca() {
 resolve_user() {
   local candidate
   for candidate in "${SUDO_USER:-}" "$(logname 2>/dev/null || true)" \
-                   "$(stat -c %U . 2>/dev/null || true)" \
-                   "$(getent passwd 1000 | cut -d: -f1)"; do
+                   "$(agentport_stat_owner . 2>/dev/null || true)" \
+                   "$(id -un 2>/dev/null || true)"; do
     if [ -n "$candidate" ] && [ "$candidate" != "root" ]; then
       printf '%s' "$candidate"
       return
@@ -278,7 +278,7 @@ if [ "$SYSTEM_ONLY" = 0 ]; then
   TARGET_USER="$(resolve_user)"
   TARGET_HOME=""
   if [ -n "$TARGET_USER" ]; then
-    TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+    TARGET_HOME="$(agentport_uid_home "$TARGET_USER")"
   fi
   if [ -n "$TARGET_HOME" ] && install_certutil; then
     echo "Пользователь для NSS: $TARGET_USER ($TARGET_HOME)"

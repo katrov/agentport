@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/lib/platform.sh"
 # Интерактивный мастер конфигурации agentport.
 #
 # Используется из install.sh:
@@ -143,7 +144,7 @@ wizard_host_stage() {
 
   local mem_mb cpus profile shell_mb desk_mb
   mem_mb=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4096)
-  cpus=$(nproc 2>/dev/null || echo 2)
+  cpus=$(agentport_nproc 2>/dev/null || echo 2)
   profile=$(_ask_choice "Ресурсы стека (хост: ${mem_mb} МБ RAM, ${cpus} CPU)" 1 \
     "Сбалансированный" "Экономный" "Максимум" "Вручную")
   case "$profile" in
