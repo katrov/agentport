@@ -101,6 +101,7 @@ COPY bin/open-url /usr/local/bin/open-url
 COPY bin/agentport-status /usr/local/bin/agentport-status
 COPY ssh/sshd_config /etc/ssh/sshd_config.d/agentport.conf
 COPY agent-launcher /usr/local/bin/agent-launcher
+COPY ttyd/index.html /etc/ttyd/index.html
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
 

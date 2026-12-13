@@ -23,7 +23,6 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Портал** — поиск, недавние, статусы сервисов, кнопки питания, тумблеры агентов.
 - **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного и вход в GitHub / GitLab CLI по device-code.
 - **Статусы агентов** — «работает / ждёт / готово» в workspace, браузерное уведомление, когда агент ждёт ответа (Claude — хуки, Codex — notify; для остальных — последняя активность).
-- **Все сессии** — отдельная страница: статус, последняя активность, открыть в workspace, стоп/запуск и фильтр «только ждущие».
 - **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
 - **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
@@ -46,7 +45,6 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Управление** — отдельный пункт меню в workspace; открывает в панели `/controls.html`
   общую страницу контролов: уведомления, установка PWA, буфер, статус, env, 2FA,
   сессии, Git/SSH и выход.
-- **Все сессии** (`/sessions.html`) — статусы, последняя активность, превью вывода, стоп/запуск и фильтр «только ждущие».
 - **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
 - **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
 - **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
@@ -814,7 +812,7 @@ CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --ch
 (например, после правки `tools.conf`).
 
 Сами диалоги агентов сохраняются в volume `agenthome`. После пересоздания
-контейнера сессии поднимает кнопка «Восстановить» на `/sessions.html` (или
+контейнера сессии останавливаются и запускаются из карточек workspace (или
 авто-restore при старте): раскладка из tmux-resurrect + resume-команды
 (см. «Восстановление сессий»).
 
@@ -976,7 +974,7 @@ agentport watch                                 # SSE-поток статусо�
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **статус «—»** — у агента нет хуков. Смотрите последнюю активность в `/sessions.html`; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
+- **статус «—»** — у агента нет хуков. Смотрите последнюю активность в карточке workspace; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.
 - **PWA не предлагает установку** — нужен HTTPS (Caddy) и Chrome/Edge/Android; на iOS — вручную через «Поделиться → На экран «Домой»».
