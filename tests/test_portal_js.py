@@ -27,11 +27,12 @@ class PortalJsTest(unittest.TestCase):
                 finally:
                     pathlib.Path(path).unlink(missing_ok=True)
 
-    def test_service_worker(self):
+    def test_external_js(self):
         node = shutil.which("node")
         if not node:
             self.skipTest("node not installed")
-        subprocess.run([node, "--check", str(ROOT / "portal" / "sw.js")], check=True)
+        for js in sorted((ROOT / "portal").glob("*.js")):
+            subprocess.run([node, "--check", str(js)], check=True)
 
 
 if __name__ == "__main__":

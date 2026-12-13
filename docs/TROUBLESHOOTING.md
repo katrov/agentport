@@ -1,0 +1,22 @@
+# Troubleshooting
+
+Сначала:
+
+```sh
+make doctor
+```
+
+- **502 на CLI/API** — `docker compose ps`; `docker compose logs shell power
+  --tail=50`; проверь, что shell/power здоровы.
+- **CA не доверен** — `make check-cert`; `./scripts/trust-local-ca.sh DOMAIN`;
+  на macOS — Keychain, Windows — Root store (см. `platform.sh`).
+- **`git pull`: Permission denied** — `make fix-perms`; не запускай git/редактор
+  под sudo.
+- **`docker compose pull` — no such service** — тяни сервис (`shell`), а не образ.
+- **Белый экран после update** — `Ctrl+Shift+R`; проверь `/api/sessions` и
+  `docker compose logs power`.
+- **GigaChat/агент не завершается** — `docker compose exec shell tmux ls`;
+  `kill-session -t <name>`.
+- **Порты заняты** — `make ports`; останови старый стек.
+- **Долгий pull shell-hermes** — образ ~13 ГБ; дальше Docker тянет только
+  изменённые слои.

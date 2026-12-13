@@ -1,0 +1,29 @@
+# Архитектура agentport
+
+Слои (снизу вверх):
+
+1. **Host-адаптер** — `scripts/lib/platform.sh`: Linux/WSL/macOS/Windows
+   (Docker Desktop), CA, hosts, sudo, open.
+2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, authelia, shell,
+   power, dsh, files, hermes, desktop; volume'ы `agenthome`, `workspace`,
+   `caddy_data`, `dshhome`, `hermeshome`, `desktop_home`.
+3. **Вход** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
+4. **Shell** — ttyd → agent-launcher → tmux (claude/codex/...); API `/api/sessions`.
+5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
+   `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`; общий `app.css`.
+6. **Агенты** — CLI в shell, GUI (desktop/XFCE), DSH, Hermes, code-server.
+7. **Данные** — workspace (файлы), agenthome (SSH, сессии, tmux-resurrect).
+
+## Кроссплатформенность
+
+- Linux — первый класс.
+- WSL2 — Linux-путь, Docker Desktop.
+- macOS/Windows — Docker Desktop; CA в Keychain/Root store, hosts через
+  PowerShell, URL через `open`/`start`. Linux-десктоп остаётся Linux-only;
+  на macOS/Windows — нативные Cursor/VS Code + SSH или `code-server`.
+
+## Fail-safe
+
+- `restart: unless-stopped`, healthchecks, `make doctor`.
+- Портал: `302`/`200` smoke, ttyd `Connection closed` вместо голого shell.
+- Обновление защищает живые tmux-сессии (`FORCE=1` для пересоздания).

@@ -1,0 +1,1126 @@
+const HOSTS = window.AGENTPORT_HOSTS || (() => {
+    const h = location.hostname;
+    const base = h.startsWith("app.") ? h.slice(4) : h;
+    return {
+      app: h,
+      cli: "cli." + base,
+      gui: "gui." + base,
+      dsh: "dsh." + base,
+      files: "files." + base,
+      hermes: "hermes." + base,
+      code: "code." + base,
+      auth: "auth." + base
+    };
+  })();
+
+  const guiEnabled = HOSTS.guiEnabled !== 0;
+  const hermesEnabled = HOSTS.hermesEnabled !== 0;
+
+  const origin = location.protocol + "//";
+  const port = location.port ? ":" + location.port : "";
+  const url = (name) => origin + HOSTS[name] + port + "/";
+  const cliBase = url("cli");
+  const guiBase = url("gui");
+  const authBase = url("auth");
+  const dshBase = url("dsh");
+  const filesBase = url("files");
+  const hermesBase = url("hermes");
+  const codeBase = url("code");
+
+
+  const ICONS = {
+    "claude": [
+      "...##...",
+      "...##...",
+      ".#.##.#.",
+      "..####..",
+      "..####..",
+      ".#.##.#.",
+      "...##...",
+      "...##..."
+    ],
+    "codex": [
+      "#.....#.",
+      ".#...#..",
+      "..#.#...",
+      "...#....",
+      "..#.#...",
+      ".#...#..",
+      "#.....#.",
+      "........"
+    ],
+    "qwen": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#.#.#..",
+      ".#..#...",
+      "..##..#.",
+      "........"
+    ],
+    "cursor-agent": [
+      "##......",
+      "###.....",
+      "####....",
+      "#####...",
+      "######..",
+      "###.....",
+      "#.#.....",
+      "........"
+    ],
+    "kimi": [
+      ".#...#..",
+      ".#..#...",
+      ".#.#....",
+      ".##.....",
+      ".#.#....",
+      ".#..#...",
+      ".#...#..",
+      "........"
+    ],
+    "devin": [
+      "####....",
+      ".#..#...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#..#...",
+      "####....",
+      "........"
+    ],
+    "agy": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#####..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "........"
+    ],
+    "gigachat": [
+      "..####..",
+      ".#....#.",
+      ".#......",
+      ".#..##..",
+      ".#....#.",
+      ".#....#.",
+      "..####..",
+      "........"
+    ],
+    "controls": [
+      "..####..",
+      ".#....#.",
+      ".#.##.#.",
+      ".#.##.#.",
+      ".#....#.",
+      ".#....#.",
+      "..####..",
+      "........"
+    ],
+    "glm": [
+      "..###...",
+      ".#...#..",
+      ".#......",
+      ".#.####.",
+      ".#...#..",
+      ".#...#..",
+      "..###...",
+      "........"
+    ],
+    "opencode": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "..###...",
+      "........"
+    ],
+    "hermes": [
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#####..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "........"
+    ],
+    "omp": [
+      "...##...",
+      "..####..",
+      ".######.",
+      "########",
+      ".######.",
+      "..####..",
+      "...##...",
+      "........"
+    ],
+    "code": [
+      "##....##",
+      "##....##",
+      ".######.",
+      "..#..#..",
+      "..#..#..",
+      ".######.",
+      "##....##",
+      "##....##"
+    ],
+    "browser": [
+      "..####..",
+      ".#....#.",
+      "#..##..#",
+      "#.####.#",
+      "#.####.#",
+      "#..##..#",
+      ".#....#.",
+      "..####.."
+    ],
+    "files": [
+      ".###....",
+      "#...#...",
+      "#...####",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########",
+      "........"
+    ],
+    "shell": [
+      "##......",
+      ".##.....",
+      "..##....",
+      "...##...",
+      "..##....",
+      ".##.....",
+      ".....###",
+      "........"
+    ],
+    "dsh": [
+      "..#..#..",
+      ".######.",
+      "##....##",
+      "#......#",
+      "#......#",
+      "##....##",
+      ".######.",
+      "..#..#.."
+    ],
+    "cursor": [
+      "##......",
+      "###.....",
+      "####....",
+      "#####...",
+      "######..",
+      "###.....",
+      "#.#.....",
+      "........"
+    ],
+    "antigravity": [
+      "...##...",
+      "...++...",
+      "..####..",
+      "..#++#..",
+      ".######.",
+      "..#..#..",
+      "..#..#..",
+      ".#....#."
+    ],
+    "desktop": [
+      "########",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########",
+      "...##...",
+      "..####..",
+      "........"
+    ],
+    "git": [
+      "..####..",
+      ".#....#.",
+      ".#....#.",
+      "..####..",
+      ".....#..",
+      ".....#..",
+      "...##...",
+      "........"
+    ]
+  };
+
+  const ICON_COLORS = {
+    "claude": ["#d97757", "#f3b39c"],
+    "codex": ["#9aa4b2", "#f6f7f9"],
+    "qwen": ["#6ea8fe", "#b9d2ff"],
+    "cursor-agent": ["#c3c7d1", "#93c84f"],
+    "kimi": ["#a78bfa", "#d8ccff"],
+    "devin": ["#7fb238", "#c8e6a0"],
+    "agy": ["#93c84f", "#e2f2c4"],
+    "glm": ["#5eead4", "#bcfff2"],
+    "controls": ["#8f93a0", "#c3c7d1"],
+    "gigachat": ["#7fb238", "#c8e6a0"],
+    "opencode": [
+      "..###...",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "..###...",
+      "........"
+    ],
+    "hermes": [
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      ".#####..",
+      ".#...#..",
+      ".#...#..",
+      ".#...#..",
+      "........"
+    ],
+    "files": [
+      ".###....",
+      "#...#...",
+      "#...####",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########",
+      "........"
+    ],
+    "opencode": ["#e6e9ef", "#93c84f"],
+    "omp": ["#f59e42", "#ffd8a8"],
+    "hermes": ["#c084fc", "#e9d5ff"],
+    "code": ["#23a8f2", "#9ad8ff"],
+    "browser": ["#4fc3f7", "#b3e5fc"],
+    "files": ["#d9a441", "#f0c464"],
+    "shell": ["#c3c7d1", "#f6f7f9"],
+    "dsh": ["#4f8cff", "#a9c7ff"],
+    "cursor": ["#c3c7d1", "#93c84f"],
+    "antigravity": ["#f0a3ff", "#ffd8ff"],
+    "desktop": ["#8b93a7", "#d4d9e3"],
+    "git": ["#6ea8fe", "#b9d2ff"]
+  };
+
+  function iconSvg(id) {
+    const map = ICONS[id];
+    const colors = ICON_COLORS[id] || ["#c3c7d1", "#f6f7f9"];
+    if (!map) return "";
+    let rects = "";
+    map.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (ch === ".") return;
+        const fill = ch === "+" ? colors[1] : colors[0];
+        rects += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + fill + '"/>';
+      });
+    });
+    return '<svg class="icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">' + rects + "</svg>";
+  }
+
+  const STATUS_LABEL = { working: "работает", waiting: "ждёт", done: "готово" };
+  let lastStatuses = null;
+
+  let faviconLink = null;
+  let lastBadge = -1;
+  function updateAppBadge(count) {
+    if (navigator.setAppBadge && navigator.clearAppBadge) {
+      try {
+        if (count > 0) navigator.setAppBadge(count);
+        else navigator.clearAppBadge();
+      } catch (e) { /* ignore */ }
+    }
+    document.title = count > 0 ? "(" + count + ") agentport" : "agentport";
+    if (count === lastBadge) return;
+    lastBadge = count;
+    if (!faviconLink) {
+      faviconLink = document.createElement("link");
+      faviconLink.rel = "icon";
+      document.head.appendChild(faviconLink);
+    }
+    if (count <= 0) { faviconLink.href = "/icon-192.png"; return; }
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, 64, 64);
+      ctx.beginPath();
+      ctx.arc(50, 14, 13, 0, Math.PI * 2);
+      ctx.fillStyle = "#e5484d";
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(count > 9 ? "9+" : String(count), 50, 15);
+      faviconLink.href = c.toDataURL("image/png");
+    };
+    img.src = "/icon-192.png";
+  }
+
+  function handleStatusNotifications(statuses) {
+    if (!statuses) return;
+    if (lastStatuses === null) { lastStatuses = Object.assign({}, statuses); return; }
+    Object.keys(statuses).forEach((name) => {
+      const state = statuses[name].state;
+      const prev = lastStatuses[name] ? lastStatuses[name].state : null;
+      let msg = "";
+      if (state === "waiting" && prev !== "waiting") msg = name + " ждёт ответа";
+      else if (state === "done" && prev === "working") msg = name + " закончил";
+      if (!msg) return;
+      if (typeof wsToast === "function") wsToast(msg);
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("agentport", { body: msg, tag: "agentport-" + name, icon: "/icon-192.png" });
+        } catch (e) { /* ignore */ }
+      }
+    });
+    lastStatuses = Object.assign({}, statuses);
+  }
+
+  async function refreshSessions() {
+    try {
+      const res = await fetch("/api/sessions", {cache: "no-store"});
+      if (!res.ok) return;
+      const data = await res.json();
+      const live = new Set(data.sessions || []);
+      const avail = Array.isArray(data.available) ? new Set(data.available) : null;
+      const statuses = data.statuses || {};
+
+      let active = 0;
+      document.querySelectorAll(".card[data-session]").forEach((el) => {
+        const ok = !avail || avail.has(el.dataset.session);
+        el.dataset.missing = ok ? "" : "1";
+        if (!ok) { el.hidden = true; return; }
+
+        const on = live.has(el.dataset.session);
+        el.classList.toggle("is-live", on);
+        const btn = el.querySelector(".power");
+        if (btn) {
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          btn.title = on ? "Выключить и освободить память" : "Включить";
+        }
+        const st = el.querySelector(".card__status");
+        if (st) {
+          const info = statuses[el.dataset.session];
+          const state = info ? info.state : "";
+          const label = STATUS_LABEL[state] || "";
+          st.hidden = !label;
+          st.dataset.state = state;
+          st.textContent = label;
+        }
+        if (on) active += 1;
+      });
+
+      const services = data.services || {};
+      document.querySelectorAll(".card[data-service]").forEach((el) => {
+        el.classList.toggle("is-live", !!services[el.dataset.service]);
+      });
+      updateWorkspaceStatus(data);
+      handleStatusNotifications(statuses);
+      updateAppBadge(Object.values(statuses).filter((s) => s && s.state === "waiting").length);
+
+    } catch (e) {
+      /* API недоступен — просто не показываем статус */
+    }
+  }
+
+
+  const cliTools = [
+    ["claude", "Claude Code", "агент Anthropic"],
+    ["codex", "Codex", "агент OpenAI"],
+    ["qwen", "Qwen Code", "агент Qwen"],
+    ["cursor-agent", "Cursor Agent", "CLI от Cursor"],
+    ["kimi", "Kimi Code", "агент Moonshot"],
+    ["devin", "Devin CLI", "агент Cognition"],
+    ["agy", "Antigravity CLI", "CLI от Google"],
+    ["glm", "GLM", "Claude Code + Z.ai"],
+    ["gigachat", "GigaChat", "агент Сбера"],
+    ["opencode", "OpenCode", "агент sst"],
+    ["omp", "oh-my-pi", "агент oh-my-pi"],
+    ["hermes", "Hermes", "агент Nous Research"],
+    ["shell", "Чистый shell", "без агента"]
+  ];
+
+  const guiAppsAll = [
+    ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
+    ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
+    ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
+    ["antigravity", "Antigravity", "IDE от Google", guiBase + "launch?app=antigravity", "desktop"],
+    ["code", "VS Code", "редактор в браузере", codeBase, "code"],
+    ["browser", "Браузер", "Chromium в рабочем столе", guiBase + "launch?app=browser", "desktop"],
+    ["files", "Файлы", "менеджер файлов", filesBase, "files"],
+    ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
+  ];
+  const guiApps = guiAppsAll.filter((a) =>
+    (guiEnabled || a[4] !== "desktop") && (hermesEnabled || a[0] !== "hermes"));
+
+  // ---------- workspace ----------
+  const WS_VIEW_KEY = "agentport:view";
+  const WS_COLLAPSE_KEY = "agentport:ws-collapse";
+  const WS_LAST_KEY = "agentport:ws-last";
+  const WS_LAYOUT_KEY = "agentport:ws-layout";
+  const WS_COL_KEY = "agentport:ws-col";
+  const WS_ROW_KEY = "agentport:ws-row";
+
+  const wsTools = new Map();
+  for (const [id, name, hint] of cliTools) {
+    wsTools.set("cli:" + id, {
+      key: "cli:" + id, id, name, hint, kind: "cli",
+      href: cliBase + "?arg=" + encodeURIComponent(id), session: id
+    });
+  }
+  for (const [id, name, hint, href, service] of guiApps) {
+    wsTools.set("app:" + id, {
+      key: "app:" + id, id, name, hint, kind: "gui", href, service
+    });
+  }
+  wsTools.set("app:git", {
+    key: "app:git", id: "git", name: "Git и SSH",
+    hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
+  });
+  wsTools.set("app:controls", {
+    key: "app:controls", id: "controls", name: "Управление",
+    hint: "уведомления, PWA, буфер, статус, env, 2FA, сессии, выход",
+    kind: "gui", href: "/controls.html", service: null
+  });
+
+  let wsBuilt = false;
+  let wsPanesBuilt = false;
+  let wsQuery = "";
+  let wsStatus = { sessions: [], available: null, services: {}, statuses: {} };
+  let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
+  if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
+  let wsColPct = Number(localStorage.getItem(WS_COL_KEY) || 50);
+  let wsRowPct = Number(localStorage.getItem(WS_ROW_KEY) || 50);
+  if (!Number.isFinite(wsColPct) || wsColPct < 20 || wsColPct > 80) wsColPct = 50;
+  if (!Number.isFinite(wsRowPct) || wsRowPct < 20 || wsRowPct > 80) wsRowPct = 50;
+  let wsPanes = [];
+  let wsPaneEls = [];
+  let wsActivePane = 0;
+  let wsActive = null;
+
+  function wsIsOn(tool) {
+    if (!tool) return false;
+    return tool.kind === "cli"
+      ? (wsStatus.sessions || []).includes(tool.id)
+      : !!wsStatus.services[tool.service];
+  }
+
+  function wsLayoutButtons() {
+    document.querySelectorAll("#ws-layout [data-layout]").forEach((b) => {
+      b.classList.toggle("is-on", Number(b.dataset.layout) === wsLayout);
+    });
+  }
+
+  function wsCreatePane(i) {
+    const box = document.getElementById("ws-panes");
+    const pane = document.createElement("div");
+    pane.className = "ws-pane";
+    pane.dataset.pane = String(i);
+    const head = document.createElement("div");
+    head.className = "ws-pane__head";
+    const name = document.createElement("span");
+    name.className = "ws-pane__name";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "ws-pane__close";
+    close.textContent = "×";
+    close.title = "Закрыть";
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      wsClosePane(i);
+    });
+    const reload = document.createElement("button");
+    reload.type = "button";
+    reload.className = "ws-pane__close";
+    reload.textContent = "↻";
+    reload.title = "Перезапустить панель";
+    reload.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const slot = wsPanes[i];
+      const frame = wsPaneEls[i] && wsPaneEls[i].iframe;
+      if (!slot || !slot.key || !frame) return;
+      frame.src = "about:blank";
+      wsOpenTool(slot.key);
+    });
+    head.append(name, reload, close);
+    const body = document.createElement("div");
+    body.className = "ws-pane__body";
+    const empty = document.createElement("div");
+    empty.className = "ws-pane__empty";
+    empty.textContent = "＋ инструмент в панель";
+    body.appendChild(empty);
+    pane.append(head, body);
+    pane.addEventListener("mousedown", () => wsActivatePane(i));
+    box.appendChild(pane);
+    wsPaneEls[i] = { pane, head, name, close, body, empty, iframe: null };
+  }
+
+  function wsCreateSplitters() {
+    const box = document.getElementById("ws-panes");
+    box.querySelectorAll(".ws-split").forEach((el) => el.remove());
+    const add = (axis) => {
+      const el = document.createElement("div");
+      el.className = "ws-split ws-split--" + axis;
+      el.dataset.axis = axis;
+      el.title = axis === "col" ? "Потяни, чтобы изменить ширину" : "Потяни, чтобы изменить высоту";
+      el.addEventListener("pointerdown", wsStartResize);
+      box.appendChild(el);
+    };
+    if (wsLayout === 2 || wsLayout === 4) add("col");
+    if (wsLayout === 3) add("col");
+    if (wsLayout === 3 || wsLayout === 4) add("row");
+  }
+
+  function wsStartResize(event) {
+    event.preventDefault();
+    const axis = event.currentTarget.dataset.axis;
+    const box = document.getElementById("ws-panes");
+    const rect = box.getBoundingClientRect();
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch (e) { /* ok */ }
+    document.body.classList.add("ws-resizing", "ws-resizing-" + axis);
+    const move = (e) => {
+      let pct;
+      if (axis === "col") pct = ((e.clientX - rect.left) / rect.width) * 100;
+      else pct = ((e.clientY - rect.top) / rect.height) * 100;
+      pct = Math.max(20, Math.min(80, pct));
+      if (axis === "col") {
+        wsColPct = pct;
+        box.style.setProperty("--ws-col", pct.toFixed(2) + "%");
+      } else {
+        wsRowPct = pct;
+        box.style.setProperty("--ws-row", pct.toFixed(2) + "%");
+      }
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      document.body.classList.remove("ws-resizing", "ws-resizing-col", "ws-resizing-row");
+      const value = axis === "col" ? wsColPct : wsRowPct;
+      localStorage.setItem(axis === "col" ? WS_COL_KEY : WS_ROW_KEY, String(Math.round(value * 10) / 10));
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+  }
+
+  function wsBuildPanes() {
+    const box = document.getElementById("ws-panes");
+    box.dataset.layout = String(wsLayout);
+    box.innerHTML = "";
+    wsPaneEls = [];
+    wsPanes = [];
+    for (let i = 0; i < wsLayout; i++) {
+      wsPanes.push(null);
+      wsCreatePane(i);
+    }
+    wsPanesBuilt = true;
+    box.style.setProperty("--ws-col", wsColPct + "%");
+    box.style.setProperty("--ws-row", wsRowPct + "%");
+    wsCreateSplitters();
+    wsSyncPanes();
+  }
+
+  function wsSetLayout(n) {
+    if (n === wsLayout) return;
+    const keep = wsPanes.filter(Boolean).map((p) => p.key).slice(0, n);
+    wsLayout = n;
+    localStorage.setItem(WS_LAYOUT_KEY, n);
+    wsLayoutButtons();
+    wsBuildPanes();
+    keep.forEach((key, i) => {
+      const tool = wsTools.get(key);
+      if (tool) wsPanes[i] = { key, tool };
+    });
+    if (wsActivePane >= n) wsActivePane = 0;
+    wsActive = wsPanes[wsActivePane] ? wsPanes[wsActivePane].tool : null;
+    wsSyncPanes();
+    updateActiveChrome();
+  }
+
+  function wsSyncPanes() {
+    const box = document.getElementById("ws-panes");
+    const any = wsPanes.slice(0, wsLayout).some(Boolean);
+    // Сначала показываем контейнер: ttyd в iframe должен получить финальную ширину,
+    // иначе xterm.fit() считает cols по скрытому (нулевому) iframe.
+    document.getElementById("ws-empty").hidden = any;
+    box.hidden = !any;
+    box.dataset.layout = String(wsLayout);
+    for (let i = 0; i < wsLayout; i++) {
+      const el = wsPaneEls[i];
+      if (!el) continue;
+      const slot = wsPanes[i];
+      el.pane.classList.toggle("is-active", i === wsActivePane);
+      if (!slot) {
+        if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        el.name.textContent = "пусто";
+        el.empty.textContent = "＋ инструмент в панель";
+        el.empty.hidden = false;
+        continue;
+      }
+      const tool = slot.tool;
+      el.name.textContent = tool.name;
+      if (tool.service && !wsIsOn(tool)) {
+        if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        el.empty.textContent = "Сервис не запущен — нажми «Включить»";
+        el.empty.hidden = false;
+        continue;
+      }
+      el.empty.hidden = true;
+      if (!el.iframe) {
+        const iframe = document.createElement("iframe");
+        iframe.className = "ws-pane__frame";
+        iframe.dataset.key = tool.key;
+        iframe.src = tool.href;
+        iframe.allow = "clipboard-read; clipboard-write; fullscreen";
+        iframe.referrerPolicy = "same-origin";
+        el.body.appendChild(iframe);
+        el.iframe = iframe;
+      } else if (el.iframe.dataset.key !== tool.key) {
+        el.iframe.dataset.key = tool.key;
+        el.iframe.src = tool.href;
+      }
+    }
+  }
+
+  function wsActivatePane(i) {
+    if (i < 0 || i >= wsLayout) return;
+    wsActivePane = i;
+    wsActive = wsPanes[i] ? wsPanes[i].tool : null;
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
+    });
+    wsSyncPanes();
+    updateActiveChrome();
+  }
+
+  function wsOpenTool(key) {
+    const tool = wsTools.get(key);
+    if (!tool) return;
+    if (!wsPanesBuilt) wsBuildPanes();
+    let idx = wsPanes.findIndex((p) => p && p.key === key);
+    if (idx < 0) {
+      idx = wsPanes.findIndex((p) => !p);
+      if (idx < 0) idx = wsActivePane;
+      wsPanes[idx] = { key, tool };
+    }
+    wsActivePane = idx;
+    wsActive = tool;
+    localStorage.setItem(WS_LAST_KEY, key);
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.key === key);
+    });
+    wsSyncPanes();
+    updateActiveChrome();
+    document.body.classList.remove("ws-mobile-open");
+  }
+
+  function wsClosePane(i) {
+    if (i < 0 || i >= wsLayout) return;
+    if (wsLayout === 1) {
+      wsPanes[0] = null;
+      wsActivePane = 0;
+      wsActive = null;
+      wsSyncPanes();
+      updateActiveChrome();
+      return;
+    }
+    const remaining = wsPanes.filter((_, idx) => idx !== i).slice(0, wsLayout - 1);
+    const closingActive = wsActivePane === i;
+    if (wsActivePane > i) wsActivePane -= 1;
+    wsLayout -= 1;
+    localStorage.setItem(WS_LAYOUT_KEY, wsLayout);
+    wsLayoutButtons();
+    wsBuildPanes();
+    remaining.forEach((slot, idx) => { if (slot) wsPanes[idx] = slot; });
+    if (closingActive) {
+      const next = wsPanes.findIndex(Boolean);
+      wsActivePane = next >= 0 ? next : 0;
+    }
+    if (wsActivePane >= wsLayout) wsActivePane = 0;
+    wsActive = wsPanes[wsActivePane] ? wsPanes[wsActivePane].tool : null;
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
+    });
+    wsSyncPanes();
+    updateActiveChrome();
+    wsToast("Панель закрыта");
+  }
+
+  function updateActiveChrome() {
+    const t = wsActive;
+    const badge = document.getElementById("ws-badge");
+    const power = document.getElementById("ws-power");
+    const open = document.getElementById("ws-open");
+    const close = document.getElementById("ws-close");
+    if (!t) {
+      badge.hidden = true;
+      power.hidden = true;
+      open.hidden = true;
+      close.hidden = true;
+      document.getElementById("ws-output").hidden = true;
+      document.getElementById("ws-upload-label").hidden = true;
+      document.getElementById("ws-keys").classList.remove("is-on");
+      return;
+    }
+    close.hidden = false;
+    const on = wsIsOn(t);
+    badge.hidden = false;
+    badge.classList.toggle("is-off", !on);
+    const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[t.id] : null;
+    const stLabel = stInfo ? (STATUS_LABEL[stInfo.state] || "") : "";
+    document.getElementById("ws-badge-text").textContent = on
+      ? (stLabel ? "запущено · " + stLabel : "запущено")
+      : "остановлено";
+
+    const powerable = t.kind === "cli" || ["desktop", "dsh", "hermes"].includes(t.service);
+    power.hidden = !powerable;
+    power.textContent = on ? "Выключить" : "Включить";
+    open.hidden = false;
+    open.href = t.href;
+
+    const isCli = t.kind === "cli";
+    document.getElementById("ws-output").hidden = !isCli;
+    document.getElementById("ws-upload-label").hidden = !isCli;
+    document.getElementById("ws-keys").classList.toggle("is-on", isCli);
+    document.getElementById("ws-app-title").textContent = t.name;
+    document.getElementById("ws-app-sub").textContent = t.kind === "cli"
+      ? "tmux-сессия · " + t.hint
+      : t.hint;
+  }
+
+  function updateWorkspaceStatus(data) {
+    if (!data) return;
+    wsStatus = {
+      sessions: data.sessions || [],
+      available: Array.isArray(data.available) ? new Set(data.available) : null,
+      services: data.services || {},
+      statuses: data.statuses || {}
+    };
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      const tool = wsTools.get(el.dataset.key);
+      if (!tool) return;
+      const missing = tool.kind === "cli" && wsStatus.available && !wsStatus.available.has(tool.id);
+      el.dataset.missing = missing ? "1" : "";
+      const dot = el.querySelector(".ws-dot");
+      if (dot) {
+        dot.classList.toggle("is-on", wsIsOn(tool));
+        const info = tool.kind === "cli" ? wsStatus.statuses[tool.id] : null;
+        const state = info ? info.state : "";
+        dot.dataset.state = state;
+        dot.title = STATUS_LABEL[state] || "";
+      }
+    });
+    filterWorkspace();
+    wsSyncPanes();
+    updateActiveChrome();
+  }
+
+  function filterWorkspace() {
+    const q = wsQuery.trim().toLowerCase();
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      const tool = wsTools.get(el.dataset.key);
+      const text = tool ? (tool.name + " " + tool.hint).toLowerCase() : "";
+      const missing = el.dataset.missing === "1";
+      el.hidden = missing || (!!q && !text.includes(q));
+    });
+  }
+
+  function buildWorkspace() {
+    if (wsBuilt) return;
+    wsBuilt = true;
+    const nav = document.getElementById("ws-nav");
+    const groups = [
+      ["ТЕРМИНАЛ", cliTools.map((t) => "cli:" + t[0])],
+      ["ПРИЛОЖЕНИЯ", guiApps.map((t) => "app:" + t[0])],
+      ["УПРАВЛЕНИЕ", ["app:controls"]],
+      ["НАСТРОЙКИ", ["app:git"]]
+    ];
+    groups.forEach(([title, keys]) => {
+      const wrap = document.createElement("div");
+      wrap.className = "ws-group";
+      const h = document.createElement("div");
+      h.className = "ws-group__title";
+      h.textContent = title;
+      wrap.appendChild(h);
+      keys.forEach((key) => {
+        const tool = wsTools.get(key);
+        if (!tool) return;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ws-item";
+        b.dataset.key = key;
+        b.title = tool.name;
+        b.innerHTML = iconSvg(tool.id) +
+          '<span class="ws-item__label">' + tool.name + '</span>' +
+          '<span class="ws-dot"></span>';
+        b.addEventListener("click", () => wsOpenTool(key));
+        wrap.appendChild(b);
+      });
+      nav.appendChild(wrap);
+    });
+  }
+
+  function setView() {
+    document.body.dataset.view = "workspace";
+    buildWorkspace();
+    if (!wsPanesBuilt) wsBuildPanes();
+    if (!wsPanes.some(Boolean)) {
+      const last = localStorage.getItem(WS_LAST_KEY);
+      if (last && wsTools.has(last)) {
+        wsOpenTool(last);
+      } else {
+        document.getElementById("ws-empty").hidden = false;
+        document.getElementById("ws-panes").hidden = true;
+      }
+    }
+    document.body.classList.remove("ws-mobile-open");
+  }
+
+  function setCollapsed(value) {
+    document.body.classList.toggle("ws-collapsed", value);
+    localStorage.setItem(WS_COLLAPSE_KEY, value ? "1" : "0");
+  }
+
+
+  function wsToast(message) {
+    const el = document.getElementById("ws-toast");
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(wsToast._t);
+    wsToast._t = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+
+  async function wsSendKey(key) {
+    if (!wsActive || wsActive.kind !== "cli") return;
+    try {
+      await fetch("/api/sessions/send?name=" + encodeURIComponent(wsActive.id) +
+        "&key=" + encodeURIComponent(key), {method: "POST"});
+    } catch (e) {
+      wsToast("Не удалось отправить клавишу");
+    }
+  }
+
+  document.querySelectorAll("#ws-keys [data-key]").forEach((btn) => {
+    btn.addEventListener("click", () => wsSendKey(btn.dataset.key));
+  });
+
+  let wsOutputRaw = "";
+
+  function renderOutput() {
+    const q = document.getElementById("ws-output-search").value.trim().toLowerCase();
+    const lines = wsOutputRaw.split("\n");
+    const filtered = q ? lines.filter((line) => line.toLowerCase().includes(q)) : lines;
+    document.getElementById("ws-output-text").textContent = filtered.join("\n");
+  }
+
+
+  const wsKeys = document.getElementById("ws-keys");
+  const wsKeysHandle = document.getElementById("ws-keys-handle");
+  let wsKeysPos = { kx: 0, ky: 0 };
+  let wsKeysDrag = null;
+
+  function wsKeysClamp(pos) {
+    const body = wsKeys.parentElement;
+    if (!body || !wsKeys.offsetWidth) return pos;
+    const maxX = Math.max(0, (body.clientWidth - wsKeys.offsetWidth) / 2 - 8);
+    const maxY = Math.max(0, body.clientHeight - wsKeys.offsetHeight - 16);
+    return {
+      kx: Math.min(maxX, Math.max(-maxX, pos.kx)),
+      ky: Math.min(0, Math.max(-maxY, pos.ky))
+    };
+  }
+
+  function wsKeysApply(pos) {
+    wsKeysPos = wsKeysClamp(pos);
+    wsKeys.style.setProperty("--kx", wsKeysPos.kx + "px");
+    wsKeys.style.setProperty("--ky", wsKeysPos.ky + "px");
+  }
+
+  function wsKeysSave() {
+    try { localStorage.setItem("agentport.keys.pos", JSON.stringify(wsKeysPos)); } catch (e) {}
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem("agentport.keys.pos") || "null");
+    if (saved && Number.isFinite(saved.kx) && Number.isFinite(saved.ky)) wsKeysPos = saved;
+  } catch (e) {}
+
+  wsKeys.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("button")) return;
+    event.preventDefault();
+    wsKeys.setPointerCapture(event.pointerId);
+    wsKeysDrag = { x: event.clientX, y: event.clientY, base: { ...wsKeysPos } };
+    wsKeysHandle.style.cursor = "grabbing";
+  });
+
+  wsKeys.addEventListener("pointermove", (event) => {
+    if (!wsKeysDrag) return;
+    event.preventDefault();
+    wsKeysApply({
+      kx: wsKeysDrag.base.kx + event.clientX - wsKeysDrag.x,
+      ky: wsKeysDrag.base.ky + event.clientY - wsKeysDrag.y
+    });
+  });
+
+  function wsKeysEnd() {
+    if (!wsKeysDrag) return;
+    wsKeysDrag = null;
+    wsKeysHandle.style.cursor = "";
+    wsKeysSave();
+  }
+  wsKeys.addEventListener("pointerup", wsKeysEnd);
+  wsKeys.addEventListener("pointercancel", wsKeysEnd);
+
+  wsKeys.addEventListener("dblclick", (event) => {
+    if (event.target.closest("button")) return;
+    wsKeysApply({ kx: 0, ky: 0 });
+    wsKeysSave();
+  });
+
+  window.addEventListener("resize", () => wsKeysApply(wsKeysPos));
+
+  // восстановить позицию после появления панели
+  const wsKeysObserver = new MutationObserver(() => {
+    if (wsKeys.classList.contains("is-on")) wsKeysApply(wsKeysPos);
+  });
+  wsKeysObserver.observe(wsKeys, { attributes: true, attributeFilter: ["class"] });
+  wsKeysApply(wsKeysPos);
+  document.getElementById("ws-output").addEventListener("click", async () => {
+    if (!wsActive || wsActive.kind !== "cli") return;
+    try {
+      const res = await fetch("/api/sessions/capture?name=" +
+        encodeURIComponent(wsActive.id) + "&lines=3000", {cache: "no-store"});
+      const data = await res.json();
+      wsOutputRaw = data.output || "";
+      document.getElementById("ws-output-search").value = "";
+      renderOutput();
+      document.getElementById("ws-modal").hidden = false;
+    } catch (e) {
+      wsToast("Не удалось получить вывод");
+    }
+  });
+  document.getElementById("ws-output-close").addEventListener("click", () => {
+    document.getElementById("ws-modal").hidden = true;
+  });
+  document.getElementById("ws-modal").addEventListener("click", (event) => {
+    if (event.target.id === "ws-modal") document.getElementById("ws-modal").hidden = true;
+  });
+  document.getElementById("ws-output-search").addEventListener("input", renderOutput);
+  document.getElementById("ws-output-copy").addEventListener("click", async () => {
+    const text = document.getElementById("ws-output-text").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      wsToast("Скопировано");
+    } catch (e) {
+      wsToast("Браузер не дал доступ к буферу");
+    }
+  });
+
+  document.getElementById("ws-upload").addEventListener("change", async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const res = await fetch("/api/sessions/upload?name=" + encodeURIComponent(file.name), {
+        method: "PUT",
+        body: file
+      });
+      const data = await res.json();
+      if (data.status === "ok") wsToast("Загружено: " + data.path);
+      else wsToast("Ошибка загрузки: " + (data.message || res.status));
+    } catch (e) {
+      wsToast("Ошибка загрузки файла");
+    }
+  });
+
+  document.querySelectorAll("#ws-layout [data-layout]").forEach((btn) => {
+    btn.addEventListener("click", () => wsSetLayout(Number(btn.dataset.layout)));
+  });
+  document.getElementById("ws-close").addEventListener("click", () => wsClosePane(wsActivePane));
+  document.getElementById("ws-collapse").addEventListener("click", () => {
+    setCollapsed(!document.body.classList.contains("ws-collapsed"));
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.target;
+    if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+    const key = event.key.toLowerCase();
+    if (key === "w") { event.preventDefault(); wsClosePane(wsActivePane); return; }
+    if (key >= "1" && key <= "4") { event.preventDefault(); wsSetLayout(Number(key)); }
+  });
+
+  document.getElementById("ws-menu").addEventListener("click", () => {
+    if (window.innerWidth <= 760) {
+      document.body.classList.toggle("ws-mobile-open");
+    } else {
+      setCollapsed(!document.body.classList.contains("ws-collapsed"));
+    }
+  });
+  document.getElementById("ws-power").addEventListener("click", async () => {
+    const t = wsActive;
+    if (!t) return;
+    const on = wsIsOn(t);
+    try {
+      if (t.kind === "cli") {
+        await fetch("/api/sessions/" + (on ? "kill" : "start") +
+          "?name=" + encodeURIComponent(t.id), {method: "POST"});
+      } else {
+        await fetch("/api/power?service=" + encodeURIComponent(t.service) +
+          "&action=" + (on ? "stop" : "start"), {method: "POST"});
+      }
+    } finally {
+      refreshSessions();
+    }
+  });
+  document.getElementById("ws-search").addEventListener("input", (event) => {
+    wsQuery = event.target.value;
+    filterWorkspace();
+  });
+
+  buildWorkspace();
+  wsLayoutButtons();
+  setCollapsed(localStorage.getItem(WS_COLLAPSE_KEY) === "1");
+  const bootParams = new URLSearchParams(location.search);
+  if (bootParams.get("collapsed") === "1") setCollapsed(true);
+  setView();
+  if (bootParams.get("app") && wsTools.has(bootParams.get("app"))) {
+    wsOpenTool(bootParams.get("app"));
+  }
+
+  refreshSessions();
+  setInterval(refreshSessions, 8000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshSessions();
+  });
+  // PWA install: beforeinstallprompt работает только в top-level документе.
+  // Страница «Управление» открыта в iframe панели и просит установку через postMessage.
+  let pwaInstallEvent = null;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    pwaInstallEvent = event;
+  });
+  window.addEventListener("appinstalled", () => {
+    pwaInstallEvent = null;
+  });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin) return;
+    if (!event.data || event.data.type !== "agentport:install") return;
+    if (!pwaInstallEvent) return;
+    const promptEvent = pwaInstallEvent;
+    pwaInstallEvent = null;
+    promptEvent.prompt();
+    if (promptEvent.userChoice) {
+      promptEvent.userChoice.finally(() => {});
+    }
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
