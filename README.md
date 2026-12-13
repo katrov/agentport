@@ -903,6 +903,10 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 Файлы получают расширение `.tgz.enc`. Пароль храни отдельно от бэкапа.
 Без пароля restore зашифрованных файлов откажется работать.
 
+База Authelia (2FA) живёт в named volume `authelia_data` (`/data/db.sqlite3`)
+и бэкапится **консистентно** через `sqlite3 .backup` в `authelia-db.sqlite`
+(в т.ч. WAL); restore кладёт её обратно в volume.
+
 ### Автосон
 
 По умолчанию `desktop`, `dsh`, `hermes` останавливаются в 03:00;

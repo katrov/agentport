@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Authelia DB перенесена в named volume `authelia_data` (`/data/db.sqlite3`);
+  `migrate.sh` переносит старую базу; backup — `sqlite3 .backup` (консистентно),
+  restore возвращает её в volume; добавлен restore-тест.
+
 - Безопасность: CSRF-заголовок `X-Agentport: 1` для мутирующих API, аудит
   действий (`/var/log/agentport-audit.log`), `SameSite=Lax` у сессии Authelia.
 

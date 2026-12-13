@@ -70,7 +70,7 @@ regulation:
 storage:
   encryption_key: '__STORAGE_KEY__'
   local:
-    path: /config/db.sqlite3
+    path: /data/db.sqlite3
 
 notifier:
   filesystem:

@@ -34,6 +34,20 @@ for vol in $(printf '%s' "$CONFIG" | jq -r '.volumes | keys[]'); do
   if ! docker volume inspect "$full" >/dev/null 2>&1; then
     continue
   fi
+  if [ "$vol" = "authelia_data" ]; then
+    if [ -n "$BACKUP_PASSPHRASE" ]; then
+      docker run --rm -v "$full:/data:ro" alpine \
+        sh -c 'apk add --no-cache sqlite >/dev/null 2>&1; sqlite3 /data/db.sqlite3 ".backup /tmp/db.sqlite"; cat /tmp/db.sqlite' | \
+        openssl enc -aes-256-cbc -salt -pbkdf2 -pass env:BACKUP_PASSPHRASE > "$OUT/authelia-db.sqlite.enc"
+      chmod 600 "$OUT/authelia-db.sqlite.enc"
+    else
+      docker run --rm -v "$full:/data:ro" -v "$OUT:/backup" alpine \
+        sh -c 'apk add --no-cache sqlite >/dev/null 2>&1; sqlite3 /data/db.sqlite3 ".backup /backup/authelia-db.sqlite"'
+      chmod 600 "$OUT/authelia-db.sqlite"
+    fi
+    echo "  volume: authelia_data (sqlite backup)"
+    continue
+  fi
   if [ -n "$BACKUP_PASSPHRASE" ]; then
     docker run --rm -v "$full:/data:ro" alpine tar czf - -C /data . | \
       openssl enc -aes-256-cbc -salt -pbkdf2 -pass env:BACKUP_PASSPHRASE > "$OUT/${vol}.tgz.enc"

@@ -117,6 +117,15 @@ sed -e "s|__DOMAIN__|$DOMAIN|g" \
     authelia/configuration.yml.tpl > authelia/configuration.yml
 chmod 600 authelia/configuration.yml
 
+# База Authelia переехала в named volume authelia_data (/data/db.sqlite3).
+if [ -f authelia/db.sqlite3 ]; then
+  if docker compose run --rm --no-deps --entrypoint sh authelia \
+      -c 'mkdir -p /data && cp /config/db.sqlite3 /data/db.sqlite3' >/dev/null 2>&1; then
+    mv authelia/db.sqlite3 "authelia/db.sqlite3.migrated.$(date +%s)" 2>/dev/null || true
+    echo "База Authelia перенесена в volume authelia_data."
+  fi
+fi
+
 cat > portal/hosts.js <<EOF
 window.AGENTPORT_HOSTS = {
   app: "$APP_HOST",

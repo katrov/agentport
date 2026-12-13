@@ -69,5 +69,19 @@ if [ "$RESTORE_CONFIG" = "1" ]; then
   fi
 fi
 
+# SQLite-бэкап Authelia
+if [ -f "$SRC/authelia-db.sqlite" ] && { [ -z "$ONLY" ] || printf ' %s ' "$ONLY" | grep -q " authelia_data "; }; then
+  docker volume create "${NAME}_authelia_data" >/dev/null
+  docker run --rm -v "${NAME}_authelia_data:/data" -v "$SRC:/backup:ro" alpine \
+    sh -c 'mkdir -p /data && cp /backup/authelia-db.sqlite /data/db.sqlite3'
+  echo "  restored: authelia_data"
+fi
+if [ -f "$SRC/authelia-db.sqlite.enc" ]; then
+  [ -n "$BACKUP_PASSPHRASE" ] || { echo "Нужен BACKUP_PASSPHRASE" >&2; exit 1; }
+  openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in "$SRC/authelia-db.sqlite.enc" | \
+    docker run --rm -i -v "${NAME}_authelia_data:/data" alpine sh -c 'mkdir -p /data && cat > /data/db.sqlite3'
+  echo "  restored: authelia_data"
+fi
+
 docker compose "${PROFILE_ARGS[@]}" up -d
 echo "done"
