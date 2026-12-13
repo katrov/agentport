@@ -420,8 +420,9 @@
     padding: 6px 8px; border-top: 2px solid var(--line);
   }
   .ws-utils .ws-iconbtn { width: auto; min-width: 30px; height: 28px; padding: 0 6px; font-size: .8rem; }
-  .ws-utils #logout { color: var(--muted); }
-  .ws-utils #logout:hover { color: var(--ink); }
+  .ws-user__logout { margin-left: auto; color: var(--muted); text-decoration: none; font-size: .75rem; }
+  .ws-user__logout:hover { color: var(--ink); }
+  body.ws-collapsed .ws-user__logout { display: none; }
   body.ws-collapsed .ws-utils { display: none; }
   .ws-user {
     display: flex; align-items: center; gap: 10px;
@@ -688,9 +689,8 @@
       <a class="ws-iconbtn" href="/env.html" title="Переменные">⚙</a>
       <a class="ws-iconbtn" href="/2fa.html" title="2FA">🔑</a>
       <a class="ws-iconbtn" href="/sessions.html" title="Сессии">☰</a>
-      <a class="ws-iconbtn" id="logout" href="#" title="Выйти">Выйти</a>
     </div>
-    <div class="ws-user"><span class="ws-avatar"></span><span class="ws-user__name">admin</span></div>
+    <div class="ws-user"><span class="ws-avatar"></span><span class="ws-user__name">admin</span><a class="ws-user__logout" id="logout" href="#">Выйти</a></div>
   </aside>
 
   <section class="ws-main">
@@ -1175,6 +1175,35 @@
     }
   }
 
+
+  const cliTools = [
+    ["claude", "Claude Code", "агент Anthropic"],
+    ["codex", "Codex", "агент OpenAI"],
+    ["qwen", "Qwen Code", "агент Qwen"],
+    ["cursor-agent", "Cursor Agent", "CLI от Cursor"],
+    ["kimi", "Kimi Code", "агент Moonshot"],
+    ["devin", "Devin CLI", "агент Cognition"],
+    ["agy", "Antigravity CLI", "CLI от Google"],
+    ["glm", "GLM", "Claude Code + Z.ai"],
+    ["gigachat", "GigaChat", "агент Сбера"],
+    ["opencode", "OpenCode", "агент sst"],
+    ["omp", "oh-my-pi", "агент oh-my-pi"],
+    ["hermes", "Hermes", "агент Nous Research"],
+    ["shell", "Чистый shell", "без агента"]
+  ];
+
+  const guiAppsAll = [
+    ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
+    ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
+    ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
+    ["antigravity", "Antigravity", "IDE от Google", guiBase + "launch?app=antigravity", "desktop"],
+    ["code", "VS Code", "редактор в браузере", codeBase, "code"],
+    ["browser", "Браузер", "Chromium в рабочем столе", guiBase + "launch?app=browser", "desktop"],
+    ["files", "Файлы", "менеджер файлов", filesBase, "files"],
+    ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
+  ];
+  const guiApps = guiAppsAll.filter((a) =>
+    (guiEnabled || a[4] !== "desktop") && (hermesEnabled || a[0] !== "hermes"));
 
   // ---------- workspace ----------
   const WS_VIEW_KEY = "agentport:view";
