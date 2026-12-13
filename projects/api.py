@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -143,6 +144,21 @@ def delete_project(slug):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _csrf(self):
+        if self.headers.get("X-Agentport") == "1":
+            return True
+        self._send({"status": "error", "message": "csrf"}, 403)
+        return False
+
+    def _audit(self, action, detail=""):
+        user = self.headers.get("Remote-User", "-")
+        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        try:
+            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
+                fh.write(line)
+        except OSError:
+            pass
+
     def _send(self, payload, status=200):
         body = json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(status)
@@ -171,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):  # noqa: N802
+        if not self._csrf():
+            return
         if urlparse(self.path).path not in ("/api/projects", "/api/projects/"):
             self.send_error(404)
             return
@@ -191,9 +209,12 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             self._send({"ok": False, "error": str(exc)}, 500)
             return
+        self._audit("project.create" if mode == "empty" else "project.clone", "slug=" + str(project.get("slug")))
         self._send({"ok": True, "project": project})
 
     def do_DELETE(self):  # noqa: N802
+        if not self._csrf():
+            return
         q = parse_qs(urlparse(self.path).query)
         try:
             delete_project((q.get("slug") or [""])[0])

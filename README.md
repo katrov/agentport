@@ -824,6 +824,9 @@ make purge            # то же + удалить каталог репозит
 - `power`: docker.sock + только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro)
   и `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
 - `code` остаётся root внутри контейнера (доступ к workspace) — изолирован сетью + caps;
+- мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+  требуют заголовок `X-Agentport: 1` (CSRF); cookie Authelia — `SameSite=Lax`;
+  аудит действий — `/var/log/agentport-audit.log` (`docker compose exec power cat …`);
 - секреты (`.env`, `authelia/`) не коммитятся; `.env` — `600`; бэкапы — `umask 077`, 600;
 - Caddy ограничивает тело запросов (25 МБ); проекты: `projects/api.py` (порт 8095),
   клон использует git-креды shell, slug валидируется, удаление необратимо;

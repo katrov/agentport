@@ -103,6 +103,7 @@
       applicationServerKey: urlBase64ToUint8Array(publicKey),
     });
     const save = await fetch("/api/push/subscribe", {
+      headers: {"X-Agentport": "1"},
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(sub),

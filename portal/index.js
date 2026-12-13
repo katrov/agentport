@@ -890,7 +890,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   async function wsKillSession(session) {
     if (!confirm("Завершить " + session + "?")) return;
     try {
-      await fetch("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST"});
+      await fetch("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
       wsToast("Сессия " + session + " завершена");
     } catch (e) {
       wsToast("Не удалось завершить сессию");
@@ -1180,7 +1180,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!wsActive || wsActive.kind !== "cli" || !wsActiveSession) return;
     try {
       await fetch("/api/sessions/send?name=" + encodeURIComponent(wsActiveSession) +
-        "&key=" + encodeURIComponent(key), {method: "POST"});
+        "&key=" + encodeURIComponent(key), {method: "POST", headers: {"X-Agentport": "1"}});
     } catch (e) {
       wsToast("Не удалось отправить клавишу");
     }
@@ -1309,6 +1309,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     try {
       const res = await fetch("/api/sessions/upload?name=" + encodeURIComponent(file.name), {
         method: "PUT",
+        headers: {"X-Agentport": "1"},
         body: file
       });
       const data = await res.json();
@@ -1354,7 +1355,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       } else {
         const on = wsIsOn(t);
         await fetch("/api/power?service=" + encodeURIComponent(t.service) +
-          "&action=" + (on ? "stop" : "start"), {method: "POST"});
+          "&action=" + (on ? "stop" : "start"), {method: "POST", headers: {"X-Agentport": "1"}});
       }
     } finally {
       refreshSessions();

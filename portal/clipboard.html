@@ -119,7 +119,7 @@
 
   async function save() {
     try {
-      const res = await fetch(API, {method: "PUT", body: $("text").value});
+      const res = await fetch(API, {method: "PUT", headers: {"X-Agentport": "1"}, body: $("text").value});
       if (!res.ok) throw new Error();
       flash("Сохранено", true);
     } catch (e) {

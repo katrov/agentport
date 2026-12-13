@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Безопасность: CSRF-заголовок `X-Agentport: 1` для мутирующих API, аудит
+  действий (`/var/log/agentport-audit.log`), `SameSite=Lax` у сессии Authelia.
+
 - Документация актуализирована (проекты, сети, power, тесты 28); в README
   оставлен только главный скриншот workspace.
 

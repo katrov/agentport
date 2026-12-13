@@ -201,7 +201,7 @@
   let lastState = {};
 
   async function request(path, opts) {
-    const res = await fetch(API + path, Object.assign({cache: "no-store"}, opts));
+    const res = await fetch(API + path, Object.assign({cache: "no-store", headers: {"X-Agentport": "1"}}, opts));
     return res.json();
   }
 
@@ -361,6 +361,7 @@
     btn.disabled = true;
     try {
       const res = await fetch(API + "/auth/token?provider=" + provider, {
+      headers: {"X-Agentport": "1"},
         method: "POST",
         cache: "no-store",
         headers: {"Content-Type": "application/json"},

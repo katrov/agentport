@@ -59,6 +59,7 @@ session:
   cookies:
     - domain: '__DOMAIN__'
       authelia_url: 'https://__AUTH_HOST__'
+      same_site: 'lax'
       default_redirection_url: 'https://__APP_HOST__'
 
 regulation:

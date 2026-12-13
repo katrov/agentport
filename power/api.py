@@ -287,6 +287,21 @@ def scheduler():
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _csrf(self):
+        if self.headers.get("X-Agentport") == "1":
+            return True
+        self._send({"status": "error", "message": "csrf"}, 403)
+        return False
+
+    def _audit(self, action, detail=""):
+        user = self.headers.get("Remote-User", "-")
+        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        try:
+            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
+                fh.write(line)
+        except OSError:
+            pass
+
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode()
         self.send_response(status)
@@ -303,6 +318,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_PUT(self):  # noqa: N802
+        if not self._csrf():
+            return
         url = urlparse(self.path)
         if url.path != "/api/env":
             self.send_error(404)
@@ -318,10 +335,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "reason": "bad value"}, 400)
             return
         write_env(key, value)
+        self._audit("env.set", "key=" + key)
         result = apply_env()
         self._send({"ok": True, **result, **env_payload()})
 
     def do_DELETE(self):  # noqa: N802
+        if not self._csrf():
+            return
         url = urlparse(self.path)
         if url.path != "/api/env":
             self.send_error(404)
@@ -332,13 +352,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "reason": "unknown key"}, 400)
             return
         delete_env(key)
+        self._audit("env.del", "key=" + key)
         result = apply_env()
         self._send({"ok": True, **result, **env_payload()})
 
     def do_POST(self):  # noqa: N802
+        if not self._csrf():
+            return
         url = urlparse(self.path)
         path = url.path
         if path == "/api/env/apply":
+            self._audit("env.apply")
             result = apply_env()
             self._send({"ok": True, **result, **env_payload()})
             return
@@ -350,6 +374,7 @@ class Handler(BaseHTTPRequestHandler):
         action = (q.get("action") or [""])[0]
 
         if path == "/sleep":
+            self._audit("sleep", "service=" + service)
             done = sleep_services(service if service in ALLOWED else None)
             self._send({"ok": True, "stopped": done})
             return
@@ -367,6 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "error": "container not found"}, 404)
             return
 
+        self._audit("power", "service=%s action=%s" % (service, action))
         if action == "stop":
             ok = docker_post(f"/containers/{cid}/stop?t=8")
         else:

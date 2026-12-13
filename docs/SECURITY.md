@@ -36,3 +36,13 @@
 - slug — `[a-z0-9-]`, до 40 символов; путь не выходит за `/workspace/projects`.
 - Удаление проекта необратимо (каталог целиком); кнопка с подтверждением.
 - Любая папка в `/workspace/projects` считается проектом.
+
+## CSRF, аудит, cookies
+
+- Мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+  требуют заголовок `X-Agentport: 1`; без него — 403. Кросс-сайтовый form/script
+  такой заголовок не поставит.
+- Аудит: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
+  `/var/log/agentport-audit.log` (пользователь — `Remote-User` от Caddy).
+- Authelia cookie: `same_site: lax`; сессия 1h, inactivity 5m — в
+  `authelia/configuration.yml.tpl`.

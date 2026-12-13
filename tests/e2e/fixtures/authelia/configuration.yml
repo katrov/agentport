@@ -11,6 +11,7 @@ session:
   cookies:
     - domain: 'agentport.localhost'
       authelia_url: 'https://auth.agentport.localhost'
+      same_site: 'lax'
       default_redirection_url: 'https://agentport.localhost'
 storage:
   encryption_key: 'ci-storage-key-0123456789abcdef'

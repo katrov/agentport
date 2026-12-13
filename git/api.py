@@ -279,6 +279,21 @@ def full_status():
 # ---------- HTTP ----------
 
 class Handler(BaseHTTPRequestHandler):
+    def _csrf(self):
+        if self.headers.get("X-Agentport") == "1":
+            return True
+        self._send({"status": "error", "message": "csrf"}, 403)
+        return False
+
+    def _audit(self, action, detail=""):
+        user = self.headers.get("Remote-User", "-")
+        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        try:
+            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
+                fh.write(line)
+        except OSError:
+            pass
+
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -296,8 +311,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):  # noqa: N802
+        if not self._csrf():
+            return
         url = urlparse(self.path)
         path = url.path
+        self._audit("git", "path=" + path)
         if path.startswith("/api/git"):
             path = path[len("/api/git"):] or "/"
         q = parse_qs(url.query)
