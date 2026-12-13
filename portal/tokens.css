@@ -1,0 +1,10 @@
+/* Общие дизайн-токены agentport: Workspace и страницы «Управления». */
+:root {
+  --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+  --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+  --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+  --line:#17171b; --accent:#93c84f;
+  --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+  --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}

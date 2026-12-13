@@ -8,6 +8,10 @@ x-logging: &default-logging
 
 services:
   power:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     image: ${POWER_IMAGE:-ghcr.io/katrov/agentport/power:latest}
     build:
       context: ./power
@@ -28,6 +32,12 @@ services:
       - powernet
 
   caddy:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     image: caddy:2.11.9
     restart: unless-stopped
     logging:

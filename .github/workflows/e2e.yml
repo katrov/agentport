@@ -1,0 +1,48 @@
+name: e2e
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: .env
+        run: |
+          cat > .env <<'ENV'
+          DOMAIN=agentport.localhost
+          ACME_EMAIL=
+          ADMIN_USER=admin
+          ADMIN_PASSWORD=ci-password
+          TZ=UTC
+          LOCAL=1
+          CADDY_GLOBAL=local_certs
+          TWO_FACTOR=0
+          GUI=0
+          HERMES=0
+          SHELL_IMAGE=ghcr.io/katrov/agentport/shell:latest
+          SHELL_TARGET=shell
+          ENV
+      - name: up
+        run: |
+          docker compose up -d caddy auth-proxy authelia shell power
+          for i in $(seq 1 60); do
+            curl -fsSk -o /dev/null https://agentport.localhost/ && break
+            sleep 2
+          done
+          docker compose ps
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: playwright
+        run: |
+          cd tests/e2e
+          npm install
+          npx playwright install --with-deps chromium
+          AGENTPORT_URL=https://agentport.localhost AGENTPORT_USER=admin AGENTPORT_PASSWORD=ci-password npm test
+      - name: logs
+        if: failure()
+        run: docker compose logs --tail=80 caddy auth-proxy authelia shell power

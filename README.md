@@ -56,8 +56,9 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 - `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
 - Локально: `make test` и `python3 -m unittest tests.test_portal_js -v`.
-- Доки: [архитектура](docs/ARCHITECTURE.md), [troubleshooting](docs/TROUBLESHOOTING.md),
-  [contributing](docs/CONTRIBUTING.md); e2e — `tests/e2e`.
+- Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
+  [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
+  e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
 
 ## Нативное ощущение
 
