@@ -1273,7 +1273,20 @@
       event.stopPropagation();
       wsClosePane(i);
     });
-    head.append(name, close);
+    const reload = document.createElement("button");
+    reload.type = "button";
+    reload.className = "ws-pane__close";
+    reload.textContent = "↻";
+    reload.title = "Перезапустить панель";
+    reload.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const slot = wsPanes[i];
+      const frame = wsPaneEls[i] && wsPaneEls[i].iframe;
+      if (!slot || !slot.key || !frame) return;
+      frame.src = "about:blank";
+      wsOpenTool(slot.key);
+    });
+    head.append(name, reload, close);
     const body = document.createElement("div");
     body.className = "ws-pane__body";
     const empty = document.createElement("div");
@@ -1772,6 +1785,15 @@
   document.getElementById("ws-collapse").addEventListener("click", () => {
     setCollapsed(!document.body.classList.contains("ws-collapsed"));
   });
+  document.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.target;
+    if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+    const key = event.key.toLowerCase();
+    if (key === "w") { event.preventDefault(); wsClosePane(wsActivePane); return; }
+    if (key >= "1" && key <= "4") { event.preventDefault(); wsSetLayout(Number(key)); }
+  });
+
   document.getElementById("ws-menu").addEventListener("click", () => {
     if (window.innerWidth <= 760) {
       document.body.classList.toggle("ws-mobile-open");

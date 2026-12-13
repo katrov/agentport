@@ -1,0 +1,38 @@
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class PortalJsTest(unittest.TestCase):
+    def test_inline_scripts(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        for html in sorted((ROOT / "portal").glob("*.html")):
+            text = html.read_text(encoding="utf-8")
+            scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", text, re.S)
+            for i, js in enumerate(scripts):
+                with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fh:
+                    fh.write(js)
+                    path = fh.name
+                try:
+                    subprocess.run([node, "--check", path], check=True, capture_output=True, text=True)
+                except subprocess.CalledProcessError as exc:
+                    self.fail(f"{html.name} script #{i}: {exc.stderr}")
+                finally:
+                    pathlib.Path(path).unlink(missing_ok=True)
+
+    def test_service_worker(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        subprocess.run([node, "--check", str(ROOT / "portal" / "sw.js")], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

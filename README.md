@@ -32,6 +32,24 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
+## Качество и тесты
+
+- CI (`checks`): compose config, shell syntax/shellcheck, `py_compile` (включая
+  `git/api.py`), **ruff**, unittest, **проверка JS** портала и service worker,
+  actionlint, whitespace, hadolint для всех Dockerfile, buildx.
+- `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
+- `dependabot`: обновления GitHub Actions и Python-зависимостей.
+- Локально: `make test` и `python3 -m unittest tests.test_portal_js -v`.
+
+## Нативное ощущение
+
+- Панель workspace имеет кнопку **↻ Перезапустить** — перезагружает iframe/агента.
+- Шорткаты: `Ctrl+W` закрыть активную панель, `Ctrl+1..4` раскладка.
+- ttyd: тёмная тема, шрифт, WebGL, большая история; при выходе CLI вкладка
+  показывает «Connection closed», а не голый shell.
+- workspace: ресайз панелей, сохранение раскладки, поиск, статусы, питание,
+  открытие в новой вкладке.
+
 ## Портал и страницы
 
 - **Workspace** — единственный режим: слева сайдбар со всеми агентами и приложениями,

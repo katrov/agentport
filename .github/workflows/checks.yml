@@ -33,16 +33,34 @@ jobs:
 
       - name: Python syntax
         run: |
-          python3 -m py_compile sessions/api.py power/api.py dsh/gate.py desktop/app-launcher.py
+          python3 -m py_compile sessions/api.py power/api.py git/api.py dsh/gate.py desktop/app-launcher.py
+
+      - name: Ruff
+        run: |
+          python3 -m pip install --quiet ruff
+          python3 -m ruff check power sessions git tests
 
       - name: Python tests
         run: python3 -m unittest discover -s tests -v
+
+      - name: Portal JS syntax
+        run: python3 -m unittest tests.test_portal_js -v
+
+      - name: Actionlint
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash
+          ./actionlint -color
+
+      - name: Whitespace
+        run: git diff --check
 
       - name: Dockerfile lint
         run: |
           curl -fsSL -o /tmp/hadolint https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
           chmod +x /tmp/hadolint
-          /tmp/hadolint --failure-threshold error Dockerfile
+          for f in Dockerfile power/Dockerfile desktop/Dockerfile; do
+            /tmp/hadolint --failure-threshold error "$f"
+          done
 
       - name: Dockerfile check
         run: docker buildx build --check .
