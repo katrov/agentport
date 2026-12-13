@@ -33,12 +33,12 @@ jobs:
 
       - name: Python syntax
         run: |
-          python3 -m py_compile sessions/api.py power/api.py git/api.py dsh/gate.py desktop/app-launcher.py
+          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py dsh/gate.py desktop/app-launcher.py
 
       - name: Ruff
         run: |
           python3 -m pip install --quiet ruff
-          python3 -m ruff check power sessions git tests
+          python3 -m ruff check power sessions git projects tests
 
       - name: Python tests
         run: python3 -m unittest discover -s tests -v

@@ -182,6 +182,7 @@ services:
       - agenthome:/root
       - ./sessions:/opt/sessions:ro
       - ./git:/opt/git:ro
+      - ./projects:/opt/projects:ro
       - ./tmux.conf:/etc/tmux.conf:ro
       - ./agent-launcher:/usr/local/bin/agent-launcher:ro
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro

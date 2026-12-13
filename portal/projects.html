@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проекты — agentport</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .projects-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0 0}
+  .projects-head h2{margin:0}
+  .projects-head .btn{flex:0 0 auto}
+  .empty{color:var(--muted);margin:18px 0}
+  .project-card{display:flex;flex-direction:column;gap:8px}
+  .project-card__head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .project-card__name{font-family:var(--font);font-size:1.05rem;margin:0}
+  .project-card__path{color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis}
+  .badges{display:flex;gap:5px;flex-wrap:wrap;min-height:20px}
+  .badge{font: .64rem var(--font);letter-spacing:.04em;padding:2px 6px;border:1px solid #4a4a53;border-radius:3px;color:var(--muted)}
+  .badge--git{color:#a6e05a;border-color:#3f5a2a}
+  .badge--rule{color:#b9c0cc}
+  .project-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+  .project-actions .btn{font-size:.7rem;padding:5px 8px}
+  .modal{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:18px}
+  .modal[hidden]{display:none}
+  .modal__box{width:min(520px,100%);max-height:calc(100vh - 36px);overflow:auto;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:8px 8px 0 rgba(0,0,0,.35);padding:18px;animation:pop .14s ease-out}
+  @keyframes pop{from{transform:translateY(6px) scale(.985);opacity:0}to{transform:none;opacity:1}}
+  .modal__head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .modal__head h3{margin:0;font-family:var(--font)}
+  .modal__close{width:26px;height:26px;border:0;background:transparent;color:var(--muted);font-size:1.1rem;cursor:pointer;border-radius:3px}
+  .modal__close:hover{background:var(--panel);color:var(--ink)}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tab{flex:1;padding:8px 10px;background:#33333a;color:var(--muted);border:2px solid var(--line);border-radius:4px;font: .78rem var(--font);cursor:pointer}
+  .tab.is-on{border-color:var(--accent);color:var(--ink);background:#3b3f31}
+  .form{display:flex;flex-direction:column;gap:10px}
+  .form[hidden]{display:none}
+  .form label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.78rem}
+  .form input{background:#1d1d22;color:var(--ink);border:2px solid var(--line);border-radius:3px;padding:8px 9px;font: .9rem var(--font-body)}
+  .form input:focus{outline:none;border-color:var(--accent)}
+  .form .hint{color:#8b93a7;font-size:.7rem}
+  .check{flex-direction:row;align-items:center;gap:8px;font-size:.82rem;color:var(--ink)}
+  .check input{width:auto}
+  .modal__note{color:var(--muted);font-size:.72rem;margin:14px 0 0;line-height:1.45}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--panel);border:3px solid var(--line);border-radius:4px;padding:9px 13px;color:var(--ink);z-index:50;box-shadow:4px 4px 0 rgba(0,0,0,.35);font-size:.85rem}
+  .toast[hidden]{display:none}
+  .toast.is-err{border-color:#8a3a3a;color:#ffb3b3}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand"><img class="logo" src="/icon-192.png" alt=""><h1>Проекты</h1></div>
+    <div class="actions"><a class="btn" href="/">← Портал</a></div>
+  </div>
+  <p class="sub">Каталог <code>/workspace/projects</code>. Агент стартует в проекте и читает <code>AGENTS.md</code> / <code>CLAUDE.md</code>.</p>
+  <div class="grass"></div>
+</header>
+<main class="wrap">
+  <div class="projects-head">
+    <h2>Проекты</h2>
+    <button class="btn btn--accent" id="new-project" type="button">＋ Новый проект</button>
+  </div>
+  <div class="grid" id="projects"></div>
+  <p class="empty" id="empty" hidden>Пока нет проектов. Создайте пустой или склонируйте репозиторий.</p>
+</main>
+<div class="modal" id="modal" hidden>
+  <div class="modal__box">
+    <div class="modal__head">
+      <h3>Новый проект</h3>
+      <button class="modal__close" id="modal-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="tabs">
+      <button class="tab is-on" data-tab="clone" type="button">Клонировать репозиторий</button>
+      <button class="tab" data-tab="empty" type="button">Пустой проект</button>
+    </div>
+    <form class="form" id="clone-form">
+      <label>URL репозитория<input name="url" placeholder="git@github.com:me/repo.git" required></label>
+      <label>Slug <span class="hint">(необязательно — из имени репозитория)</span><input name="slug" placeholder="my-app"></label>
+      <label>Ветка <span class="hint">(необязательно)</span><input name="branch" placeholder="main"></label>
+      <button class="btn btn--accent" type="submit">Клонировать</button>
+    </form>
+    <form class="form" id="empty-form" hidden>
+      <label>Название<input name="name" placeholder="My App" required></label>
+      <label>Slug<input name="slug" placeholder="my-app" required></label>
+      <label class="check"><input type="checkbox" name="init_git"> инициализировать git</label>
+      <button class="btn btn--accent" type="submit">Создать</button>
+    </form>
+    <p class="modal__note">Уже созданные папки в <code>/workspace/projects</code> появляются в списке автоматически — их не нужно добавлять.</p>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="/hosts.js"></script>
+<script>
+(function () {
+  "use strict";
+  const HOSTS = window.AGENTPORT_HOSTS || {};
+  const filesBase = (HOSTS.files || "").replace(/\/$/, "");
+  const listEl = document.getElementById("projects");
+  const emptyEl = document.getElementById("empty");
+  const modal = document.getElementById("modal");
+  const toastEl = document.getElementById("toast");
+
+  function toast(message, isError) {
+    toastEl.textContent = message;
+    toastEl.classList.toggle("is-err", !!isError);
+    toastEl.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { toastEl.hidden = true; }, 3200);
+  }
+
+  async function api(method, path, body) {
+    const res = await fetch(path, {
+      method: method,
+      headers: body ? {"Content-Type": "application/json"} : {},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  function card(p) {
+    const el = document.createElement("article");
+    el.className = "card project-card";
+    const head = document.createElement("div");
+    head.className = "project-card__head";
+    const name = document.createElement("h3");
+    name.className = "project-card__name";
+    name.textContent = p.slug;
+    head.appendChild(name);
+    el.appendChild(head);
+    const path = document.createElement("div");
+    path.className = "project-card__path";
+    path.textContent = "projects/" + p.slug;
+    el.appendChild(path);
+    const badges = document.createElement("div");
+    badges.className = "badges";
+    if (p.git) {
+      const b = document.createElement("span");
+      b.className = "badge badge--git";
+      b.textContent = "git";
+      badges.appendChild(b);
+    }
+    (p.rules || []).forEach(function (rule) {
+      const b = document.createElement("span");
+      b.className = "badge badge--rule";
+      b.textContent = rule;
+      badges.appendChild(b);
+    });
+    if (!p.rules || !p.rules.length) {
+      const b = document.createElement("span");
+      b.className = "badge";
+      b.textContent = "без правил";
+      badges.appendChild(b);
+    }
+    el.appendChild(badges);
+    const actions = document.createElement("div");
+    actions.className = "project-actions";
+    const open = document.createElement("a");
+    open.className = "btn";
+    open.href = "/?app=cli:claude";
+    open.textContent = "Открыть";
+    actions.appendChild(open);
+    if (filesBase) {
+      const files = document.createElement("a");
+      files.className = "btn btn--ghost";
+      files.href = filesBase + "/projects/" + encodeURIComponent(p.slug);
+      files.target = "_blank";
+      files.rel = "noopener";
+      files.textContent = "Файлы";
+      actions.appendChild(files);
+    }
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn btn--danger";
+    del.textContent = "Удалить";
+    del.addEventListener("click", function () {
+      if (!confirm("Удалить проект " + p.slug + " со всеми файлами?")) return;
+      api("DELETE", "/api/projects?slug=" + encodeURIComponent(p.slug))
+        .then(function () { toast("Удалён: " + p.slug); load(); })
+        .catch(function (e) { toast(e.message, true); });
+    });
+    actions.appendChild(del);
+    el.appendChild(actions);
+    return el;
+  }
+
+  async function load() {
+    try {
+      const data = await api("GET", "/api/projects");
+      const projects = data.projects || [];
+      listEl.replaceChildren();
+      projects.forEach(function (p) { listEl.appendChild(card(p)); });
+      emptyEl.hidden = projects.length > 0;
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function openModal() { modal.hidden = false; }
+  function closeModal() { modal.hidden = true; }
+
+  document.getElementById("new-project").addEventListener("click", openModal);
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  modal.addEventListener("click", function (event) { if (event.target === modal) closeModal(); });
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("is-on", t === tab); });
+      document.getElementById("clone-form").hidden = tab.dataset.tab !== "clone";
+      document.getElementById("empty-form").hidden = tab.dataset.tab !== "empty";
+    });
+  });
+
+  document.getElementById("clone-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const btn = form.querySelector("button[type=submit]");
+    const url = form.url.value.trim();
+    if (!url) return;
+    btn.disabled = true;
+    btn.textContent = "Клонирую…";
+    try {
+      await api("POST", "/api/projects", {
+        mode: "clone", url: url,
+        slug: form.slug.value.trim(),
+        branch: form.branch.value.trim()
+      });
+      toast("Склонирован: " + (form.slug.value.trim() || "репозиторий"));
+      closeModal();
+      form.reset();
+      load();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Клонировать";
+    }
+  });
+
+  document.getElementById("empty-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    try {
+      await api("POST", "/api/projects", {
+        mode: "empty",
+        name: form.name.value.trim(),
+        slug: form.slug.value.trim(),
+        init_git: form.init_git.checked
+      });
+      toast("Создан: " + form.slug.value.trim());
+      closeModal();
+      form.reset();
+      load();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

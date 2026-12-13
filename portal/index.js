@@ -486,6 +486,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     key: "app:git", id: "git", name: "Git и SSH",
     hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
   });
+  wsTools.set("app:projects", {
+    key: "app:projects", id: "projects", name: "Проекты",
+    hint: "каталоги, git, правила", kind: "gui", href: "/projects.html", service: null
+  });
   wsTools.set("app:controls", {
     key: "app:controls", id: "controls", name: "Управление",
     hint: "уведомления, PWA, буфер, статус, env, 2FA, сессии, выход",
@@ -1081,7 +1085,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const groups = [
       ["ТЕРМИНАЛ", cliTools.map((t) => "cli:" + t[0])],
       ["ПРИЛОЖЕНИЯ", guiApps.map((t) => "app:" + t[0])],
-      ["УПРАВЛЕНИЕ", ["app:controls"]],
+      ["УПРАВЛЕНИЕ", ["app:controls", "app:projects"]],
       ["НАСТРОЙКИ", ["app:git"]]
     ];
     groups.forEach(([title, keys]) => {

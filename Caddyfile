@@ -36,6 +36,10 @@
 		reverse_proxy power:8093
 	}
 
+	handle /api/projects* {
+		reverse_proxy shell:8095
+	}
+
 	handle /api/sessions* {
 		reverse_proxy shell:8092
 	}

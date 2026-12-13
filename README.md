@@ -97,7 +97,18 @@ printf '# my-app\n\nПравила: ...\n' > AGENTS.md
 printf '@AGENTS.md\n' > CLAUDE.md
 ```
 
-![Проекты](docs/preview-projects.png)
+### Страница «Проекты»
+
+`/projects.html` (сайдбар → «Проекты») — список каталогов и «＋ Новый проект»:
+
+- **Клонировать репозиторий** — URL (`git@`/`https://`/`ssh://`), slug (из имени репо),
+  ветка; credentialed-доступ — через страницу Git (SSH-ключ/gh/glab);
+- **Пустой проект** — имя/slug, шаблон `AGENTS.md`/`CLAUDE.md`, опционально `git init`;
+- папки, уже лежащие в `/workspace/projects`, появляются автоматически.
+
+![Страница «Проекты»](docs/preview-projects-page.png)
+
+![Выбор проекта при запуске](docs/preview-projects.png)
 
 ## Портал и страницы
 
