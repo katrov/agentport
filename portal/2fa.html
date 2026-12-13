@@ -142,5 +142,6 @@
   const auth = hosts.auth || location.hostname.replace(/^[^.]+\./, "");
   document.getElementById("auth-link").href = "https://" + auth + "/";
 </script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>
 </html>
