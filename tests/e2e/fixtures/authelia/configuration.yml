@@ -1,0 +1,24 @@
+theme: dark
+server:
+  address: 'tcp://:9091'
+authentication_backend:
+  file:
+    path: '/config/users_database.yml'
+access_control:
+  default_policy: 'one_factor'
+session:
+  secret: 'ci-session-secret-0123456789abcdef'
+  cookies:
+    - domain: 'agentport.localhost'
+      authelia_url: 'https://auth.agentport.localhost'
+      default_redirection_url: 'https://agentport.localhost'
+storage:
+  encryption_key: 'ci-storage-key-0123456789abcdef'
+  local:
+    path: '/config/db.sqlite3'
+notifier:
+  filesystem:
+    filename: '/config/notifications.txt'
+identity_validation:
+  reset_password:
+    jwt_secret: 'ci-jwt-secret-0123456789abcdef'

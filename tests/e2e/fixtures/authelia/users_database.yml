@@ -1,0 +1,5 @@
+users:
+  admin:
+    displayname: Admin
+    password: '$argon2id$v=19$m=65536,t=3,p=4$jafg2MUKOSHhZddn/3gtdw$hAqi4wVan8FEPtACcIM41mszghly7baqX5siBgn4FQA'
+    email: admin@localhost

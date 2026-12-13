@@ -5,7 +5,7 @@
 - **caddy**: `cap_drop: ALL` + `NET_BIND_SERVICE`, `no-new-privileges`.
 - **shell**: без Docker socket; агенты — в непривилегированных tmux-сессиях;
   `?arg` ограничен белым списком (`agent-launcher`).
-- **Секреты**: `.env` в `.gitignore`; env-редактор маскирует поля; Authorization
+- **Секреты**: `.env` в `.gitignore` и с правами `600` (install/migrate/env apply); env-редактор маскирует поля; Authorization
   Key GigaChat — password-поле; `tools.conf` локальный и игнорируется.
 - **CA**: локальный Caddy CA ставится в system/NSS/Keychain/Root store; `caddy-root.crt`
   в `.gitignore`.

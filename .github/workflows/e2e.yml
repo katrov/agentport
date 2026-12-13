@@ -26,6 +26,12 @@ jobs:
           SHELL_IMAGE=ghcr.io/katrov/agentport/shell:latest
           SHELL_TARGET=shell
           ENV
+      - name: fixtures
+        run: |
+          mkdir -p authelia
+          cp tests/e2e/fixtures/authelia/configuration.yml authelia/configuration.yml
+          cp tests/e2e/fixtures/authelia/users_database.yml authelia/users_database.yml
+          cp tests/e2e/fixtures/hosts.js portal/hosts.js
       - name: up
         run: |
           docker compose up -d caddy auth-proxy authelia shell power
