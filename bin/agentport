@@ -52,14 +52,14 @@ cmd_status() {
 cmd_start() {
   local name="${1:?agentport start <name>}"
   api_up
-  curl -fsS -m 15 -X POST "$API/start?name=$name" >/dev/null
+  curl -fsS -m 15 -X POST -H "X-Agentport: 1" "$API/start?name=$name" >/dev/null
   echo "started $name"
 }
 
 cmd_stop() {
   local name="${1:?agentport stop <name>}"
   api_up
-  curl -fsS -m 15 -X POST "$API/kill?name=$name" >/dev/null
+  curl -fsS -m 15 -X POST -H "X-Agentport: 1" "$API/kill?name=$name" >/dev/null
   echo "stopped $name"
 }
 
@@ -135,10 +135,10 @@ cmd_send() {
   done
   api_up
   if [ -n "$key" ]; then
-    curl -fsS -m 15 -X POST "$API/send?name=$name&key=$key" >/dev/null
+    curl -fsS -m 15 -X POST -H "X-Agentport: 1" "$API/send?name=$name&key=$key" >/dev/null
     echo "key $key -> $name"
   elif [ -n "$text" ]; then
-    curl -fsS -m 15 -X POST -H "Content-Type: text/plain; charset=utf-8" \
+    curl -fsS -m 15 -X POST -H "X-Agentport: 1" -H "Content-Type: text/plain; charset=utf-8" \
       --data-binary "$text" "$API/type?name=$name&enter=1" >/dev/null
     echo "text -> $name"
   else
