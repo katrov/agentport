@@ -17,7 +17,7 @@ class PortalJsTest(unittest.TestCase):
             text = html.read_text(encoding="utf-8")
             scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", text, re.S)
             for i, js in enumerate(scripts):
-                with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fh:
+                with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
                     fh.write(js)
                     path = fh.name
                 try:
