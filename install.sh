@@ -351,6 +351,10 @@ users:
 EOF
 
 chmod 600 authelia/configuration.yml authelia/users_database.yml
+# Если install.sh запущен через sudo, файлы Authelia должны читаться контейнером.
+if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
+  chown -R "$SUDO_UID:$SUDO_GID" authelia 2>/dev/null || true
+fi
 
 cat > portal/hosts.js <<EOF
 window.AGENTPORT_HOSTS = {
