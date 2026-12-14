@@ -8,13 +8,15 @@ test.describe("integration", () => {
 
   test("login, API, CSRF", async ({ page }) => {
     await page.goto("/");
-    console.log("E2E_DEBUG url=" + page.url());
-    console.log("E2E_DEBUG content=" + (await page.content()).slice(0, 600).replace(/\s+/g, " "));
-    if (page.url().includes("auth.")) {
-      await page.fill("#username, input[name='username'], input[type='text'], input[type='text']", process.env.AGENTPORT_USER || "admin");
-      await page.fill("#password, input[name='password'], input[type='password'], input[type='password']", process.env.AGENTPORT_PASSWORD || "");
-      await page.click("#login-button, button[type='submit']");
-    }
+  const login = await page.request.post("https://auth.agentport.localhost/api/firstfactor", {
+    data: {
+      username: process.env.AGENTPORT_USER || "admin",
+      password: process.env.AGENTPORT_PASSWORD || "",
+    },
+  });
+  expect(login.ok(), "Authelia login").toBeTruthy();
+
+    await page.goto("/");
     await expect(page.locator("#ws-side, #ws-nav")).toBeVisible({ timeout: 20000 });
 
     const sessions = await page.request.get("/api/sessions");
