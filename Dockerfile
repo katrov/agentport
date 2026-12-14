@@ -116,7 +116,7 @@ RUN --mount=type=cache,target=/root/.npm \
     --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/root/.cache/uv \
     CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
-    /opt/agentport/install-agents.sh /opt/agentport/tools.conf
+    bash /opt/agentport/install-agents.sh /opt/agentport/tools.conf
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 
 # hermes-вариант: shell + hermes CLI/web (только если включён)

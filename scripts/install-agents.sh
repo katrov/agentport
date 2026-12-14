@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 . "$(dirname "$0")/lib/platform.sh"
 # Устанавливает CLI-агентов по флагам из tools.conf.
 set -eu
