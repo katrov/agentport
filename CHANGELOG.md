@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- macOS: `trust-local-ca.sh --system` добавляет CA в **Keychain**
+  (`security add-trusted-cert`); раньше не было macOS-ветки и сертификат не применялся.
+
 - Authelia healthcheck: GET вместо HEAD (`--spider` давал 405), `start_period: 90s`
   (миграция SQLite), `retries: 5`.
 

@@ -207,7 +207,13 @@ system_install() {
   rm -f "$tmp_hosts"
 
   SYSTEM_OK=0
-  if [ -f /etc/debian_version ]; then
+  if [ "$(host_os)" = macos ]; then
+    if security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$CA" >/dev/null 2>&1; then
+      SYSTEM_OK=1
+    else
+      echo "Не удалось добавить CA в Keychain (нужен sudo)." >&2
+    fi
+  elif [ -f /etc/debian_version ]; then
     install -m 644 "$CA" /usr/local/share/ca-certificates/agentport-local-ca.crt
     update-ca-certificates >/dev/null && SYSTEM_OK=1
   elif [ -f /etc/arch-release ]; then
