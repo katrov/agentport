@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- argon2-хеш пароля генерируется образом `authelia` (`crypto hash generate`),
+  а не `alpine`+`apk` (в Alpine пакет в community → падало).
+
 - macOS: скрипты грузят `lib/platform.sh` через `BASH_SOURCE` (раньше `source`
   из `install.sh` ломал `$0` → `lib/platform.sh: No such file`).
 
