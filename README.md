@@ -36,6 +36,8 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **Linux** — основной таргет (первый класс).
 - **WSL2** — Linux-путь внутри Windows, Docker Desktop.
+- **macOS**: нужен **bash 4+** (`brew install bash`; системный 3.2 не подходит) —
+  запускай `/opt/homebrew/bin/bash ./start.sh`. `./start.sh` сам подскажет.
 - **macOS / Windows** — через Docker Desktop: контейнеры те же, но host-адаптеры
   (`scripts/lib/platform.sh`) ставят CA в Keychain (macOS) или Root store
   (`certutil`, Windows), правят hosts через `powershell`, открывают URL нативно.

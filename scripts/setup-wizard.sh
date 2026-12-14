@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+
+# agentport требует bash >= 4 (ассоциативные массивы; macOS по умолчанию 3.2)
+if ((BASH_VERSINFO[0] < 4)); then
+  echo "Нужен bash 4+. На macOS: brew install bash, затем:" >&2
+  echo "  /opt/homebrew/bin/bash ./start.sh" >&2
+  exit 1
+fi
 . "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 # Интерактивный мастер конфигурации agentport.
 #

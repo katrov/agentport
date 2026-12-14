@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# agentport требует bash >= 4 (ассоциативные массивы; macOS по умолчанию 3.2)
+if ((BASH_VERSINFO[0] < 4)); then
+  echo "Нужен bash 4+. На macOS: brew install bash, затем:" >&2
+  echo "  /opt/homebrew/bin/bash ./start.sh" >&2
+  exit 1
+fi
+
 cd "$(dirname "$0")"
 
 [ -f tools.conf ] || cp tools.conf.example tools.conf 2>/dev/null || true
