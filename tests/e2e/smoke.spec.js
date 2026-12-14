@@ -8,10 +8,10 @@ test("portal responds", async ({ page }) => {
 
 test("login -> workspace", async ({ page }) => {
   await page.goto("/");
-  const user = page.locator("#username, input[name='username']");
+  const user = page.locator("#username, input[name='username'], input[type='text'], input[type='text']");
   if (await user.count()) {
     await user.first().fill(process.env.AGENTPORT_USER || "admin");
-    await page.locator("#password, input[name='password']").first().fill(process.env.AGENTPORT_PASSWORD || "");
+    await page.locator("#password, input[name='password'], input[type='password'], input[type='password']").first().fill(process.env.AGENTPORT_PASSWORD || "");
     await page.locator("#login-button, button[type='submit']").first().click();
   }
   await expect(page.locator("#ws-side, #ws-nav, #grid-view")).toBeVisible({ timeout: 20000 });
