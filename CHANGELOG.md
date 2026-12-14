@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Release: `VERSION` 0.1.0, семвер-теги образов (`vX.Y.Z`) через metadata-action,
+  `provenance: true` + SBOM (buildx attestations); GitHub Actions запинены по SHA.
+
 - E2E на PR + интеграционные тесты через Caddy/Authelia (защита API, логин,
   sessions, CSRF, projects).
 - `code` переведён на non-root (1000:1000) с one-shot `code-init` (chown

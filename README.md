@@ -64,6 +64,8 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
   (защита API без входа, логин, `/api/sessions`, CSRF 403/200, `/api/projects`).
 - `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
+- Release: `VERSION`, семвер-теги `vX.Y.Z` у образов, SBOM+provenance (buildx),
+  GitHub Actions запинены по SHA (Dependabot обновляет).
 - Локально: `make test` и `python3 -m unittest discover -s tests -v` (28).
 - Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
