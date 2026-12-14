@@ -56,7 +56,6 @@ jobs:
       - name: hosts
         run: |
           echo "127.0.0.1 agentport.localhost auth.agentport.localhost cli.agentport.localhost gui.agentport.localhost files.agentport.localhost dsh.agentport.localhost hermes.agentport.localhost code.agentport.localhost" | sudo tee -a /etc/hosts
-          echo "::1 agentport.localhost auth.agentport.localhost cli.agentport.localhost gui.agentport.localhost files.agentport.localhost dsh.agentport.localhost hermes.agentport.localhost code.agentport.localhost" | sudo tee -a /etc/hosts
       - name: up
         run: |
           docker compose up -d --wait --wait-timeout 900 caddy auth-proxy authelia shell power
