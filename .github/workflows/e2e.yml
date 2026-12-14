@@ -26,6 +26,15 @@ jobs:
         run: |
           cat > .env <<'ENV'
           DOMAIN=agentport.localhost
+          APP_HOST=agentport.localhost
+          CLI_HOST=cli.agentport.localhost
+          GUI_HOST=gui.agentport.localhost
+          DSH_HOST=dsh.agentport.localhost
+          FILES_HOST=files.agentport.localhost
+          HERMES_HOST=hermes.agentport.localhost
+          CODE_HOST=code.agentport.localhost
+          AUTH_HOST=auth.agentport.localhost
+          HERMES_WEB_PASSWORD=ci-password
           ACME_EMAIL=
           ADMIN_USER=admin
           ADMIN_PASSWORD=ci-password
