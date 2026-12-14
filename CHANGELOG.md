@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `install.sh` под `sudo`: `.env` и `authelia/` возвращаются пользователю (иначе
+  Authelia не читает конфиг/пишет БД и unhealthy).
+
 - macOS: `power` монтирует каталог репозитория (а не отдельный `.env`) — file-bind-mount
   на Docker Desktop падал (`mkdir .env: permission denied`).
 - `desktop` закреплён на `linux/amd64` (образ без arm64-манифеста).
