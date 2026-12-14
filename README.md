@@ -59,7 +59,9 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
   (`sessions`/`power`/`git`/`projects`), **ruff**, **28 unittest**, **проверка JS**
   портала/страниц и service worker, actionlint, whitespace, hadolint для всех
-  Dockerfile, buildx; `compat` — macOS/Windows; `e2e` — Playwright-smoke.
+  Dockerfile, buildx; `compat` — macOS/Windows; `e2e` — на PR (portal/compose/
+  Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
+  (защита API без входа, логин, `/api/sessions`, CSRF 403/200, `/api/projects`).
 - `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
 - Локально: `make test` и `python3 -m unittest discover -s tests -v` (28).
@@ -831,7 +833,8 @@ make purge            # то же + удалить каталог репозит
   containers/start/stop/images/networks/volumes; без exec/build/swarm/system);
   монтирует только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro) и
   `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
-- `code` остаётся root внутри контейнера (доступ к workspace) — изолирован сетью + caps;
+- `code` — non-root (`1000:1000`); `code-init` делает chown workspace/codehome,
+  агенты пишут как root, workspace доступен 1000 через ACL (entrypoint shell);
 - мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
   требуют заголовок `X-Agentport: 1` (CSRF); cookie Authelia — `SameSite=Lax`;
   rate limit 60/мин (power/git/projects) и 300/мин (sessions) на пользователя/IP,

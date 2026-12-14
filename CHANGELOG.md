@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- E2E на PR + интеграционные тесты через Caddy/Authelia (защита API, логин,
+  sessions, CSRF, projects).
+- `code` переведён на non-root (1000:1000) с one-shot `code-init` (chown
+  workspace/codehome); workspace доступен UID 1000 через ACL.
+
 - macOS-hardening: портативные обёртки (`sed -i`, `stat`, `getent`, `nproc`,
   `readlink`, `xargs -r`, `sha256sum`) в `scripts/lib/platform.sh`; заменены
   GNU-измы в скриптах; shellcheck на macOS в CI; README фиксирует beta-статус.
