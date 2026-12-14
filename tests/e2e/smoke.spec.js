@@ -15,5 +15,5 @@ test("login -> workspace", async ({ page }) => {
   });
   expect(login.ok(), "Authelia login").toBeTruthy();
   await page.goto("/");
-  await expect(page.locator("#ws-side, #ws-nav, #grid-view")).toBeVisible({ timeout: 20000 });
+  await expect(page.locator("#ws-side, #ws-nav, #grid-view").first()).toBeVisible({ timeout: 20000 });
 });

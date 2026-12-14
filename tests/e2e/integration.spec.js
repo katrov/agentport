@@ -7,8 +7,7 @@ test.describe("integration", () => {
   });
 
   test("login, API, CSRF", async ({ page }) => {
-    await page.goto("/");
-  const login = await page.request.post("https://auth.agentport.localhost/api/firstfactor", {
+    const login = await page.request.post("https://auth.agentport.localhost/api/firstfactor", {
     data: {
       username: process.env.AGENTPORT_USER || "admin",
       password: process.env.AGENTPORT_PASSWORD || "",
@@ -17,7 +16,7 @@ test.describe("integration", () => {
   expect(login.ok(), "Authelia login").toBeTruthy();
 
     await page.goto("/");
-    await expect(page.locator("#ws-side, #ws-nav")).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("#ws-side, #ws-nav").first()).toBeVisible({ timeout: 20000 });
 
     const sessions = await page.request.get("/api/sessions");
     expect(sessions.status()).toBe(200);
