@@ -3,7 +3,7 @@
 # системное хранилище и /etc/hosts — через sudo (только они требуют root).
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
-. scripts/lib/platform.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev/null 2>&1; then
   exec sudo -E bash "$0" "$@"
 fi

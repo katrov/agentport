@@ -2,7 +2,7 @@
 # Диагностика agentport: ОС, Docker, compose, контейнеры, .env, порты, CA/hosts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. scripts/lib/platform.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 
 fail=0
 ok() { printf '  ✓ %s\n' "$*"; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-. "$(dirname "$0")/lib/platform.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 # Ставит локальный CA agentport на ЭТОЙ машине (Chromium/Firefox), без Docker.
 # Использование:
 #   ./trust-ca-client.sh caddy-root.crt [domain] [--ip SERVER_IP]

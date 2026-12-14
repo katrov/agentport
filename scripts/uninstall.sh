@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-. "$(dirname "$0")/lib/platform.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 # Полное удаление agentport: контейнеры, volume'ы, сети, образы agentport,
 # /etc/hosts, локальный CA, сгенерированные конфиги. Каталог репозитория —
 # только с --purge-repo. По умолчанию спрашивает подтверждение.

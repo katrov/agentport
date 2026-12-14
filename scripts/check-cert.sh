@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-. "$(dirname "$0")/lib/platform.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 # Диагностика сертификата портала: серверная цепочка, CA в системе/NSS,
 # отпечатки и вердикт. Ничего не меняет.
 #   ./scripts/check-cert.sh [--domain DOMAIN] [--ca CA.pem] [--ip IP]

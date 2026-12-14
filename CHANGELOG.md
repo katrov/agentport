@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- macOS: скрипты грузят `lib/platform.sh` через `BASH_SOURCE` (раньше `source`
+  из `install.sh` ломал `$0` → `lib/platform.sh: No such file`).
+
 - Release: `VERSION` 0.1.0, семвер-теги образов (`vX.Y.Z`) через metadata-action,
   `provenance: true` + SBOM (buildx attestations); GitHub Actions запинены по SHA.
 

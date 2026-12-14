@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-. "$(dirname "$0")/lib/platform.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 # Проверяет локальный TLS: hosts, системный CA, NSS (Chrome/Firefox) и HTTPS без -k.
 # Использование: ./scripts/check-tls.sh [domain]
 set -uo pipefail
