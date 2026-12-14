@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _audit(self, action, detail=""):
         user = self.headers.get("Remote-User", "-")
-        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
         try:
             with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
                 fh.write(line)
@@ -406,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "error": "container not found"}, 404)
             return
 
-        self._audit("power", "service=%s action=%s" % (service, action))
+        self._audit("power", f"service={service} action={action}")
         if action == "stop":
             ok = docker_post(f"/containers/{cid}/stop?t=8")
         else:

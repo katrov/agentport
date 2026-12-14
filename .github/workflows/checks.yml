@@ -66,6 +66,8 @@ jobs:
         run: docker buildx build --check .
 
   compat:
+    env:
+      PYTHONIOENCODING: utf-8
     strategy:
       matrix:
         os: [macos-latest, windows-latest]

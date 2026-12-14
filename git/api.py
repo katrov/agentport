@@ -185,7 +185,7 @@ def _start_flow(provider, argv, env=None, force=False):
             state["ok"] = rc == 0
             if rc != 0:
                 tail = "\n".join(state["lines"][-10:]).strip()
-                state["error"] = tail or ("process exited with code %d" % rc)
+                state["error"] = tail or f"process exited with code {rc}"
         except Exception as exc:  # noqa: BLE001
             state["done"] = True
             state["error"] = str(exc)
@@ -307,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _audit(self, action, detail=""):
         user = self.headers.get("Remote-User", "-")
-        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
         try:
             with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
                 fh.write(line)

@@ -21,7 +21,7 @@ class PortalJsTest(unittest.TestCase):
                     fh.write(js)
                     path = fh.name
                 try:
-                    subprocess.run([node, "--check", path], check=True, capture_output=True, text=True)
+                    subprocess.run([node, "--check", path], check=True, capture_output=True, encoding="utf-8")
                 except subprocess.CalledProcessError as exc:
                     self.fail(f"{html.name} script #{i}: {exc.stderr}")
                 finally:

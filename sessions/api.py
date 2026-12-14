@@ -220,7 +220,7 @@ def system_info():
         pass
     try:
         info["load"] = list(os.getloadavg())
-    except OSError:
+    except (AttributeError, OSError):
         pass
     try:
         with open("/proc/uptime", encoding="utf-8") as fh:
@@ -435,8 +435,7 @@ def restore_layout():
         os.remove(marker)
     except OSError:
         pass
-    cmd = "sh -c 'bash %s >/tmp/resurrect-restore.log 2>&1; touch %s'" % (
-        RESURRECT_RESTORE, marker)
+    cmd = f"sh -c 'bash {RESURRECT_RESTORE} >/tmp/resurrect-restore.log 2>&1; touch {marker}'"
     tmux("new-session", "-d", "-s", "__agentport_restore__", cmd)
     for _ in range(40):
         if os.path.exists(marker):
@@ -505,7 +504,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _audit(self, action, detail=""):
         user = self.headers.get("Remote-User", "-")
-        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
         try:
             with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
                 fh.write(line)
@@ -552,8 +551,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue
-                data = "event: %s\ndata: %s\n\n" % (
-                    event.get("kind", "message"), json.dumps(event))
+                data = f"event: {event.get('kind', 'message')}\ndata: {json.dumps(event)}\n\n"
                 self.wfile.write(data.encode("utf-8"))
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):

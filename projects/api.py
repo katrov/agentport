@@ -127,7 +127,7 @@ def clone_project(url, slug, branch=""):
                              timeout=CLONE_TIMEOUT, env=env)
     except subprocess.TimeoutExpired:
         shutil.rmtree(path, ignore_errors=True)
-        raise ProjectError("clone timeout", 504)
+        raise ProjectError("clone timeout", 504) from None
     if res.returncode != 0:
         shutil.rmtree(path, ignore_errors=True)
         detail = (res.stderr or res.stdout or "git clone failed").strip()[-600:]
@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _audit(self, action, detail=""):
         user = self.headers.get("Remote-User", "-")
-        line = "%s user=%s action=%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), user, action, detail)
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
         try:
             with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
                 fh.write(line)

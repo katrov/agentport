@@ -92,6 +92,7 @@ RUN chmod +x /usr/local/bin/agentport
 COPY tools.conf* /opt/agentport/
 RUN [ -f /opt/agentport/tools.conf ] || cp /opt/agentport/tools.conf.example /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
+COPY scripts/lib /opt/agentport/lib
 COPY glm /usr/local/bin/glm
 RUN chmod +x /opt/agentport/install-agents.sh
 
