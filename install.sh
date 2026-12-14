@@ -299,6 +299,10 @@ GIGACHAT_SCOPE=${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
 GIGACHAT_MODEL=${GIGACHAT_MODEL:-GigaChat-2}
 EOF
 chmod 600 .env
+# Если install.sh запущен через sudo, .env должен принадлежать пользователю.
+if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
+  chown "$SUDO_UID:$SUDO_GID" .env 2>/dev/null || true
+fi
 bash scripts/check-env.sh
 
 if [ "$TWO_FACTOR" = 1 ]; then POLICY=two_factor; else POLICY=one_factor; fi
