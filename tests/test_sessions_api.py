@@ -96,7 +96,8 @@ class SessionsApiTest(unittest.TestCase):
     def test_system_info(self):
         info = self.api.system_info()
         self.assertIsInstance(info, dict)
-        self.assertIn("load", info)
+        if hasattr(os, "getloadavg"):
+            self.assertIn("load", info)
 
     def test_push_key(self):
         with open(self.api.VAPID_FILE, "w", encoding="utf-8") as fh:

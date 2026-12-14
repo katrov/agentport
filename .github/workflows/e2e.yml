@@ -35,7 +35,7 @@ jobs:
       - name: up
         run: |
           docker compose up -d caddy auth-proxy authelia shell power
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             curl -fsSk -o /dev/null https://agentport.localhost/ && break
             sleep 2
           done

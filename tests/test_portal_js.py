@@ -23,7 +23,7 @@ class PortalJsTest(unittest.TestCase):
                 try:
                     subprocess.run([node, "--check", path], check=True, capture_output=True, encoding="utf-8")
                 except subprocess.CalledProcessError as exc:
-                    self.fail(f"{html.name} script #{i}: {exc.stderr}")
+                    self.fail(f"{html.name} script #{i}: {exc.stderr}".encode("utf-8", "replace").decode("utf-8"))
                 finally:
                     pathlib.Path(path).unlink(missing_ok=True)
 
