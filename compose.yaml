@@ -39,12 +39,8 @@ services:
       DOCKER_HOST: http://docker-proxy:2375
     volumes:
       - ./power:/opt/power:ro
-      - ./compose.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/compose.yaml:ro
-      - ./.env:${AGENTPORT_REPO_PATH:-/opt/agentport}/.env:rw
-      - ./scripts:${AGENTPORT_REPO_PATH:-/opt/agentport}/scripts:ro
-      - ./authelia:${AGENTPORT_REPO_PATH:-/opt/agentport}/authelia:rw
-      - ./portal:${AGENTPORT_REPO_PATH:-/opt/agentport}/portal:ro
-      - ./portal/hosts.js:${AGENTPORT_REPO_PATH:-/opt/agentport}/portal/hosts.js:rw
+      # Каталог, а не отдельный файл: file-bind-mount .env ненадёжен на macOS.
+      - ./:${AGENTPORT_REPO_PATH:-/opt/agentport}:rw
     working_dir: ${AGENTPORT_REPO_PATH:-/opt/agentport}
     depends_on:
       - docker-proxy
@@ -229,6 +225,7 @@ services:
   desktop:
     profiles: ["gui"]
     image: ${DESKTOP_IMAGE:-ghcr.io/katrov/agentport/desktop:latest}
+    platform: linux/amd64
     build:
       context: ./desktop
       args:

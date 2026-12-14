@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- macOS: `power` монтирует каталог репозитория (а не отдельный `.env`) — file-bind-mount
+  на Docker Desktop падал (`mkdir .env: permission denied`).
+- `desktop` закреплён на `linux/amd64` (образ без arm64-манифеста).
+
 - macOS: предупреждение, если репозиторий в `~/Desktop`/`~/Documents`/`~/Downloads`
   (Docker Desktop TCC → bind-mount `.env` падает с permission denied).
 
