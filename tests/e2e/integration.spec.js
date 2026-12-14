@@ -8,6 +8,8 @@ test.describe("integration", () => {
 
   test("login, API, CSRF", async ({ page }) => {
     await page.goto("/");
+    console.log("E2E_DEBUG url=" + page.url());
+    console.log("E2E_DEBUG content=" + (await page.content()).slice(0, 600).replace(/\s+/g, " "));
     if (page.url().includes("auth.")) {
       await page.fill("#username, input[name='username'], input[type='text'], input[type='text']", process.env.AGENTPORT_USER || "admin");
       await page.fill("#password, input[name='password'], input[type='password'], input[type='password']", process.env.AGENTPORT_PASSWORD || "");

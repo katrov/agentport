@@ -8,6 +8,8 @@ test("portal responds", async ({ page }) => {
 
 test("login -> workspace", async ({ page }) => {
   await page.goto("/");
+  console.log("E2E_DEBUG smoke url=" + page.url());
+  console.log("E2E_DEBUG smoke content=" + (await page.content()).slice(0, 600).replace(/\s+/g, " "));
   const user = page.locator("#username, input[name='username'], input[type='text'], input[type='text']");
   if (await user.count()) {
     await user.first().fill(process.env.AGENTPORT_USER || "admin");
