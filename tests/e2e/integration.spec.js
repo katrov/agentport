@@ -9,9 +9,9 @@ test.describe("integration", () => {
   test("login, API, CSRF", async ({ page }) => {
     await page.goto("/");
     if (page.url().includes("auth.")) {
-      await page.fill("#username", process.env.AGENTPORT_USER || "admin");
-      await page.fill("#password", process.env.AGENTPORT_PASSWORD || "");
-      await page.click("#login-button");
+      await page.fill("#username, input[name='username']", process.env.AGENTPORT_USER || "admin");
+      await page.fill("#password, input[name='password']", process.env.AGENTPORT_PASSWORD || "");
+      await page.click("#login-button, button[type='submit']");
     }
     await expect(page.locator("#ws-side, #ws-nav")).toBeVisible({ timeout: 20000 });
 
