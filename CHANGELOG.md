@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Authelia healthcheck: GET вместо HEAD (`--spider` давал 405), `start_period: 90s`
+  (миграция SQLite), `retries: 5`.
+
 - `install.sh` под `sudo`: `.env` и `authelia/` возвращаются пользователю (иначе
   Authelia не читает конфиг/пишет БД и unhealthy).
 

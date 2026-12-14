@@ -175,11 +175,11 @@ services:
       - ./authelia:/config
       - authelia_data:/data
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9091/api/health"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9091/api/health"]
       interval: 30s
       timeout: 6s
-      retries: 3
-      start_period: 30s
+      retries: 5
+      start_period: 90s
     security_opt:
       - no-new-privileges:true
     networks:
