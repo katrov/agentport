@@ -35,7 +35,7 @@ jobs:
           CODE_HOST=code.agentport.localhost
           AUTH_HOST=auth.agentport.localhost
           HERMES_WEB_PASSWORD=ci-password
-          ACME_EMAIL=
+          ACME_EMAIL=e2e@example.com
           ADMIN_USER=admin
           ADMIN_PASSWORD=ci-password
           TZ=UTC
