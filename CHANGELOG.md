@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- macOS: предупреждение, если репозиторий в `~/Desktop`/`~/Documents`/`~/Downloads`
+  (Docker Desktop TCC → bind-mount `.env` падает с permission denied).
+
 - `install.sh`: загрузка образов с 3 ретраями (сетевые сбои Docker Hub/EOF).
 
 - argon2-хеш пароля генерируется образом `authelia` (`crypto hash generate`),

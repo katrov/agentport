@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# macOS: Docker Desktop не имеет доступа к ~/Desktop, ~/Documents, ~/Downloads (TCC)
+case "$PWD" in
+  "$HOME/Desktop"/*|"$HOME/Documents"/*|"$HOME/Downloads"/*)
+    echo "Внимание: репозиторий в защищённой папке macOS ($PWD)." >&2
+    echo "Docker Desktop может не иметь доступа к bind-mount. Перенеси, например:" >&2
+    echo "  mv \"$PWD\" ~/agentport && cd ~/agentport" >&2
+    echo "" >&2
+    ;;
+esac
+
 # agentport требует bash >= 4 (ассоциативные массивы; macOS по умолчанию 3.2)
 if ((BASH_VERSINFO[0] < 4)); then
   echo "Нужен bash 4+. На macOS: brew install bash, затем:" >&2
