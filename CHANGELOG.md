@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Docker: агентские контейнеры (`shell`, `desktop`, `hermes`, `code`, `dsh`)
+  теперь резолвят `host.docker.internal` через `host-gateway` — это нужно для
+  HTTP(S)-прокси на хосте.
+
+- VPN на macOS + Docker Desktop: `scripts/vpn-setup.sh` при `./update.sh`
+  находит DNS-серверы VPN (nameserver'ы, маршрут к которым идёт через
+  `utun`/`ppp`/`tun`) и локально генерирует `compose.vpn.yaml` (файл в
+  `.gitignore`). Агентские контейнеры получают DNS VPN и публичный fallback,
+  а сети agentport переносятся в `198.18.0.0/15` (при пересечении — `198.19`
+  или `100.64.252.0/22`), чтобы Docker-мост не перехватывал внутренние адреса.
+  `update.sh` пересоздаёт сети при смене подсетей; отключается через
+  `AGENTPORT_VPN_AUTO=0`. `scripts/migrate.sh` теперь сохраняет
+  дополнительные compose-файлы (`compose.ssh.yaml` и т.п.) при переключении
+  localhost/public и сам подключает сгенерированный `compose.vpn.yaml`.
+
 - Cursor CLI: команда `cursor-agent` снова доступна после обновления образа.
   Установленная версия живёт в volume `agenthome`, а symlink из образа после
   апдейта указывал на новую версию, которой в volume нет; из-за этого Cursor

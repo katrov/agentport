@@ -1008,18 +1008,78 @@ docker compose exec shell sh -lc '
 Прокси-переменные из `.env` (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`,
 `NO_PROXY`) и `GIT_SSH_COMMAND` получают все агентские контейнеры: `shell`,
 `code`, `desktop`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
-не даёт маршрут для произвольных TCP-протоколов. Если агенпорту нужен доступ
-ко всем внутренним ресурсам (базы, внутренние API и т.п.), VPN должен быть
-поднят там же, где работает Docker: на macOS надёжный вариант — запустить
-agentport с VPN-клиентом внутри одной Linux VM; на Linux VPN на хосте обычно
-доступен контейнерам через NAT (если нет — проверьте `ip_forward`, firewall и
-split-tunnel политику VPN-клиента).
+не даёт маршрут для произвольных TCP-протоколов. На macOS + Docker Desktop
+маршруты и DNS VPN настраивает автоматический VPN-режим (ниже). Если
+VPN-маршруты в Docker Desktop недоступны, остаются прокси на хосте или
+VPN-клиент внутри Linux-ВМ, где работает Docker; на Linux с обычным Docker
+VPN-маршруты хоста обычно видны контейнерам через NAT (проверь `ip_forward`,
+firewall и split-tunnel политику VPN-клиента).
+
+Агентские контейнеры резолвят `host.docker.internal` через
+`extra_hosts: host-gateway`, поэтому прокси, запущенный на хосте, доступен
+изнутри (слушать он должен не только loopback). Это запасной путь для
+HTTP(S), когда не хочется прокидывать VPN-DNS в Docker. DSH читает
+`HTTP(S)_PROXY` при старте; SOCKS он не поддерживает.
 
 После изменения `.env` выполни `./scripts/migrate.sh` и пересоздай `shell`
 (а также `code`/`desktop`/`dsh`/`hermes` при изменении прокси):
 `./update.sh`, при активных tmux-сессиях — `FORCE=1 ./update.sh`.
 
 Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
+
+### Корпоративные ресурсы за VPN
+
+На macOS + Docker Desktop `./update.sh` сам включает VPN-режим, если на хосте
+поднят VPN. Отдельно редактировать `.env` или compose-файлы не нужно: при
+обновлении `scripts/vpn-setup.sh` находит DNS-серверы VPN (nameserver'ы,
+маршрут к которым идёт через `utun`/`ppp`/`tun`) и локально генерирует
+`compose.vpn.yaml` — он в `.gitignore` и в репозиторий не попадает. В нём:
+
+- агентские контейнеры (`shell`, `desktop`, `hermes`, `code`, `dsh`) получают
+  DNS VPN и публичный fallback;
+- сети `net_edge`, `net_front`, `net_auth`, `net_power` переносятся в
+  зарезервированный диапазон (`198.18.0.0/15`, при пересечении — `198.19` или
+  `100.64.252.0/22`), чтобы Docker-мост не перехватывал трафик к внутренним
+  адресам.
+
+Обычный сценарий:
+
+```sh
+git pull
+./update.sh        # VPN на хосте должен быть включён
+```
+
+Первый запуск после включения VPN пересоздаёт сети Docker и контейнеры —
+портал и DSH на время перезапускаются. Дальше конфигурация сохраняется и
+обновляется при следующих `./update.sh`, если DNS VPN изменился.
+
+Проверка из контейнера:
+
+```sh
+docker compose exec dsh sh -lc 'getent hosts internal.example.com'
+```
+
+После этого `web_fetch` DSH, `curl`, `git`/`gh`/`glab` в агентских контейнерах
+ходят на внутренние имена. Если `update.sh` сообщает об активных tmux-сессиях
+в `shell`, пересоздание контейнера их завершит — сохрани работу и запусти
+`FORCE=1 ./update.sh`.
+
+Отключить автоматику: `AGENTPORT_VPN_AUTO=0` в `.env`, затем `./update.sh`.
+Сгенерированный `compose.vpn.yaml` будет удалён из `COMPOSE_FILE`.
+
+Без VPN-режима Docker выдаёт сетям agentport адреса из `172.16.0.0/12`, и если
+VPN-DNS или внутренние сети тоже в этом диапазоне, контейнер уходит в локальный
+docker-мост вместо VPN. Диагностика:
+
+```sh
+dscacheutil -q host -a name internal.example.com   # macOS, при VPN
+docker compose exec dsh sh -lc 'getent hosts internal.example.com'
+```
+
+Если хост резолвит имя, а контейнер нет — проверь `AGENTPORT_VPN_AUTO` и
+сообщения `./update.sh`. Если маршрутов в Docker Desktop нет совсем (TCP до
+внутреннего IP не поднимается), поможет прокси на хосте с VPN (см. выше про
+`HTTP(S)_PROXY`) или VPN-клиент внутри Linux-ВМ, где работает Docker.
 
 ### Ссылки из CLI
 

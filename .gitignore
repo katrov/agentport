@@ -6,6 +6,8 @@ authelia/users_database.yml
 authelia/db.sqlite3
 authelia/notifications.txt
 portal/hosts.js
+compose.vpn.yaml
+.agentport-vpn.needs-down
 
 # локальные артефакты
 .docker/

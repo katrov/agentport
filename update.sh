@@ -20,18 +20,31 @@ PROFILE_ARGS=()
 [ "$HERMES" = 1 ] && PROFILE_ARGS+=(--profile hermes)
 BUILD="${BUILD:-0}"
 
+recreate_networks_if_needed() {
+  [ -f .agentport-vpn.needs-down ] || return 0
+  echo "VPN-режим: пересоздаю сети Docker (портал и контейнеры перезапустятся)..."
+  # Удаляем и profile-сервисы, иначе они могут держать старые сети.
+  docker compose --profile gui --profile hermes down
+  rm -f .agentport-vpn.needs-down
+}
+
 if docker compose ps --status running --services 2>/dev/null | grep -qx shell; then
   SESSIONS="$(docker compose exec -T shell tmux ls 2>/dev/null || true)"
   if [ -n "$SESSIONS" ] && [ "$FORCE" != "1" ]; then
     echo "В shell есть активные tmux-сессии:"
     echo "$SESSIONS"
     echo
+    if [ -f .agentport-vpn.needs-down ]; then
+      echo "Для VPN-режима также нужно пересоздать сети Docker и контейнеры."
+      echo
+    fi
     echo "Пересоздание контейнера их завершит. Сохрани работу и запусти с FORCE=1."
     exit 1
   fi
 fi
 
 if [ "$BUILD" = 1 ]; then
+  recreate_networks_if_needed
   docker compose "${PROFILE_ARGS[@]}" up -d --build
 else
   echo "Скачиваю ${SHELL_IMAGE:-shell} — прогресс по слоям ниже..."
@@ -39,6 +52,7 @@ else
   # compose pull принимает имя сервиса, не образа; SHELL_IMAGE подставит сам compose.
   docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures shell || true
   docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
+  recreate_networks_if_needed
   docker compose "${PROFILE_ARGS[@]}" up -d
 fi
 

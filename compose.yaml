@@ -17,6 +17,10 @@ x-proxy-env: &proxy-env
   no_proxy: ${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
   GIT_SSH_COMMAND: "${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new}"
 
+x-host-gateway: &host-gateway
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
 services:
   power:
     security_opt:
@@ -199,6 +203,7 @@ services:
     networks:
       - net_auth
   shell:
+    <<: *host-gateway
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
       context: .
@@ -244,6 +249,7 @@ services:
     networks:
       - net_edge
   desktop:
+    <<: *host-gateway
     profiles: ["gui"]
     image: ${DESKTOP_IMAGE:-ghcr.io/katrov/agentport/desktop:latest}
     platform: linux/amd64
@@ -298,6 +304,7 @@ services:
     networks:
       - net_front
   hermes:
+    <<: *host-gateway
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
       context: .
@@ -330,6 +337,7 @@ services:
     networks:
       - net_front
   code:
+    <<: *host-gateway
     image: gitpod/openvscode-server:1.105.1
     restart: unless-stopped
     user: "1000:1000"
@@ -383,6 +391,7 @@ services:
       - FOWNER
     restart: "no"
   dsh:
+    <<: *host-gateway
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
       context: .

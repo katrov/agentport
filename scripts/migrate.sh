@@ -17,6 +17,41 @@ set_key() {
     printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"
   fi
 }
+# Дополнительные compose-файлы из текущего COMPOSE_FILE (compose.ssh.yaml
+# и т.п.) сохраняются при переключении localhost/public.
+compose_extras() {
+  local old="$1" f extras=""
+  local -a files
+  IFS=: read -r -a files <<< "$old"
+  for f in "${files[@]}"; do
+    case "$f" in
+      ''|compose.yaml|compose.localhost.yaml|compose.public.yaml) continue ;;
+    esac
+    case ":$extras:" in
+      *":$f:"*) continue ;;
+    esac
+    extras="${extras:+$extras:}$f"
+  done
+  printf '%s' "$extras"
+}
+
+# Убирает генерируемый VPN-файл из списка COMPOSE_FILE; он добавляется
+# заново ниже, только если существует.
+strip_vpn_compose() {
+  local old="$1" f out=""
+  local -a files
+  IFS=: read -r -a files <<< "$old"
+  for f in "${files[@]}"; do
+    case "$f" in
+      ''|compose.vpn.yaml) continue ;;
+    esac
+    case ":$out:" in
+      *":$f:"*) continue ;;
+    esac
+    out="${out:+$out:}$f"
+  done
+  printf '%s' "$out"
+}
 
 DOMAIN="$(get DOMAIN)"
 LOCAL_HTTP="$(get LOCAL_HTTP)"; LOCAL_HTTP="${LOCAL_HTTP:-0}"
@@ -82,6 +117,11 @@ FILES_PORT="$(get FILES_PORT)"; FILES_PORT="${FILES_PORT:-8084}"
 CODE_PORT="$(get CODE_PORT)"; CODE_PORT="${CODE_PORT:-8085}"
 HERMES_PORT="$(get HERMES_PORT)"; HERMES_PORT="${HERMES_PORT:-8086}"
 
+bash scripts/vpn-setup.sh
+
+OLD_COMPOSE_FILE="$(strip_vpn_compose "$(get COMPOSE_FILE)")"
+COMPOSE_EXTRA="$(compose_extras "$OLD_COMPOSE_FILE")"
+
 if [ "$LOCAL_HTTP" = 1 ]; then
   APP_HOST=localhost
   CLI_HOST=localhost
@@ -101,6 +141,9 @@ if [ "$LOCAL_HTTP" = 1 ]; then
   AUTH_URL=""
   DSH_TRUSTED_HOST=localhost
   COMPOSE_FILE=compose.yaml:compose.localhost.yaml
+  if [ -n "$COMPOSE_EXTRA" ]; then
+    COMPOSE_FILE="$COMPOSE_FILE:$COMPOSE_EXTRA"
+  fi
   CADDYFILE=Caddyfile.localhost
 else
   APP_URL="https://$APP_HOST"
@@ -112,14 +155,22 @@ else
   HERMES_URL="https://$HERMES_HOST"
   AUTH_URL="https://$AUTH_HOST"
   DSH_TRUSTED_HOST="$DSH_HOST"
-  _compose="$(get COMPOSE_FILE)"
-  case "$_compose" in
-    ''|*compose.localhost.yaml*) COMPOSE_FILE=compose.yaml:compose.public.yaml ;;
-    *compose.public.yaml*) COMPOSE_FILE="$_compose" ;;
-    *) COMPOSE_FILE="$_compose:compose.public.yaml" ;;
+  case "$OLD_COMPOSE_FILE" in
+    ''|*compose.localhost.yaml*)
+      COMPOSE_FILE=compose.yaml:compose.public.yaml
+      if [ -n "$COMPOSE_EXTRA" ]; then
+        COMPOSE_FILE="$COMPOSE_FILE:$COMPOSE_EXTRA"
+      fi
+      ;;
+    *compose.public.yaml*) COMPOSE_FILE="$OLD_COMPOSE_FILE" ;;
+    *) COMPOSE_FILE="$OLD_COMPOSE_FILE:compose.public.yaml" ;;
   esac
   CADDYFILE="$(get CADDYFILE)"; CADDYFILE="${CADDYFILE:-Caddyfile}"
   if [ "$CADDYFILE" = "Caddyfile.localhost" ]; then CADDYFILE=Caddyfile; fi
+fi
+
+if [ -f compose.vpn.yaml ]; then
+  COMPOSE_FILE="$COMPOSE_FILE:compose.vpn.yaml"
 fi
 
 # Authelia остаётся в стеке, но локальный HTTP-режим в него не ходит.

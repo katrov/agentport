@@ -1,0 +1,168 @@
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent.parent
+VPN_SETUP = ROOT / "scripts" / "vpn-setup.sh"
+
+
+class VpnSetupTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        (self.tmp / "scripts").mkdir()
+        shutil.copy2(VPN_SETUP, self.tmp / "scripts" / "vpn-setup.sh")
+        (self.tmp / "compose.yaml").write_text("name: agentport\nservices: {}\n")
+        (self.tmp / ".env").write_text("AGENTPORT_VPN_AUTO=1\n")
+
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.scutil = self.tmp / "scutil.out"
+        self.routes = self.tmp / "routes.out"
+        self.networks = self.tmp / "networks.out"
+        self.netmap = self.tmp / "netmap.out"
+
+        self._write("uname", "#!/bin/sh\necho Darwin\n")
+        self._write("route", "#!/bin/sh\ncase \"$3\" in\n  192.0.2.53|192.0.2.54) echo 'interface: utun4' ;;\n  *) echo 'interface: en0' ;;\nesac\n")
+        self._write("scutil", f"#!/bin/sh\ncat {self.scutil}\n")
+        self._write("netstat", f"#!/bin/sh\ncat {self.routes}\n")
+        self._write(
+            "docker",
+            f"""#!/bin/sh
+if [ "$1" = network ] && [ "$2" = ls ]; then
+  cat {self.networks}
+  exit 0
+fi
+if [ "$1" = network ] && [ "$2" = inspect ]; then
+  awk -v n="$3" '$1 == n {{ print $2 }}' {self.netmap}
+  exit 0
+fi
+exit 0
+""",
+        )
+        self.set_scutil(
+            """DNS configuration
+resolver #1
+  search domain[0] : corp.example
+  search domain[1] : home.example
+  nameserver[0] : 192.0.2.53
+  nameserver[1] : 192.0.2.54
+  nameserver[2] : 198.51.100.1
+"""
+        )
+        self.set_routes(
+            """Routing tables
+Internet:
+Destination        Gateway            Flags        Netif Expire
+default            198.51.100.1       UGSc           en0
+192.0.2.0/24       192.0.2.1          UGSc           utun4
+"""
+        )
+        self.set_networks(
+            {
+                "bridge": "172.17.0.0/16",
+                "agentport_net_edge": "192.0.3.0/24",
+                "agentport_net_front": "192.0.2.0/24",
+                "agentport_net_auth": "192.0.4.0/24",
+                "agentport_net_power": "192.0.5.0/24",
+            }
+        )
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _write(self, name, content, mode=0o755):
+        path = self.bin / name
+        path.write_text(content)
+        path.chmod(mode)
+
+    def set_scutil(self, content):
+        self.scutil.write_text(content)
+
+    def set_routes(self, content):
+        self.routes.write_text(content)
+
+    def set_networks(self, mapping):
+        self.networks.write_text("\n".join(mapping) + "\n")
+        self.netmap.write_text("".join(f"{name} {subnet}\n" for name, subnet in mapping.items()))
+
+    def run_script(self):
+        env = os.environ.copy()
+        env["PATH"] = str(self.bin) + os.pathsep + env["PATH"]
+        env.pop("COMPOSE_PROJECT_NAME", None)
+        return subprocess.run(
+            ["bash", str(self.tmp / "scripts" / "vpn-setup.sh")],
+            cwd=self.tmp,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+
+    def generated(self):
+        return (self.tmp / "compose.vpn.yaml").read_text()
+
+    def test_generates_dns_networks_and_marker(self):
+        self.run_script()
+        text = self.generated()
+        self.assertIn("      - 192.0.2.53", text)
+        self.assertIn("      - 192.0.2.54", text)
+        self.assertIn("      - 198.51.100.1", text)
+        self.assertIn("      - corp.example", text)
+        self.assertIn("        - subnet: 198.18.0.0/24", text)
+        self.assertIn("        - subnet: 198.18.3.0/24", text)
+        self.assertTrue((self.tmp / ".agentport-vpn.needs-down").exists())
+        self.assertEqual(stat.S_IMODE((self.tmp / "compose.vpn.yaml").stat().st_mode), 0o600)
+
+    def test_marker_removed_when_networks_already_match(self):
+        self.run_script()
+        self.set_networks(
+            {
+                "bridge": "172.17.0.0/16",
+                "agentport_net_edge": "198.18.0.0/24",
+                "agentport_net_front": "198.18.1.0/24",
+                "agentport_net_auth": "198.18.2.0/24",
+                "agentport_net_power": "198.18.3.0/24",
+            }
+        )
+        self.run_script()
+        self.assertFalse((self.tmp / ".agentport-vpn.needs-down").exists())
+
+    def test_falls_back_when_198_18_is_routed(self):
+        self.set_routes(
+            """Routing tables
+Internet:
+Destination        Gateway            Flags        Netif Expire
+default            198.51.100.1       UGSc           en0
+192.0.2.0/24       192.0.2.1          UGSc           utun4
+198.18.0.0/16      192.0.2.1          UGSc           utun4
+"""
+        )
+        self.run_script()
+        text = self.generated()
+        self.assertIn("        - subnet: 198.19.0.0/24", text)
+        self.assertIn("        - subnet: 198.19.3.0/24", text)
+        self.assertNotIn("198.18.0.0/24", text)
+
+    def test_vpn_absent_keeps_existing_file(self):
+        (self.tmp / "compose.vpn.yaml").write_text("sentinel\n")
+        self.set_scutil("DNS configuration\nresolver #1\n  nameserver[0] : 198.51.100.1\n")
+        self.run_script()
+        self.assertEqual(self.generated(), "sentinel\n")
+
+    def test_disable_removes_generated_files(self):
+        self.run_script()
+        self.assertTrue((self.tmp / "compose.vpn.yaml").exists())
+        (self.tmp / ".env").write_text("AGENTPORT_VPN_AUTO=0\n")
+        self.run_script()
+        self.assertFalse((self.tmp / "compose.vpn.yaml").exists())
+        self.assertFalse((self.tmp / ".agentport-vpn.needs-down").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
