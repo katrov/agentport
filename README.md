@@ -1029,10 +1029,11 @@ HTTP(S), когда не хочется прокидывать VPN-DNS в Docker
 
 ### Корпоративные ресурсы за VPN
 
-На macOS + Docker Desktop `./update.sh` сам включает VPN-режим, если на хосте
-поднят VPN. Отдельно редактировать `.env` или compose-файлы не нужно: при
-обновлении `scripts/vpn-setup.sh` находит DNS-серверы VPN (nameserver'ы,
-маршрут к которым идёт через `utun`/`ppp`/`tun`) и локально генерирует
+На macOS + Docker Desktop и на Linux + Docker Engine `./update.sh` сам включает
+VPN-режим, если на хосте поднят VPN. Отдельно редактировать `.env` или
+compose-файлы не нужно: при обновлении `scripts/vpn-setup.sh` находит
+DNS-серверы VPN (на macOS через `scutil`/`route`, на Linux через
+`resolvectl`/`/etc/resolv.conf` и `ip route get`) и локально генерирует
 `compose.vpn.yaml` — он в `.gitignore` и в репозиторий не попадает. В нём:
 
 - агентские контейнеры (`shell`, `desktop`, `hermes`, `code`, `dsh`) получают
@@ -1049,9 +1050,18 @@ git pull
 ./update.sh        # VPN на хосте должен быть включён
 ```
 
+При установке с нуля `./install.sh` тоже сразу вызывает `vpn-setup.sh`:
+если VPN уже поднят, `compose.vpn.yaml` появится и подключится без отдельного
+`./update.sh`.
+
 Первый запуск после включения VPN пересоздаёт сети Docker и контейнеры —
 портал и DSH на время перезапускаются. Дальше конфигурация сохраняется и
 обновляется при следующих `./update.sh`, если DNS VPN изменился.
+
+На Linux с обычным Docker Engine VPN-маршруты обычно уже видны контейнерам, а
+этот режим дополнительно исправляет split-DNS и пересечение подсетей. Если
+Docker Desktop на Linux работает в отдельной ВМ, VPN на хосте в неё не
+попадёт — там нужен VPN внутри ВМ или прокси на хосте.
 
 Проверка из контейнера:
 
@@ -1072,7 +1082,8 @@ VPN-DNS или внутренние сети тоже в этом диапазо
 docker-мост вместо VPN. Диагностика:
 
 ```sh
-dscacheutil -q host -a name internal.example.com   # macOS, при VPN
+dscacheutil -q host -a name internal.example.com   # macOS
+getent hosts internal.example.com                  # Linux
 docker compose exec dsh sh -lc 'getent hosts internal.example.com'
 ```
 

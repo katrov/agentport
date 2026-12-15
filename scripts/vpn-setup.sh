@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Автоматическая настройка доступа контейнеров к ресурсам VPN на macOS.
+# Автоматическая настройка доступа контейнеров к ресурсам VPN на macOS и Linux.
 #
 # При включённом VPN (Cisco Secure Client, WireGuard, OpenVPN и т.п.) скрипт
 # находит DNS-серверы, маршрут к которым идёт через VPN-интерфейс (utun/ppp/…),
@@ -34,13 +34,11 @@ if [ "$AUTO" = "0" ]; then
   exit 0
 fi
 
-[ "$(uname -s 2>/dev/null || true)" = "Darwin" ] || exit 0
-command -v scutil >/dev/null 2>&1 || exit 0
-command -v route >/dev/null 2>&1 || exit 0
+OS="$(uname -s 2>/dev/null || true)"
 
 is_vpn_iface() {
   case "$1" in
-    utun*|ppp*|tun*|tap*|wg*|ipsec*) return 0 ;;
+    utun*|tun*|tap*|ppp*|wg*|ipsec*|cscotun*|tailscale*|vpn*|gpd*|vti*|xfrm*|nordlynx*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -50,19 +48,113 @@ if [ -z "$project" ]; then
   project="$(awk '/^name:[[:space:]]*/ { sub(/^name:[[:space:]]*/, ""); print; exit }' compose.yaml 2>/dev/null || true)"
 fi
 project="${project:-agentport}"
+RESOLV_CONF="${AGENTPORT_RESOLV_CONF:-/etc/resolv.conf}"
 
-nameservers="$(
-  scutil --dns 2>/dev/null |
-    awk '/nameserver\[[0-9]+\]/ { sub(/^.*:[[:space:]]*/, ""); print }' |
-    grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' |
-    awk '!seen[$0]++' || true
-)"
+current_subnet() {
+  docker network inspect "$1" --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null |
+    tr ' ' '\n' |
+    grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$' |
+    head -n 1 || true
+}
+
+nameservers=""
+search_domains=""
+host_routes=""
+dns_iface() { :; }
+
+case "$OS" in
+  Darwin)
+    command -v scutil >/dev/null 2>&1 || exit 0
+    command -v route >/dev/null 2>&1 || exit 0
+    nameservers="$(
+      scutil --dns 2>/dev/null |
+        awk '/nameserver\[[0-9]+\]/ { sub(/^.*:[[:space:]]*/, ""); print }' |
+        grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' |
+        awk '!seen[$0]++' || true
+    )"
+    search_domains="$(
+      scutil --dns 2>/dev/null |
+        awk '/search domain\[[0-9]+\]/ { sub(/^.*:[[:space:]]*/, ""); print }' |
+        grep -E '^[A-Za-z0-9._-]+$' |
+        awk '!seen[$0]++' || true
+    )"
+    host_routes="$(
+      netstat -rn -f inet 2>/dev/null |
+        awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ {
+          d=$1
+          if (d !~ /\//) d=d"/32"
+          if (d != "0.0.0.0/0") print d
+        }' || true
+    )"
+    dns_iface() {
+      route -n get "$1" 2>/dev/null | awk '/interface:/ { print $2; exit }' || true
+    }
+    ;;
+  Linux)
+    command -v ip >/dev/null 2>&1 || exit 0
+    resolve_dns=""
+    if command -v resolvectl >/dev/null 2>&1; then
+      resolve_dns="$(LC_ALL=C resolvectl dns 2>/dev/null | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' || true)"
+    fi
+    resolv_dns=""
+    if [ -r "$RESOLV_CONF" ]; then
+      resolv_dns="$(awk '/^[[:space:]]*nameserver[[:space:]]/ { print $2 }' "$RESOLV_CONF" 2>/dev/null | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || true)"
+    fi
+    nameservers="$(
+      printf '%s\n%s\n' "$resolve_dns" "$resolv_dns" |
+        grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' |
+        awk '!seen[$0]++' || true
+    )"
+    resolv_search=""
+    if [ -r "$RESOLV_CONF" ]; then
+      resolv_search="$(
+        awk '/^[[:space:]]*(search|domain)[[:space:]]/ {
+          sub(/^[[:space:]]*(search|domain)[[:space:]]+/, "")
+          print
+        }' "$RESOLV_CONF" 2>/dev/null |
+          tr ' ' '\n' |
+          grep -E '^[A-Za-z0-9][A-Za-z0-9._-]*$' |
+          grep -vx '\.' || true
+      )"
+    fi
+    resolve_search=""
+    if command -v resolvectl >/dev/null 2>&1; then
+      resolve_search="$(
+        LC_ALL=C resolvectl domain 2>/dev/null |
+          sed -n 's/^[^:]*:[[:space:]]*//p' |
+          tr ' ' '\n' |
+          sed 's/^~//' |
+          grep -E '^[A-Za-z0-9][A-Za-z0-9._-]*$' |
+          grep -vx '\.' || true
+      )"
+    fi
+    search_domains="$(
+      printf '%s\n%s\n' "$resolve_search" "$resolv_search" |
+        grep -E '^[A-Za-z0-9][A-Za-z0-9._-]*$' |
+        awk '!seen[$0]++' || true
+    )"
+    host_routes="$(
+      ip -4 route show 2>/dev/null |
+        awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ {
+          d=$1
+          if (d !~ /\//) d=d"/32"
+          if (d != "0.0.0.0/0") print d
+        }' || true
+    )"
+    dns_iface() {
+      ip route get "$1" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }' || true
+    }
+    ;;
+  *)
+    exit 0
+    ;;
+esac
 
 vpn_ns=()
 fallback_ns=()
 while IFS= read -r ip; do
   [ -n "$ip" ] || continue
-  iface="$(route -n get "$ip" 2>/dev/null | awk '/interface:/ { print $2; exit }' || true)"
+  iface="$(dns_iface "$ip")"
   if is_vpn_iface "$iface"; then
     vpn_ns+=("$ip")
   else
@@ -90,12 +182,6 @@ for ip in "${fallback_ns[@]}"; do
 done
 [ -n "$fallback" ] || fallback="1.1.1.1"
 
-search_domains="$(
-  scutil --dns 2>/dev/null |
-    awk '/search domain\[[0-9]+\]/ { sub(/^.*:[[:space:]]*/, ""); print }' |
-    grep -E '^[A-Za-z0-9._-]+$' |
-    awk '!seen[$0]++' || true
-)"
 search_arr=()
 while IFS= read -r d; do
   if [ -n "$d" ]; then
@@ -104,15 +190,6 @@ while IFS= read -r d; do
 done <<EOF
 $search_domains
 EOF
-
-host_routes="$(
-  netstat -rn -f inet 2>/dev/null |
-    awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ {
-      d=$1
-      if (d !~ /\//) d=d"/32"
-      if (d != "0.0.0.0/0") print d
-    }' || true
-)"
 
 other_subnets=""
 if command -v docker >/dev/null 2>&1; then
@@ -133,6 +210,14 @@ $(docker network ls --format '{{.Name}}' 2>/dev/null || true)
 EOF
 fi
 
+managed_current=""
+for n in $MANAGED_NETS; do
+  s="$(current_subnet "${project}_${n}")"
+  if [ -n "$s" ]; then
+    managed_current="$managed_current"$'\n'"$s"
+  fi
+done
+
 exclusions="$host_routes"
 for s in $other_subnets; do
   exclusions="$exclusions"$'\n'"$s"
@@ -140,6 +225,25 @@ done
 for ip in "${vpn_ns[@]}" "$fallback"; do
   exclusions="$exclusions"$'\n'"${ip}/32"
 done
+if [ -n "$managed_current" ]; then
+  filtered=""
+  while IFS= read -r route; do
+    [ -n "$route" ] || continue
+    keep=1
+    for s in $managed_current; do
+      if [ "$route" = "$s" ]; then
+        keep=0
+        break
+      fi
+    done
+    if [ "$keep" = "1" ]; then
+      filtered="$filtered"$'\n'"$route"
+    fi
+  done <<EOF
+$exclusions
+EOF
+  exclusions="$filtered"
+fi
 
 cidr_overlaps() {
   local cand="$1" exclusions="$2"
@@ -190,13 +294,6 @@ if [ -z "$selected" ]; then
 fi
 
 targets=($selected)
-
-current_subnet() {
-  docker network inspect "$1" --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null |
-    tr ' ' '\n' |
-    grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$' |
-    head -n 1 || true
-}
 
 marker=0
 idx=0

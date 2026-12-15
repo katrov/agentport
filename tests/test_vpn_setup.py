@@ -91,10 +91,12 @@ default            198.51.100.1       UGSc           en0
         self.networks.write_text("\n".join(mapping) + "\n")
         self.netmap.write_text("".join(f"{name} {subnet}\n" for name, subnet in mapping.items()))
 
-    def run_script(self):
+    def run_script(self, extra_env=None):
         env = os.environ.copy()
         env["PATH"] = str(self.bin) + os.pathsep + env["PATH"]
         env.pop("COMPOSE_PROJECT_NAME", None)
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             ["bash", str(self.tmp / "scripts" / "vpn-setup.sh")],
             cwd=self.tmp,
@@ -162,6 +164,80 @@ default            198.51.100.1       UGSc           en0
         self.run_script()
         self.assertFalse((self.tmp / "compose.vpn.yaml").exists())
         self.assertFalse((self.tmp / ".agentport-vpn.needs-down").exists())
+
+    def test_linux_detection(self):
+        self._write("uname", "#!/bin/sh\necho Linux\n")
+        resolv = self.tmp / "resolv.conf"
+        resolv.write_text("nameserver 127.0.0.53\nsearch home.example\n")
+        self.set_routes("default via 192.168.77.1 dev eth0\n10.20.0.0/16 dev wg0 scope link\n")
+        self._write(
+            "resolvectl",
+            """#!/bin/sh
+case "$1" in
+  dns)
+    cat <<'DATA'
+Global: 198.51.100.1
+Link 2 (eth0): 198.51.100.1
+Link 7 (wg0): 10.20.0.53 10.20.0.54
+DATA
+    ;;
+  domain)
+    cat <<'DATA'
+Global:
+Link 2 (eth0): ~.
+Link 7 (wg0): ~corp.example
+DATA
+    ;;
+esac
+""",
+        )
+        self._write(
+            "ip",
+            f"""#!/bin/sh
+if [ "$1" = "-4" ] && [ "$2" = "route" ] && [ "$3" = "show" ]; then
+  cat {self.routes}
+elif [ "$1" = "route" ] && [ "$2" = "get" ]; then
+  case "$3" in
+    10.20.0.53|10.20.0.54) echo "$3 dev wg0 src 10.20.0.2" ;;
+    *) echo "$3 dev eth0 src 192.168.77.2" ;;
+  esac
+fi
+""",
+        )
+        self.run_script(extra_env={"AGENTPORT_RESOLV_CONF": str(resolv)})
+        text = self.generated()
+        self.assertIn("      - 10.20.0.53", text)
+        self.assertIn("      - 10.20.0.54", text)
+        self.assertIn("      - corp.example", text)
+        self.assertIn("      - 198.51.100.1", text)
+        self.assertIn("        - subnet: 198.18.0.0/24", text)
+
+        # Второй запуск: сети уже в 198.18.x, а на Linux их маршруты видны в
+        # основной таблице. Скрипт не должен считать их занятыми и уходить в 198.19.
+        self.set_routes(
+            """default via 192.168.77.1 dev eth0
+10.20.0.0/16 dev wg0 scope link
+198.18.0.0/24 dev br-1 scope link
+198.18.1.0/24 dev br-2 scope link
+198.18.2.0/24 dev br-3 scope link
+198.18.3.0/24 dev br-4 scope link
+"""
+        )
+        self.set_networks(
+            {
+                "bridge": "172.17.0.0/16",
+                "agentport_net_edge": "198.18.0.0/24",
+                "agentport_net_front": "198.18.1.0/24",
+                "agentport_net_auth": "198.18.2.0/24",
+                "agentport_net_power": "198.18.3.0/24",
+            }
+        )
+        self.run_script(extra_env={"AGENTPORT_RESOLV_CONF": str(resolv)})
+        text = self.generated()
+        self.assertFalse((self.tmp / ".agentport-vpn.needs-down").exists())
+        self.assertIn("        - subnet: 198.18.0.0/24", text)
+        self.assertIn("        - subnet: 198.18.3.0/24", text)
+        self.assertNotIn("198.19.0.0/24", text)
 
 
 if __name__ == "__main__":
