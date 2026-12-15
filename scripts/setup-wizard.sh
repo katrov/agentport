@@ -322,9 +322,8 @@ run_wizard() {
 
   # 6. GUI
   _section "GUI-рабочий стол"
-  if _ask_yn "Установить GUI (рабочий стол, Antigravity, браузер)?" n; then
+  if _ask_yn "Установить GUI (рабочий стол и браузер)?" n; then
     GUI=1
-    if _ask_yn "Ставить Antigravity в GUI?" y; then WITH_IDES=1; else WITH_IDES=0; fi
   else
     GUI=0
   fi
@@ -382,16 +381,11 @@ wizard_summary() {
   fi
   _say "    ${_D}TZ${_R}         ${_O}${TZ}${_R}"
   if [ "${GUI:-0}" = 1 ]; then
-    _say "    ${_D}GUI${_R}        ${_G}да (рабочий стол, Antigravity, браузер)${_R}"
+    _say "    ${_D}GUI${_R}        ${_G}да (рабочий стол и браузер)${_R}"
   else
     _say "    ${_D}GUI${_R}        ${_V}нет${_R}"
   fi
   _say "    ${_D}Агенты${_R}     ${_P}$(_agents_label)${_R}"
-  if [ "${GUI:-0}" = 1 ]; then
-    local ide_label="без IDE"
-    [ "${WITH_IDES:-1}" = 1 ] && ide_label="Antigravity"
-    _say "    ${_D}IDE${_R}        ${_G}${ide_label}${_R}"
-  fi
   _say "    ${_D}Ресурсы${_R}    ${_O}shell ${SHELL_MEM:-—}/${SHELL_CPUS:-—} CPU, стол ${DESKTOP_MEM:-—}/${DESKTOP_CPUS:-—} CPU${_R}"
   _say "    ${_D}SSH${_R}        ${_L}${SSH_PORT:-2222}${_R}"
   if [ "${LOCAL_HTTP:-0}" = 1 ]; then
@@ -413,7 +407,7 @@ wizard_confirm() {
 # ---------- запуск напрямую = предпросмотр ----------
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export LOCAL=0 LOCAL_HTTP=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
-  export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222" WITH_IDES="1"
+  export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222"
   export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2" TWO_FACTOR="1"
   run_wizard
   wizard_summary

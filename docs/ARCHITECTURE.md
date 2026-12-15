@@ -5,11 +5,11 @@
 1. **Host-адаптер** — `scripts/lib/platform.sh`: Linux/WSL/macOS/Windows
    (Docker Desktop), CA, hosts, sudo, open.
 2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, authelia, shell,
-   power, dsh, files, hermes, desktop, browser, antigravity; volume'ы `agenthome`,
+   power, dsh, files, hermes, desktop, browser; volume'ы `agenthome`,
    `workspace`, `caddy_data`, `dshhome`, `hermeshome`, `desktop_home`,
-   `browserhome`, `antigravityhome`.
+   `browserhome`.
 3. **Вход** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
-   Сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser/antigravity),
+   Сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
    `net_auth` (internal), `net_power` (internal).
 4. **Shell** — ttyd → agent-launcher → tmux (claude/codex/...); API `/api/sessions`.
    ttyd `?arg=<tool>&arg=<session>&arg=<project>`; tmux-сессии `<tool>`/`<tool>-N`;
@@ -19,7 +19,7 @@
 5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
    `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`; общий `app.css`.
 6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies + CDP),
-   Antigravity (single-app Selkies), DSH, Hermes, code-server.
+   DSH, Hermes, code-server.
 7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`
    (порт 8095, `/api/projects`), страница `/projects.html`.
 8. **Данные** — workspace (файлы), agenthome (SSH, сессии, tmux-resurrect).

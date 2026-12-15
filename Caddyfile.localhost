@@ -88,11 +88,6 @@ http://:{$GUI_PORT} {
 		reverse_proxy browser:3000
 	}
 
-	@antigravity path /antigravity /antigravity/*
-	handle @antigravity {
-		reverse_proxy antigravity:3000
-	}
-
 	@launch path /launch
 	handle @launch {
 		reverse_proxy desktop:8090

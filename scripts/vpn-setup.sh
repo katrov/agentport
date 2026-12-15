@@ -312,7 +312,7 @@ trap 'rm -f "$tmp"' EXIT
 {
   echo "# Сгенерировано scripts/vpn-setup.sh. Не редактируй и не коммить."
   echo "services:"
-  for svc in shell desktop browser antigravity hermes code dsh; do
+  for svc in shell desktop browser hermes code dsh; do
     echo "  $svc:"
     echo "    dns:"
     for ip in "${vpn_ns[@]}"; do

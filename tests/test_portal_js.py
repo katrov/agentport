@@ -71,9 +71,9 @@ class PortalJsTest(unittest.TestCase):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertNotIn('["cursor", "Cursor"', js)
 
-    def test_antigravity_app_uses_dedicated_service(self):
+    def test_antigravity_gui_removed(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
-        self.assertIn('guiBase + "antigravity/"', js)
+        self.assertNotIn('guiBase + "antigravity/"', js)
         self.assertNotIn("launch?app=antigravity", js)
 
     def test_pane_loading_indicator(self):

@@ -45,7 +45,7 @@ fi
 
 if [ "$BUILD" = 1 ]; then
   recreate_networks_if_needed
-  docker compose "${PROFILE_ARGS[@]}" up -d --build
+  docker compose "${PROFILE_ARGS[@]}" up -d --build --remove-orphans
 else
   echo "Скачиваю ${SHELL_IMAGE:-shell} — прогресс по слоям ниже..."
   # Сначала именно shell-образ (shell-hermes при HERMES=1), затем остальные.
@@ -53,7 +53,7 @@ else
   docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures shell || true
   docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
   recreate_networks_if_needed
-  docker compose "${PROFILE_ARGS[@]}" up -d
+  docker compose "${PROFILE_ARGS[@]}" up -d --remove-orphans
 fi
 
 # bind-mount конфиги (Caddyfile/authelia) не подхватываются без пересоздания

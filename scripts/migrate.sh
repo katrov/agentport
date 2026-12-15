@@ -17,6 +17,25 @@ set_key() {
     printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"
   fi
 }
+# GUI-IDE удалены; ключ из старых установок больше не используется.
+if grep -q '^WITH_IDES=' "$ENV_FILE"; then
+  agentport_sed_i '/^WITH_IDES=/d' "$ENV_FILE"
+fi
+# Удалённый сервис не должен оставаться в списке автосна.
+_sleep_services="$(get SLEEP_SERVICES)"
+if [ -n "$_sleep_services" ]; then
+  _sleep_new=""
+  IFS=',' read -r -a _sleep_items <<< "$_sleep_services"
+  for _sleep_svc in "${_sleep_items[@]}"; do
+    if [ "$_sleep_svc" = "antigravity" ]; then
+      continue
+    fi
+    _sleep_new="${_sleep_new:+$_sleep_new,}$_sleep_svc"
+  done
+  if [ "$_sleep_new" != "$_sleep_services" ]; then
+    set_key SLEEP_SERVICES "$_sleep_new"
+  fi
+fi
 # Дополнительные compose-файлы из текущего COMPOSE_FILE (compose.ssh.yaml
 # и т.п.) сохраняются при переключении localhost/public.
 compose_extras() {
@@ -64,7 +83,6 @@ HERMES_HOST="$(get HERMES_HOST)"; HERMES_HOST="${HERMES_HOST:-hermes.$DOMAIN}"
 CODE_HOST="$(get CODE_HOST)"; CODE_HOST="${CODE_HOST:-code.$DOMAIN}"
 AUTH_HOST="$(get AUTH_HOST)"; AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
 GUI="$(get GUI)"; GUI="${GUI:-1}"
-WITH_IDES="$(get WITH_IDES)"; WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="$(get SSH_PORT)"; SSH_PORT="${SSH_PORT:-2222}"
 TWO_FACTOR="$(get TWO_FACTOR)"; TWO_FACTOR="${TWO_FACTOR:-1}"
 HERMES="$(get HERMES)"
@@ -223,7 +241,6 @@ set_key TZ "$TZ"
 set_key CADDY_GLOBAL "$CADDY_GLOBAL"
 set_key HERMES_WEB_PASSWORD "$HERMES_WEB_PASSWORD"
 set_key GUI "$GUI"
-set_key WITH_IDES "$WITH_IDES"
 set_key SSH_PORT "$SSH_PORT"
 set_key TWO_FACTOR "$TWO_FACTOR"
 set_key HERMES "$HERMES"

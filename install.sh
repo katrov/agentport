@@ -84,7 +84,6 @@ ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 TZ="${TZ:-}"
 CADDY_GLOBAL="${CADDY_GLOBAL:-}"
-WITH_IDES="${WITH_IDES:-1}"
 SSH_PORT="${SSH_PORT:-2222}"
 TWO_FACTOR="${TWO_FACTOR:-1}"
 TRUST_CA="${TRUST_CA:-1}"
@@ -293,7 +292,7 @@ preflight() {
 
   arch="$(uname -m)"
   if [ "$arch" != "x86_64" ] && [ "$GUI" = 1 ]; then
-    echo "Предупреждение: $arch — desktop/antigravity (Antigravity) собраны только под x86_64."
+    echo "Предупреждение: $arch — GUI-образ desktop собирается только под x86_64."
   fi
 
   mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
@@ -413,7 +412,6 @@ COMPOSE_FILE=$COMPOSE_FILE
 CADDYFILE=$CADDYFILE
 TZ=$TZ
 CADDY_GLOBAL=$CADDY_GLOBAL
-WITH_IDES=$WITH_IDES
 GUI=$GUI
 SSH_PORT=$SSH_PORT
 TWO_FACTOR=$TWO_FACTOR
@@ -583,9 +581,9 @@ fi
 if [ "$BUILD" = 1 ]; then
   echo "Собираю образы (это может занять 15–25 минут)..."
   if docker compose up --help 2>&1 | grep -q -- "--wait"; then
-    docker compose "${PROFILE_ARGS[@]}" up -d --build --wait --wait-timeout 900
+    docker compose "${PROFILE_ARGS[@]}" up -d --build --wait --wait-timeout 900 --remove-orphans
   else
-    docker compose "${PROFILE_ARGS[@]}" up -d --build
+    docker compose "${PROFILE_ARGS[@]}" up -d --build --remove-orphans
     sleep 20
   fi
 else
@@ -597,9 +595,9 @@ else
     sleep 5
   done
   if docker compose up --help 2>&1 | grep -q -- "--wait"; then
-    docker compose "${PROFILE_ARGS[@]}" up -d --wait --wait-timeout 900
+    docker compose "${PROFILE_ARGS[@]}" up -d --wait --wait-timeout 900 --remove-orphans
   else
-    docker compose "${PROFILE_ARGS[@]}" up -d
+    docker compose "${PROFILE_ARGS[@]}" up -d --remove-orphans
     sleep 20
   fi
 fi

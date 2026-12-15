@@ -62,7 +62,7 @@ class PowerEnvTest(unittest.TestCase):
         with mock.patch.object(self.api, "docker_json", return_value=containers):
             status = self.api.services_status()
         self.assertEqual(status, {
-            "desktop": False, "browser": False, "antigravity": False, "dsh": True,
+            "desktop": False, "browser": False, "dsh": True,
             "hermes": False, "files": False, "code": False,
         })
 

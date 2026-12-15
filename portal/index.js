@@ -213,16 +213,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       ".######.",
       "..#..#.."
     ],
-    "antigravity": [
-      "...##...",
-      "...++...",
-      "..####..",
-      "..#++#..",
-      ".######.",
-      "..#..#..",
-      "..#..#..",
-      ".#....#."
-    ],
     "desktop": [
       "########",
       "#......#",
@@ -294,7 +284,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     "files": ["#d9a441", "#f0c464"],
     "shell": ["#c3c7d1", "#f6f7f9"],
     "dsh": ["#4f8cff", "#a9c7ff"],
-    "antigravity": ["#f0a3ff", "#ffd8ff"],
     "desktop": ["#8b93a7", "#d4d9e3"],
     "git": ["#6ea8fe", "#b9d2ff"]
   };
@@ -454,14 +443,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   const guiAppsAll = [
     ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
     ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
-    ["antigravity", "Antigravity", "IDE от Google без рабочего стола", guiBase + "antigravity/", "antigravity"],
     ["code", "VS Code", "редактор в браузере", codeBase, "code"],
     ["browser", "Браузер", "Chromium без рабочего стола", guiBase + "browser/", "browser"],
     ["files", "Файлы", "менеджер файлов", filesBase, "files"],
     ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
   ];
   const guiApps = guiAppsAll.filter((a) =>
-    (guiEnabled || !["desktop", "browser", "antigravity"].includes(a[4])) &&
+    (guiEnabled || !["desktop", "browser"].includes(a[4])) &&
     (hermesEnabled || a[0] !== "hermes"));
 
   // ---------- workspace ----------
@@ -1108,7 +1096,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       ? (pending.action === "stop" ? "выключение…" : "включение…")
       : (on ? (stLabel ? "запущено · " + stLabel : "запущено") : "остановлено");
 
-    const powerable = t.kind === "cli" || ["desktop", "browser", "antigravity", "dsh", "hermes"].includes(t.service);
+    const powerable = t.kind === "cli" || ["desktop", "browser", "dsh", "hermes"].includes(t.service);
     power.hidden = !powerable;
     power.disabled = !!pending;
     power.textContent = pending

@@ -22,9 +22,9 @@ from urllib.parse import parse_qs, urlparse
 
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
-ALLOWED = {"desktop", "browser", "antigravity", "dsh", "hermes"}
-STATUS_SERVICES = ("desktop", "browser", "antigravity", "dsh", "hermes", "files", "code")
-SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,browser,antigravity,dsh,hermes").split(",") if s.strip()]
+ALLOWED = {"desktop", "browser", "dsh", "hermes"}
+STATUS_SERVICES = ("desktop", "browser", "dsh", "hermes", "files", "code")
+SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,browser,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()
 BIND = os.environ.get("AGENTPORT_POWER_BIND", "0.0.0.0")
 PORT = int(os.environ.get("AGENTPORT_POWER_PORT", "8093"))
@@ -46,7 +46,6 @@ ENV_FIELDS = {
     "GIGACHAT_SCOPE": ("GigaChat scope", False, r"^[A-Za-z0-9_]{0,64}$"),
     "GIGACHAT_MODEL": ("GigaChat model", False, r"^[A-Za-z0-9._-]{0,64}$"),
     "GUI": ("GUI (0/1)", False, r"^[01]$"),
-    "WITH_IDES": ("IDE в GUI (0/1)", False, r"^[01]$"),
     "SSH_PORT": ("SSH-порт", False, r"^[0-9]{2,5}$"),
     "CADDY_GLOBAL": ("Caddy (local_certs)", False, r"^(local_certs)?$"),
     "SHELL_MEM": ("RAM shell", False, r"^[0-9]+[mg]$"),
@@ -158,7 +157,7 @@ def apply_env():
     hermes = values.get("HERMES", "0") == "1"
     services = ["caddy", "auth-proxy", "authelia", "files", "code", "dsh"]
     if gui:
-        services.extend(["desktop", "browser", "antigravity"])
+        services.extend(["desktop", "browser"])
     if hermes:
         services.append("hermes")
     base = ["docker", "compose", "--project-directory", REPO,
@@ -174,12 +173,12 @@ def apply_env():
     if hermes:
         profiles += ["--profile", "hermes"]
     pull_cmd = base + profiles + ["pull", "--ignore-pull-failures"]
-    up_cmd = base + profiles + ["up", "-d", "--no-build"] + services
+    up_cmd = base + profiles + ["up", "-d", "--no-build", "--remove-orphans"] + services
     steps = [shlex.join(pull_cmd), shlex.join(up_cmd),
              shlex.join(base + profiles + ["up", "-d", "--force-recreate",
                                            "--no-deps", "caddy", "auth-proxy", "authelia"])]
     if not gui:
-        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop", "browser", "antigravity"]))
+        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop", "browser"]))
     if not hermes:
         steps.append(shlex.join(base + ["--profile", "hermes", "stop", "hermes"]))
     log_path = os.path.join(REPO, ".env-apply.log")

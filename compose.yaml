@@ -49,7 +49,7 @@ services:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT:-agentport}
       TZ: ${TZ:-Europe/Moscow}
       SLEEP_AT: ${SLEEP_AT:-03:00}
-      SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,browser,antigravity,dsh,hermes}
+      SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,browser,dsh,hermes}
       AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
       DOCKER_HOST: http://docker-proxy:2375
     volumes:
@@ -256,8 +256,6 @@ services:
     platform: linux/amd64
     build:
       context: ./desktop
-      args:
-        WITH_IDES: ${WITH_IDES:-1}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -321,48 +319,6 @@ services:
     volumes:
       - browserhome:/config
       - workspace:/workspace
-    networks:
-      - net_front
-  antigravity:
-    <<: *host-gateway
-    profiles: ["gui"]
-    image: ${DESKTOP_IMAGE:-ghcr.io/katrov/agentport/desktop:latest}
-    platform: linux/amd64
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/antigravity/"]
-      interval: 30s
-      timeout: 6s
-      retries: 3
-      start_period: 120s
-    mem_limit: "3g"
-    cpus: "2"
-    shm_size: "2gb"
-    environment:
-      <<: *proxy-env
-      PUID: "1000"
-      PGID: "1000"
-      TZ: ${TZ:-Europe/Moscow}
-      TITLE: Antigravity
-      SUBFOLDER: /antigravity/
-      SELKIES_DESKTOP: "false|locked"
-      NO_DECOR: "true"
-      FILE_MANAGER_PATH: /workspace
-      BROWSER_CDP_URL: http://browser:9222
-    volumes:
-      - antigravityhome:/config
-      - sshkeys:/config/.ssh
-      - workspace:/workspace
-      - ./desktop/xdg-open:/usr/local/bin/xdg-open:ro
-      - ./desktop/selkies-startwm.sh:/defaults/startwm.sh:ro
-      - ./desktop/selkies-startwm-wayland.sh:/defaults/startwm_wayland.sh:ro
-      - ./desktop/antigravity-autostart:/defaults/autostart:ro
-      - ./desktop/antigravity-autostart-wayland:/defaults/autostart_wayland:ro
     networks:
       - net_front
   files:
@@ -518,7 +474,6 @@ volumes:
   agenthome:
   desktop_home:
   browserhome:
-  antigravityhome:
   codehome:
   dshhome:
   authelia_data:

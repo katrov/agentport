@@ -15,7 +15,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
-- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium; Antigravity и отдельный браузер открываются single-app сеансами Selkies без рабочего стола.
+- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium; отдельный браузер открывается single-app сеансом Selkies без рабочего стола.
 - **Общий браузер** — отдельный Chromium без рабочего стола; агенты управляют им по CDP, а `open-url` и `xdg-open` открывают в нём ссылки.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes видят общий `/workspace` (Hermes работает в нём по умолчанию).
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
@@ -30,7 +30,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`;
   сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
 - **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys` + `/api/power/status`.
-- **Экономия памяти** — остановка `desktop`/`browser`/`antigravity`/`dsh`/`hermes` по расписанию и вручную.
+- **Экономия памяти** — остановка `desktop`/`browser`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
 ## Платформы и архитектура
@@ -43,8 +43,8 @@ Self-hosted браузерное рабочее место для AI-агент�
   (`scripts/lib/platform.sh`) ставят CA в Keychain (macOS) или Root store
   (`certutil`, Windows), правят hosts через `powershell`, открывают URL нативно.
 - **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
-  multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64
-  (Antigravity — x64 .deb), база webtop — multi-arch.
+  multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64,
+  база webtop — multi-arch.
 - **Статус macOS: beta.** Проверено статически (адаптеры, CA/hosts, doctor,
   multi-arch, CI shellcheck); полный install/стек на реальном Mac ещё не
   прогонялся. GNU-утилиты заменены портативными обёртками в `platform.sh`.
@@ -186,7 +186,7 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
                        └───────┬───────────────┬───────────────┬────────────┘
                                │               │               │
                           shell (ttyd)     desktop         dsh / hermes
-                          tmux + агенты    XFCE + IDE      веб-интерфейсы
+                          tmux + агенты    XFCE + Chromium  веб-интерфейсы
                                │               │               │
                           workspace         desktop_home    dshhome / hermeshome
 ```
@@ -202,8 +202,8 @@ Authelia проверяет пользователя до того, как за�
 - домен (портал — сам `DOMAIN`, сервисы — его поддомены) и открытые 80/443 —
   для публичного режима и режима локальной сети; локальный режим `--local`
   работает без домена, TLS и входа на `http://localhost:<порт>`;
-- 8 ГБ RAM (GUI + IDE), 2 vCPU, ~50 ГБ диска (образы крупные: агенты и Electron-IDE);
-- для `desktop`/`antigravity` — только x86_64: .deb Antigravity под ARM нет.
+- 8 ГБ RAM (GUI), 2 vCPU, ~50 ГБ диска (образы крупные: агенты и Chromium);
+- для GUI-образа `desktop` — только x86_64.
 
 
 ## Ресурсы
@@ -221,11 +221,11 @@ Authelia проверяет пользователя до того, как за�
 | `hermes` (gateway + webapp) | ~280 МБ | — |
 
 Ориентиры: пустой стек без GUI — ~0.4 ГБ, с GUI и DSH — ~1.5 ГБ,
-с IDE и парой агентов — 3–4 ГБ. Лимиты в compose (`shell 6g`,
+с GUI и парой агентов — 3–4 ГБ. Лимиты в compose (`shell 6g`,
 `desktop 5g`, `hermes 3g`, `dsh 2g`) — потолки, а не резерв.
 
-`antigravity` и `browser` — отдельные Selkies-контейнеры; их потребление
-зависит от открытого проекта и вкладок.
+`browser` — отдельный Selkies-контейнер; его потребление зависит от открытых
+вкладок.
 
 ### Диск
 
@@ -233,9 +233,9 @@ Authelia проверяет пользователя до того, как за�
 |---|---|
 | Образ `shell` (все агенты, без Hermes, с GigaChat) | ~10.3 ГБ |
 | Образ `shell-hermes` (с Hermes и GigaChat) | ~13.1 ГБ |
-| Образ `desktop` (XFCE + Antigravity + Chromium) | ~6 ГБ |
+| Образ `desktop` (XFCE + Chromium) | ~4–5 ГБ |
 | Образ `power` и остальные | ~0.5 ГБ |
-| Volume'ы (agenthome, hermeshome, dshhome, desktop_home, browserhome, antigravityhome) | ~13 ГБ |
+| Volume'ы (agenthome, hermeshome, dshhome, desktop_home, browserhome) | ~13 ГБ |
 | Docker и логи | 1–2 ГБ |
 | Один бэкап (сжатый) | ~5.5 ГБ |
 
@@ -247,7 +247,7 @@ Authelia проверяет пользователя до того, как за�
 | Профиль | CPU | RAM | Диск | Что влезает |
 |---|---|---|---|---|
 | **CLI-минимум** (`hermes=0`, без desktop) | 2 vCPU | 2–4 ГБ | 30 ГБ | 2–3 агента, DSH, файлы |
-| **Рекомендуемый** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 ГБ | 50–60 ГБ | Antigravity, несколько агентов |
+| **Рекомендуемый** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 ГБ | 50–60 ГБ | GUI, несколько агентов |
 | **Полный** (Hermes + GUI) | 4–8 vCPU | 12–16 ГБ | 70–80 ГБ | всё сразу и бэкапы |
 
 По умолчанию `install.sh`/`update.sh` **скачивают готовые образы из GHCR** —
@@ -265,8 +265,9 @@ Authelia проверяет пользователя до того, как за�
 
 - **GPU** не обязателен: Selkies работает на программном рендеринге, с GPU плавнее;
 - **сеть**: терминал почти ничего не ест, рабочий стол — 2–10 Мбит/с на клиента;
-- **swap**: 2–4 ГБ, особенно если запускать IDE;
-- **архитектура**: `desktop`/`antigravity` только x86_64 — .deb Antigravity под ARM нет.
+- **swap**: 2–4 ГБ, особенно при работе с GUI и агентами;
+- **архитектура**: GUI-образ `desktop` собирается только под x86_64;
+  `shell` и `power` — multi-arch.
 
 ## Подготовка хоста
 
@@ -288,7 +289,7 @@ GUI=1 sudo ./initial.sh --install  # сразу с GUI
 - включает автозапуск Docker;
 - включает синхронизацию времени (критично для TOTP);
 - создаёт swapfile 2 ГБ, если swap нет;
-- поднимает inotify-лимиты для IDE и агентов;
+- поднимает inotify-лимиты для VS Code и агентов;
 - добавляет `live-restore` и ротацию логов в `daemon.json`;
 - открывает SSH-порт, 80 и 443 в ufw или firewalld.
 
@@ -307,7 +308,7 @@ cd agentport
 
 1. **хост** — при необходимости поставит Docker/Compose, настроит sysctl, swap и firewall;
 2. **ресурсы** — профиль (сбалансированный / экономный / максимум) или ручной ввод RAM и CPU для shell и рабочего стола;
-3. **конфигурация** — режим доступа, домен, email, SSH-порт, TZ, администратор, GUI и IDE, набор агентов;
+3. **конфигурация** — режим доступа, домен, email, SSH-порт, TZ, администратор, GUI, набор агентов;
 4. **сертификат** — для локального режима мастер спросит, установить ли локальный CA
    в браузеры этой машины (если браузер на другой — ответь «нет» и используй
    `trust-ca-client.sh`);
@@ -321,7 +322,7 @@ cd agentport
 ```sh
 ./install.sh --with-hermes      # Hermes CLI + Desktop
 ./install.sh --build            # собрать образы локально
-docker compose --profile gui up -d desktop browser antigravity   # GUI (готовый образ)
+docker compose --profile gui up -d desktop browser   # GUI (готовый образ)
 ```
 
 Готовые образы: `ghcr.io/katrov/agentport/{shell,shell-hermes,power,desktop}:latest`.
@@ -331,7 +332,7 @@ docker compose --profile gui up -d desktop browser antigravity   # GUI (гото
 
 Мастер спрашивает всё: хост и Docker, ресурсы, режим доступа (публичный домен /
 localhost / локальная сеть), домен, email, SSH-порт, часовой пояс, администратора
-с паролем, GUI и IDE, набор агентов. В конце — сводка и подтверждение.
+с паролем, GUI, набор агентов. В конце — сводка и подтверждение.
 
 ```sh
 ./start.sh              # полный интерактивный старт
@@ -356,7 +357,7 @@ DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./in
 - резолвится ли `DOMAIN`;
 - синхронизировано ли время (важно для TOTP);
 - хватает ли RAM и диска;
-- архитектура — GUI только x86_64 (проверяется, если включён `--with-gui`);
+- архитектура — GUI-образ desktop только x86_64 (проверяется, если включён `--with-gui`);
 - включён ли Docker в автозапуск;
 - активен ли ufw и открыты ли 80/443.
 
@@ -471,7 +472,7 @@ URL и пароль (один раз).
 
 ```sh
 sudo ./install.sh --local                 # без GUI
-sudo ./install.sh --local --with-gui      # + Antigravity
+sudo ./install.sh --local --with-gui      # + рабочий стол и браузер
 ```
 
 Режим сам:
@@ -506,10 +507,10 @@ COMPOSE_FILE=compose.yaml:compose.localhost.yaml docker compose up -d
 с этой машины через `127.0.0.1`; не публикуй эти порты в сеть. Если нужен вход
 через Authelia, используй публичный домен или режим локальной сети ниже.
 
-GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол, IDE и
+GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол и
 отдельный браузер не собираются, и портал не показывает их плитки. Включить:
 `sudo ./install.sh --local --with-gui` или для уже установленного —
-`GUI=1` в `.env`, `docker compose --profile gui up -d desktop browser antigravity` (готовый
+`GUI=1` в `.env`, `docker compose --profile gui up -d desktop browser` (готовый
 образ; `--build` — если собираешь сам), затем `./scripts/migrate.sh`.
 
 Проверить локальный режим: `make check-auth` (для `LOCAL_HTTP=1` проверяет
@@ -578,11 +579,9 @@ workspace-режим.
 
 ## Общий `/workspace` в GUI
 
-Контейнеры `desktop`, `browser` и `antigravity` монтируют тот же `workspace`,
-что и CLI-агенты: Antigravity открывается с папкой `/workspace`, а файловый
-менеджер Selkies у браузера тоже открывает `/workspace`.
-Antigravity и браузер — отдельные single-app сессии Selkies по путям
-`/antigravity/` и `/browser/` на GUI-хосте.
+Контейнеры `desktop` и `browser` монтируют тот же `workspace`, что и
+CLI-агенты: файловый менеджер Selkies у браузера тоже открывает `/workspace`.
+Браузер — отдельная single-app сессия Selkies по пути `/browser/` на GUI-хосте.
 
 Файлы создаются от root, поэтому shell-контейнер при старте выдаёт uid 1000
 (`abc`) ACL на `/workspace` и default ACL на каталоги. Если файловая система
@@ -787,10 +786,9 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `GLM_API_KEY` | необязательный ключ Z.ai |
 | `GIGACHAT_CREDENTIALS` | GigaChat Authorization Key (base64 `client_id:client_secret`) |
 | `GIGACHAT_SCOPE`, `GIGACHAT_MODEL` | scope (по умолчанию `GIGACHAT_API_PERS`) и модель |
-| `GUI` | `1` — GUI (рабочий стол, Antigravity, браузер), `0` — только сервер |
+| `GUI` | `1` — GUI (рабочий стол и браузер), `0` — только сервер |
 | `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
 | `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
-| `WITH_IDES` | `0` — GUI без Antigravity (ARM Linux) |
 | `SSH_PORT` | порт SSH (Remote SSH) |
 | `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
@@ -849,7 +847,7 @@ make purge            # то же + удалить каталог репозит
 - вход через Authelia; по умолчанию `two_factor` (при `TWO_FACTOR=0` — только пароль);
 - агенты имеют root **внутри shell-контейнера**, но не на хосте;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
-- сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser/antigravity),
+- сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
   агенты не видят Authelia/files/code напрямую;
 - `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
@@ -945,7 +943,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 ### Автосон
 
-По умолчанию `desktop`, `browser`, `antigravity`, `dsh`, `hermes` останавливаются в 03:00;
+По умолчанию `desktop`, `browser`, `dsh`, `hermes` останавливаются в 03:00;
 `SLEEP_AT=""` выключает, `SLEEP_SERVICES` задаёт список.
 Ручной запуск: `POST /api/power/sleep`.
 
@@ -974,7 +972,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 Отдельный экран `/git.html`:
 
 - выпускает ed25519-ключ в `~/.ssh` (agenthome) и показывает публичный для копирования;
-- тот же ключ доступен в `~/.ssh` контейнеров VS Code, GUI и Antigravity (общий том),
+- тот же ключ доступен в `~/.ssh` контейнеров VS Code и GUI (общий том),
   а для `github.com`/`gitlab.com` заранее включён `StrictHostKeyChecking=accept-new`;
 - GitHub: device-code (`gh auth login --web`) или Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
@@ -1016,7 +1014,7 @@ docker compose exec shell sh -lc '
 
 Прокси-переменные из `.env` (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`,
 `NO_PROXY`) и `GIT_SSH_COMMAND` получают все агентские контейнеры: `shell`,
-`code`, `desktop`, `browser`, `antigravity`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
+`code`, `desktop`, `browser`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
 не даёт маршрут для произвольных TCP-протоколов. На macOS + Docker Desktop
 маршруты и DNS VPN настраивает автоматический VPN-режим (ниже). Если
 VPN-маршруты в Docker Desktop недоступны, остаются прокси на хосте или
@@ -1031,7 +1029,7 @@ HTTP(S), когда не хочется прокидывать VPN-DNS в Docker
 `HTTP(S)_PROXY` при старте; SOCKS он не поддерживает.
 
 После изменения `.env` выполни `./scripts/migrate.sh` и пересоздай `shell`
-(а также `code`/`desktop`/`browser`/`antigravity`/`dsh`/`hermes` при изменении прокси):
+(а также `code`/`desktop`/`browser`/`dsh`/`hermes` при изменении прокси):
 `./update.sh`, при активных tmux-сессиях — `FORCE=1 ./update.sh`.
 
 Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
@@ -1045,7 +1043,7 @@ DNS-серверы VPN (на macOS через `scutil`/`route`, на Linux че�
 `resolvectl`/`/etc/resolv.conf` и `ip route get`) и локально генерирует
 `compose.vpn.yaml` — он в `.gitignore` и в репозиторий не попадает. В нём:
 
-- агентские контейнеры (`shell`, `desktop`, `browser`, `antigravity`, `hermes`, `code`, `dsh`) получают
+- агентские контейнеры (`shell`, `desktop`, `browser`, `hermes`, `code`, `dsh`) получают
   DNS VPN и публичный fallback;
 - сети `net_edge`, `net_front`, `net_auth`, `net_power` переносятся в
   зарезервированный диапазон (`198.18.0.0/15`, при пересечении — `198.19` или
@@ -1117,7 +1115,7 @@ open-url https://github.com/katrov/agentport
 Плитка «Браузер» открывает отдельный Chromium без XFCE. Другие агенты могут
 управлять им через Chrome DevTools Protocol:
 
-- контейнеры сети `net_front` (`dsh`, `hermes`, `code`, `desktop`, `antigravity`) —
+- контейнеры сети `net_front` (`dsh`, `hermes`, `code`, `desktop`) —
   `http://browser:9222`;
 - CLI-агенты в `shell` (сеть `net_edge`) — через внутренний прокси Caddy
   `http://caddy:9223` (этот порт не публикуется на хост);
@@ -1134,8 +1132,8 @@ curl -s -X PUT 'http://browser:9222/json/new?https%3A%2F%2Fexample.com'
 Для Playwright/Puppeteer достаточно `connectOverCDP('http://browser:9222')`.
 
 У CDP нет отдельной аутентификации: порты 9222/9223 доступны только внутри
-Docker-сетей, поэтому не публикуй их на хост. Ссылки из Antigravity и
-GUI-приложений на рабочем столе тоже сначала пробуют открыться в общем
+Docker-сетей, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
+рабочем столе тоже сначала пробуют открыться в общем
 браузере через `xdg-open`, а при его недоступности открываются в Chromium
 рабочего стола.
 
@@ -1158,7 +1156,7 @@ backup.sh / restore.sh бэкап и восстановление
 portal/                портал (PWA), workspace, projects.html, env/2fa/status
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
-desktop/               webtop + Antigravity + single-app старт
+desktop/               webtop + Chromium + xdg-open/launcher
 sessions/              API статуса и управления tmux (+ проекты сессий)
 projects/              API проектов: список/создание/клон/удаление
 git/                   API SSH-ключей и авторизации gh/glab
@@ -1200,10 +1198,10 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 `DELETE /api/projects?slug=` — удалить (необратимо).
 
 **power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
-`GET /api/power/status` — состояние сервисов (`desktop`, `browser`, `antigravity`,
+`GET /api/power/status` — состояние сервисов (`desktop`, `browser`,
 `dsh`, `hermes`, `files`, `code`) и `health` (`starting`/`healthy`/`unhealthy`)
 по Docker API; `POST /?service=&action=start|stop`
-(start/stop: `desktop`, `browser`, `antigravity`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
+(start/stop: `desktop`, `browser`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
 `PUT/DELETE /api/env?key=&value=`, `POST /api/env/apply`.
 
 ## CLI
@@ -1233,7 +1231,7 @@ agentport watch                                 # SSE-поток статусо�
 - **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
 - **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
 - **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
-- **`gui.DOMAIN refused to connect` (в локальном HTTP-режиме — `localhost:GUI_PORT`)** — рабочий стол, Antigravity или браузер не установлены/остановлены. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop browser antigravity` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
+- **`gui.DOMAIN refused to connect` (в локальном HTTP-режиме — `localhost:GUI_PORT`)** — рабочий стол или браузер не установлены/остановлены. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop browser` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
 - **GUI не встраивается в workspace** — iframe не даёт принять предупреждение о сертификате. Сначала «Сертификат (локальный CA)», `make check-cert`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов. Либо открой сервис кнопкой «↗ В новой вкладке».
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.

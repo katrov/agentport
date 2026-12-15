@@ -174,7 +174,7 @@ if [ "${swap_kb:-0}" -eq 0 ] && [ "$SWAP_SIZE" != "0" ]; then
   fi
 fi
 
-# --- sysctl для IDE и агентов ---
+# --- sysctl для VS Code и агентов ---
 log "Настраиваю sysctl (inotify, swappiness)"
 SYSCTL_FILE=/etc/sysctl.d/99-agentport.conf
 if [ "$DRY" = 1 ]; then
