@@ -62,6 +62,11 @@ class PortalJsTest(unittest.TestCase):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertNotIn('frame.src = "about:blank"', js)
 
+    def test_browser_app_uses_dedicated_service(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('guiBase + "browser/"', js)
+        self.assertNotIn("launch?app=browser", js)
+
 
 if __name__ == "__main__":
     unittest.main()

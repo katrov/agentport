@@ -15,7 +15,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
-- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium, запуск конкретного приложения из портала.
+- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium; отдельная плитка «Браузер» открывает Chromium без рабочего стола.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes видят общий `/workspace` (Hermes работает в нём по умолчанию).
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
@@ -29,7 +29,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`;
   сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
 - **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys` + `/api/power/status`.
-- **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
+- **Экономия памяти** — остановка `desktop`/`browser`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
 ## Платформы и архитектура
@@ -317,10 +317,11 @@ cd agentport
 ```sh
 ./install.sh --with-hermes      # Hermes CLI + Desktop
 ./install.sh --build            # собрать образы локально
-docker compose --profile gui up -d desktop   # GUI (готовый образ)
+docker compose --profile gui up -d desktop browser   # GUI (готовый образ)
 ```
 
 Готовые образы: `ghcr.io/katrov/agentport/{shell,shell-hermes,power,desktop}:latest`.
+Плитка «Браузер» использует готовый образ `lscr.io/linuxserver/chromium:latest`.
 
 ### Интерактивно
 
@@ -501,11 +502,11 @@ COMPOSE_FILE=compose.yaml:compose.localhost.yaml docker compose up -d
 с этой машины через `127.0.0.1`; не публикуй эти порты в сеть. Если нужен вход
 через Authelia, используй публичный домен или режим локальной сети ниже.
 
-GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол и IDE не
-собираются, и портал не показывает их плитки. Включить:
+GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол, IDE и
+отдельный браузер не собираются, и портал не показывает их плитки. Включить:
 `sudo ./install.sh --local --with-gui` или для уже установленного —
-`GUI=1` в `.env`, `docker compose --profile gui up -d desktop` (готовый образ;
-`--build` — если собираешь сам), затем `./scripts/migrate.sh`.
+`GUI=1` в `.env`, `docker compose --profile gui up -d desktop browser` (готовый
+образ; `--build` — если собираешь сам), затем `./scripts/migrate.sh`.
 
 Проверить локальный режим: `make check-auth` (для `LOCAL_HTTP=1` проверяет
 HTTP-портал) или `make doctor`.
@@ -572,8 +573,9 @@ workspace-режим.
 
 ## Общий `/workspace` в GUI
 
-GUI-контейнер монтирует тот же `workspace`, что и CLI-агенты, а Cursor и
-Antigravity запускаются с папкой `/workspace`.
+Контейнеры `desktop` и `browser` монтируют тот же `workspace`, что и
+CLI-агенты: Cursor и Antigravity запускаются с папкой `/workspace`, а файловый
+менеджер Selkies у браузера тоже открывает `/workspace`.
 
 Файлы создаются от root, поэтому shell-контейнер при старте выдаёт uid 1000
 (`abc`) ACL на `/workspace` и default ACL на каталоги. Если файловая система
@@ -840,7 +842,7 @@ make purge            # то же + удалить каталог репозит
 - вход через Authelia; по умолчанию `two_factor` (при `TWO_FACTOR=0` — только пароль);
 - агенты имеют root **внутри shell-контейнера**, но не на хосте;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
-- сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop),
+- сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
   агенты не видят Authelia/files/code напрямую;
 - `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
@@ -936,7 +938,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 ### Автосон
 
-По умолчанию `desktop`, `dsh`, `hermes` останавливаются в 03:00;
+По умолчанию `desktop`, `browser`, `dsh`, `hermes` останавливаются в 03:00;
 `SLEEP_AT=""` выключает, `SLEEP_SERVICES` задаёт список.
 Ручной запуск: `POST /api/power/sleep`.
 
@@ -1007,7 +1009,7 @@ docker compose exec shell sh -lc '
 
 Прокси-переменные из `.env` (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`,
 `NO_PROXY`) и `GIT_SSH_COMMAND` получают все агентские контейнеры: `shell`,
-`code`, `desktop`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
+`code`, `desktop`, `browser`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
 не даёт маршрут для произвольных TCP-протоколов. На macOS + Docker Desktop
 маршруты и DNS VPN настраивает автоматический VPN-режим (ниже). Если
 VPN-маршруты в Docker Desktop недоступны, остаются прокси на хосте или
@@ -1022,7 +1024,7 @@ HTTP(S), когда не хочется прокидывать VPN-DNS в Docker
 `HTTP(S)_PROXY` при старте; SOCKS он не поддерживает.
 
 После изменения `.env` выполни `./scripts/migrate.sh` и пересоздай `shell`
-(а также `code`/`desktop`/`dsh`/`hermes` при изменении прокси):
+(а также `code`/`desktop`/`browser`/`dsh`/`hermes` при изменении прокси):
 `./update.sh`, при активных tmux-сессиях — `FORCE=1 ./update.sh`.
 
 Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
@@ -1036,7 +1038,7 @@ DNS-серверы VPN (на macOS через `scutil`/`route`, на Linux че�
 `resolvectl`/`/etc/resolv.conf` и `ip route get`) и локально генерирует
 `compose.vpn.yaml` — он в `.gitignore` и в репозиторий не попадает. В нём:
 
-- агентские контейнеры (`shell`, `desktop`, `hermes`, `code`, `dsh`) получают
+- агентские контейнеры (`shell`, `desktop`, `browser`, `hermes`, `code`, `dsh`) получают
   DNS VPN и публичный fallback;
 - сети `net_edge`, `net_front`, `net_auth`, `net_power` переносятся в
   зарезервированный диапазон (`198.18.0.0/15`, при пересечении — `198.19` или
@@ -1100,7 +1102,9 @@ docker compose exec dsh sh -lc 'getent hosts internal.example.com'
 open-url https://github.com/katrov/agentport
 ```
 
-Нужен запущенный `desktop`; если он выключен, команда вернёт ошибку.
+Нужен запущенный `desktop`; если он выключен, команда вернёт ошибку. Плитка
+«Браузер» в портале открывает отдельный контейнер `browser` без рабочего стола;
+`open-url` по-прежнему открывает ссылку в Chromium на рабочем столе.
 
 ## Структура
 
@@ -1163,8 +1167,9 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 `DELETE /api/projects?slug=` — удалить (необратимо).
 
 **power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
-`GET /api/power/status` — состояние сервисов (`desktop`, `dsh`, `hermes`, `files`, `code`)
-по Docker API, `POST /?service=&action=start|stop`, `POST /sleep`, `GET /api/env`,
+`GET /api/power/status` — состояние сервисов (`desktop`, `browser`, `dsh`, `hermes`,
+`files`, `code`) по Docker API; `POST /?service=&action=start|stop`
+(start/stop: `desktop`, `browser`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
 `PUT/DELETE /api/env?key=&value=`, `POST /api/env/apply`.
 
 ## CLI
@@ -1194,7 +1199,7 @@ agentport watch                                 # SSE-поток статусо�
 - **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
 - **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
 - **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
-- **`gui.DOMAIN refused to connect` (в локальном HTTP-режиме — `localhost:GUI_PORT`)** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
+- **`gui.DOMAIN refused to connect` (в локальном HTTP-режиме — `localhost:GUI_PORT`)** — рабочий стол или браузер не установлены/остановлены. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop browser` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
 - **GUI не встраивается в workspace** — iframe не даёт принять предупреждение о сертификате. Сначала «Сертификат (локальный CA)», `make check-cert`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов. Либо открой сервис кнопкой «↗ В новой вкладке».
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.

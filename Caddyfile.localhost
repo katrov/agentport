@@ -83,6 +83,11 @@ http://:{$GUI_PORT} {
 	header -X-Frame-Options
 	header -Content-Security-Policy
 
+	@browser path /browser /browser/*
+	handle @browser {
+		reverse_proxy browser:3000
+	}
+
 	@launch path /launch
 	handle @launch {
 		reverse_proxy desktop:8090

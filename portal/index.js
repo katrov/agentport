@@ -467,12 +467,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
     ["antigravity", "Antigravity", "IDE от Google", guiBase + "launch?app=antigravity", "desktop"],
     ["code", "VS Code", "редактор в браузере", codeBase, "code"],
-    ["browser", "Браузер", "Chromium в рабочем столе", guiBase + "launch?app=browser", "desktop"],
+    ["browser", "Браузер", "Chromium без рабочего стола", guiBase + "browser/", "browser"],
     ["files", "Файлы", "менеджер файлов", filesBase, "files"],
     ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
   ];
   const guiApps = guiAppsAll.filter((a) =>
-    (guiEnabled || a[4] !== "desktop") && (hermesEnabled || a[0] !== "hermes"));
+    (guiEnabled || !["desktop", "browser"].includes(a[4])) &&
+    (hermesEnabled || a[0] !== "hermes"));
 
   // ---------- workspace ----------
   const WS_VIEW_KEY = "agentport:view";
@@ -1037,7 +1038,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       ? (stLabel ? "запущено · " + stLabel : "запущено")
       : "остановлено";
 
-    const powerable = t.kind === "cli" || ["desktop", "dsh", "hermes"].includes(t.service);
+    const powerable = t.kind === "cli" || ["desktop", "browser", "dsh", "hermes"].includes(t.service);
     power.hidden = !powerable;
     power.textContent = on ? "Выключить" : "Включить";
     open.hidden = false;

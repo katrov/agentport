@@ -126,7 +126,7 @@
 <script src="/ui.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
-  const SVC = { desktop: "Рабочий стол", dsh: "DeepSeek Harness", hermes: "Hermes", files: "Файлы", code: "VS Code" };
+  const SVC = { desktop: "Рабочий стол", browser: "Браузер", dsh: "DeepSeek Harness", hermes: "Hermes", files: "Файлы", code: "VS Code" };
 
   function gb(n) { return n == null ? "—" : (n / 1073741824).toFixed(1) + " ГБ"; }
   function pct(a, b) { return b > 0 ? Math.min(100, Math.round((a * 100) / b)) : 0; }

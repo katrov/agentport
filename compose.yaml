@@ -49,7 +49,7 @@ services:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT:-agentport}
       TZ: ${TZ:-Europe/Moscow}
       SLEEP_AT: ${SLEEP_AT:-03:00}
-      SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,dsh,hermes}
+      SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,browser,dsh,hermes}
       AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
       DOCKER_HOST: http://docker-proxy:2375
     volumes:
@@ -284,6 +284,40 @@ services:
       - ./desktop/app-launcher.py:/usr/local/bin/app-launcher.py:ro
     networks:
       - net_front
+  browser:
+    <<: *host-gateway
+    profiles: ["gui"]
+    image: lscr.io/linuxserver/chromium:latest
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/browser/"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 90s
+    mem_limit: "2g"
+    cpus: "1"
+    shm_size: "1gb"
+    environment:
+      <<: *proxy-env
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TZ:-Europe/Moscow}
+      SUBFOLDER: /browser/
+      SELKIES_DESKTOP: "false|locked"
+      NO_DECOR: "true"
+      CHROME_CLI: "--no-first-run --no-default-browser-check"
+      FILE_MANAGER_PATH: /workspace
+    volumes:
+      - browserhome:/config
+      - workspace:/workspace
+    networks:
+      - net_front
   files:
     image: sigoden/dufs:v0.47.0
     restart: unless-stopped
@@ -431,6 +465,7 @@ volumes:
   workspace:
   agenthome:
   desktop_home:
+  browserhome:
   codehome:
   dshhome:
   authelia_data:

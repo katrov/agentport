@@ -18,7 +18,7 @@
 
 ## Сеть и изоляция
 
-- `net_edge` — caddy + shell; `net_front` — caddy + files/code/hermes/dsh/desktop;
+- `net_edge` — caddy + shell; `net_front` — caddy + files/code/hermes/dsh/desktop/browser;
   `net_auth` (internal) — caddy + auth-proxy + authelia; `net_power` (internal) —
   caddy + power. Агенты в shell не видят Authelia/files/code напрямую.
 - `power` не монтирует весь репозиторий: только `compose.yaml`, `.env`, `scripts/`,

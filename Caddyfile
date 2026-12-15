@@ -113,6 +113,11 @@
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
 	}
 
+	@browser path /browser /browser/*
+	handle @browser {
+		reverse_proxy browser:3000
+	}
+
 	@launch path /launch
 	handle @launch {
 		reverse_proxy desktop:8090

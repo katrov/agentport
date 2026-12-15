@@ -22,9 +22,9 @@ from urllib.parse import parse_qs, urlparse
 
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
-ALLOWED = {"desktop", "dsh", "hermes"}
-STATUS_SERVICES = ("desktop", "dsh", "hermes", "files", "code")
-SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,dsh,hermes").split(",") if s.strip()]
+ALLOWED = {"desktop", "browser", "dsh", "hermes"}
+STATUS_SERVICES = ("desktop", "browser", "dsh", "hermes", "files", "code")
+SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,browser,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()
 BIND = os.environ.get("AGENTPORT_POWER_BIND", "0.0.0.0")
 PORT = int(os.environ.get("AGENTPORT_POWER_PORT", "8093"))
@@ -158,7 +158,7 @@ def apply_env():
     hermes = values.get("HERMES", "0") == "1"
     services = ["caddy", "auth-proxy", "authelia", "files", "code", "dsh"]
     if gui:
-        services.append("desktop")
+        services.extend(["desktop", "browser"])
     if hermes:
         services.append("hermes")
     base = ["docker", "compose", "--project-directory", REPO,
@@ -179,7 +179,7 @@ def apply_env():
              shlex.join(base + profiles + ["up", "-d", "--force-recreate",
                                            "--no-deps", "caddy", "auth-proxy", "authelia"])]
     if not gui:
-        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop"]))
+        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop", "browser"]))
     if not hermes:
         steps.append(shlex.join(base + ["--profile", "hermes", "stop", "hermes"]))
     log_path = os.path.join(REPO, ".env-apply.log")
