@@ -34,5 +34,12 @@ test.describe("integration", () => {
 
     const projects = await page.request.get("/api/projects");
     expect(projects.status()).toBe(200);
+
+    const sys = await page.request.get("/api/sys");
+    expect(sys.status()).toBe(200);
+    expect(await sys.json()).toHaveProperty("sys");
+
+    const clipboard = await page.request.get("/api/clipboard");
+    expect(clipboard.status()).toBe(200);
   });
 });

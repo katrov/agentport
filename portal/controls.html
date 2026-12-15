@@ -97,9 +97,10 @@
   async function subscribePush() {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
     const reg = await navigator.serviceWorker.ready;
-    const res = await fetch("/api/push/vapid");
+    const res = await fetch("/api/push/key");
     if (!res.ok) return false;
-    const { publicKey } = await res.json();
+    const data = await res.json();
+    const publicKey = data.publicKey || data.key;
     if (!publicKey) return false;
     const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,

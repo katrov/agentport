@@ -34,6 +34,18 @@ http://:{$APP_PORT} {
 	handle /api/git* {
 		reverse_proxy shell:8094
 	}
+	handle /api/sys* {
+		reverse_proxy shell:8092
+	}
+	handle /api/clipboard* {
+		reverse_proxy shell:8092
+	}
+	handle /api/push* {
+		reverse_proxy shell:8092
+	}
+	handle /api/status* {
+		reverse_proxy shell:8092
+	}
 	handle {
 		encode zstd gzip
 		root * /srv/portal
