@@ -65,3 +65,28 @@ class PowerEnvTest(unittest.TestCase):
             "desktop": False, "browser": False, "antigravity": False, "dsh": True,
             "hermes": False, "files": False, "code": False,
         })
+
+    def test_services_health(self):
+        containers = [
+            {"Id": "hermes-1", "State": "running",
+             "Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "hermes"}},
+            {"Id": "dsh-1", "State": "running",
+             "Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "dsh"}},
+        ]
+
+        def docker_json(path):
+            if path == "/containers/json?all=1":
+                return containers
+            if path == "/containers/hermes-1/json":
+                return {"State": {"Running": True, "Health": {"Status": "starting"}}}
+            if path == "/containers/dsh-1/json":
+                return {"State": {"Running": True, "Health": {"Status": "healthy"}}}
+            return None
+
+        with mock.patch.object(self.api, "docker_json", side_effect=docker_json):
+            status, health = self.api.services_state()
+        self.assertTrue(status["hermes"])
+        self.assertTrue(status["dsh"])
+        self.assertEqual(health, {"hermes": "starting", "dsh": "healthy"})

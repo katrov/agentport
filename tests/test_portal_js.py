@@ -83,6 +83,11 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn(".ws-pane__loading", css)
         self.assertIn(".ws-pane__spinner", css)
 
+    def test_pane_waits_for_service_health(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsIsReady", js)
+        self.assertIn("data.serviceHealth", js)
+
 
 if __name__ == "__main__":
     unittest.main()

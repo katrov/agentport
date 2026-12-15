@@ -1201,7 +1201,8 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 **power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
 `GET /api/power/status` — состояние сервисов (`desktop`, `browser`, `antigravity`,
-`dsh`, `hermes`, `files`, `code`) по Docker API; `POST /?service=&action=start|stop`
+`dsh`, `hermes`, `files`, `code`) и `health` (`starting`/`healthy`/`unhealthy`)
+по Docker API; `POST /?service=&action=start|stop`
 (start/stop: `desktop`, `browser`, `antigravity`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
 `PUT/DELETE /api/env?key=&value=`, `POST /api/env/apply`.
 

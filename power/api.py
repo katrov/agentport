@@ -250,9 +250,11 @@ def is_running(cid):
     return bool((data.get("State") or {}).get("Running"))
 
 
-def services_status():
-    """Состояние веб-сервисов по Docker API (power видит контейнеры)."""
+def services_state():
+    """Состояние веб-сервисов и их healthcheck по Docker API."""
     status = {name: False for name in STATUS_SERVICES}
+    health = {}
+    running = {}
     items = docker_json("/containers/json?all=1") or []
     for item in items:
         labels = item.get("Labels") or {}
@@ -261,7 +263,24 @@ def services_status():
         service = labels.get("com.docker.compose.service")
         if service in status and item.get("State") == "running":
             status[service] = True
-    return status
+            running[service] = item.get("Id")
+    for name, cid in running.items():
+        if not cid:
+            continue
+        data = docker_json(f"/containers/{cid}/json") or {}
+        state = data.get("State") or {}
+        if not state.get("Running"):
+            status[name] = False
+            continue
+        value = (state.get("Health") or {}).get("Status")
+        if value:
+            health[name] = value
+    return status, health
+
+
+def services_status():
+    """Состояние веб-сервисов по Docker API (power видит контейнеры)."""
+    return services_state()[0]
 
 
 def stop_service(service):
@@ -353,7 +372,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": True, **env_payload()})
             return
         if path == "/api/power/status":
-            self._send({"services": services_status()})
+            services, health = services_state()
+            self._send({"services": services, "health": health})
             return
         self.send_error(404)
 

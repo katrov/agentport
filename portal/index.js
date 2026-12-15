@@ -387,6 +387,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         try {
           const power = await powerRes.json();
           if (power && power.services) data.services = power.services;
+          if (power && power.health) data.serviceHealth = power.health;
         } catch (e) {
           /* статус сервисов недоступен — оставляем как есть */
         }
@@ -503,7 +504,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsBuilt = false;
   let wsPanesBuilt = false;
   let wsQuery = "";
-  let wsStatus = { sessions: [], available: null, services: {}, statuses: {}, projects: [], sessionProjects: {} };
+  let wsStatus = { sessions: [], available: null, services: {}, serviceHealth: {}, statuses: {}, projects: [], sessionProjects: {} };
   let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
   if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
   let wsColPct = Number(localStorage.getItem(WS_COL_KEY) || 50);
@@ -521,6 +522,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!tool) return false;
     if (tool.kind === "cli") return wsToolSessions(tool).length > 0;
     return !!wsStatus.services[tool.service];
+  }
+
+  function wsIsReady(tool) {
+    if (!tool) return false;
+    if (tool.kind === "cli" || !tool.service) return true;
+    if (!wsIsOn(tool)) return false;
+    const health = wsStatus.serviceHealth && wsStatus.serviceHealth[tool.service];
+    return health !== "starting";
   }
 
   function wsIsSessionOn(session) {
@@ -746,6 +755,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         wsSetPaneLoading(el, false);
         el.empty.textContent = "Сервис не запущен — нажми «Включить»";
         el.empty.hidden = false;
+        continue;
+      }
+      if (tool.service && !wsIsReady(tool)) {
+        if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        el.empty.hidden = true;
+        wsSetPaneLoading(el, true, "Запуск " + tool.name + "…");
         continue;
       }
       el.empty.hidden = true;
@@ -1075,6 +1090,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       sessions: data.sessions || [],
       available: Array.isArray(data.available) ? new Set(data.available) : null,
       services: data.services || {},
+      serviceHealth: data.serviceHealth || {},
       statuses: data.statuses || {},
       projects: Array.isArray(data.projects) ? data.projects : [],
       sessionProjects: data.session_projects || {}
