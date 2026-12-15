@@ -88,6 +88,12 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("wsIsReady", js)
         self.assertIn("data.serviceHealth", js)
 
+    def test_power_action_has_pending_indicator(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsPowerPending", js)
+        self.assertIn("Выключение…", js)
+        self.assertIn("Включение…", js)
+
 
 if __name__ == "__main__":
     unittest.main()

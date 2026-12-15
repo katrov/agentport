@@ -517,6 +517,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsActive = null;
   let wsActiveSession = null;
   let wsActiveProject = null;
+  let wsPowerPending = {};
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -530,6 +531,35 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!wsIsOn(tool)) return false;
     const health = wsStatus.serviceHealth && wsStatus.serviceHealth[tool.service];
     return health !== "starting";
+  }
+
+  function wsPendingKey(tool, session) {
+    if (!tool) return "";
+    if (tool.kind === "cli") return "cli:" + (session || tool.id);
+    return tool.service || "";
+  }
+
+  function wsPendingFor(tool, session) {
+    const key = wsPendingKey(tool, session);
+    return key ? wsPowerPending[key] || null : null;
+  }
+
+  function wsReconcilePowerPending() {
+    const now = Date.now();
+    Object.keys(wsPowerPending).forEach((key) => {
+      const pending = wsPowerPending[key];
+      if (!pending || (pending.expires && now > pending.expires)) {
+        delete wsPowerPending[key];
+        return;
+      }
+      const isCli = key.startsWith("cli:");
+      const on = isCli ? wsIsSessionOn(key.slice(4)) : !!wsStatus.services[key];
+      const starting = !isCli && on && wsStatus.serviceHealth &&
+        wsStatus.serviceHealth[key] === "starting";
+      if ((pending.action === "start" && on && !starting) || (pending.action === "stop" && !on)) {
+        delete wsPowerPending[key];
+      }
+    });
   }
 
   function wsIsSessionOn(session) {
@@ -750,6 +780,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const tool = slot.tool;
       const inst = wsSessionLabel(tool, slot.session);
       el.name.textContent = tool.name + (inst ? " · " + inst : "") + (slot.project ? " · " + slot.project : "");
+      const pending = tool.service ? wsPowerPending[tool.service] : null;
+      if (tool.service && pending) {
+        if (pending.action === "start" && el.iframe) {
+          el.iframe.remove();
+          el.iframe = null;
+        }
+        el.empty.hidden = true;
+        wsSetPaneLoading(el, true,
+          (pending.action === "stop" ? "Выключение " : "Запуск ") + tool.name + "…");
+        continue;
+      }
       if (tool.service && !wsIsOn(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
         wsSetPaneLoading(el, false);
@@ -1058,17 +1099,21 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     }
     close.hidden = false;
     const on = t.kind === "cli" ? wsIsSessionOn(session) : wsIsOn(t);
+    const pending = wsPendingFor(t, session);
     badge.hidden = false;
     badge.classList.toggle("is-off", !on);
     const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[session] : null;
     const stLabel = stInfo ? (STATUS_LABEL[stInfo.state] || "") : "";
-    document.getElementById("ws-badge-text").textContent = on
-      ? (stLabel ? "запущено · " + stLabel : "запущено")
-      : "остановлено";
+    document.getElementById("ws-badge-text").textContent = pending
+      ? (pending.action === "stop" ? "выключение…" : "включение…")
+      : (on ? (stLabel ? "запущено · " + stLabel : "запущено") : "остановлено");
 
     const powerable = t.kind === "cli" || ["desktop", "browser", "antigravity", "dsh", "hermes"].includes(t.service);
     power.hidden = !powerable;
-    power.textContent = on ? "Выключить" : "Включить";
+    power.disabled = !!pending;
+    power.textContent = pending
+      ? (pending.action === "stop" ? "Выключение…" : "Включение…")
+      : (on ? "Выключить" : "Включить");
     open.hidden = false;
     open.href = wsToolHref(t, session, project);
 
@@ -1095,6 +1140,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       projects: Array.isArray(data.projects) ? data.projects : [],
       sessionProjects: data.session_projects || {}
     };
+    wsReconcilePowerPending();
     document.querySelectorAll(".ws-item").forEach((el) => {
       const tool = wsTools.get(el.dataset.key);
       if (!tool) return;
@@ -1396,19 +1442,37 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   document.getElementById("ws-power").addEventListener("click", async () => {
     const t = wsActive;
     if (!t) return;
+    const isCli = t.kind === "cli";
+    const session = isCli ? (wsActiveSession || t.id) : null;
+    const key = wsPendingKey(t, session);
+    if (!key || wsPowerPending[key]) return;
+    const on = isCli ? wsIsSessionOn(session) : wsIsOn(t);
+    const action = on ? "stop" : "start";
+    wsPowerPending[key] = { action, expires: Date.now() + (isCli ? 30000 : 120000) };
+    updateActiveChrome();
+    wsSyncPanes();
     try {
-      if (t.kind === "cli") {
-        const session = wsActiveSession || t.id;
-        const on = wsIsSessionOn(session);
-        await agentportApi("/api/sessions/" + (on ? "kill" : "start") +
+      let res;
+      if (isCli) {
+        res = await agentportApi("/api/sessions/" + (on ? "kill" : "start") +
           "?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
       } else {
-        const on = wsIsOn(t);
-        await agentportApi("/api/power?service=" + encodeURIComponent(t.service) +
-          "&action=" + (on ? "stop" : "start"), {method: "POST", headers: {"X-Agentport": "1"}});
+        res = await agentportApi("/api/power?service=" + encodeURIComponent(t.service) +
+          "&action=" + action, {method: "POST", headers: {"X-Agentport": "1"}});
+      }
+      if (!res.ok) throw new Error("power request failed");
+      if (!isCli) {
+        const body = await res.clone().json().catch(() => null);
+        if (body && body.ok === false) {
+          agentportSnackbar(body.error || "Не удалось изменить состояние сервиса", true);
+          throw new Error(body.error || "power failed");
+        }
       }
     } catch (e) {
       /* снекбар уже показан */
+      delete wsPowerPending[key];
+      updateActiveChrome();
+      wsSyncPanes();
     } finally {
       refreshSessions();
     }
