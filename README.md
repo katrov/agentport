@@ -28,7 +28,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
 - **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`;
   сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
-- **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys`.
+- **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys` + `/api/power/status`.
 - **Экономия памяти** — остановка `desktop`/`dsh`/`hermes` по расписанию и вручную.
 - **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
 
@@ -1070,7 +1070,7 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 | Метод | Путь | Что |
 |---|---|---|
-| GET | `/` | сессии, available, services, statuses, activity, projects, session_projects |
+| GET | `/` | сессии, available, statuses, activity, projects, session_projects |
 | POST | `/status?name=&state=` | статус агента (`working`/`waiting`/`done`/`unknown`) |
 | POST | `/start?name=` / `/kill?name=` | запуск/остановка tmux-сессии |
 | POST | `/send?name=&key=` | клавиша в tmux (`ctrl-c`, `esc`, …) |
@@ -1092,7 +1092,8 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 `DELETE /api/projects?slug=` — удалить (необратимо).
 
 **power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
-`POST /?service=&action=start|stop`, `POST /sleep`, `GET /api/env`,
+`GET /api/power/status` — состояние сервисов (`desktop`, `dsh`, `hermes`, `files`, `code`)
+по Docker API, `POST /?service=&action=start|stop`, `POST /sleep`, `GET /api/env`,
 `PUT/DELETE /api/env?key=&value=`, `POST /api/env/apply`.
 
 ## CLI

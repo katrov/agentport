@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Портал: состояние приложений (`desktop`, `dsh`, `hermes`, `files`, `code`) теперь
+  берётся из `GET /api/power/status` (Docker API в контейнере `power`), а не из
+  `sessions/api.py`. Раньше `shell` не мог достучаться до сервисов в сети
+  `net_front`, поэтому все приложения считались выключенными и открывались
+  только в новой вкладке. Убраны нерабочие поля `services` из `/api/sessions`
+  и `/api/sys`; добавлен `services_status()` в `power/api.py`.
+
 - Общий workspace: контейнеры `dsh` и `hermes` теперь монтируют том `workspace`
   в `/workspace`, поэтому DeepSeek Harness и Hermes видят те же проекты
   (`/workspace/projects`), что и CLI-агенты, VS Code, GUI и файловый менеджер.

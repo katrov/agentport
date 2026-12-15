@@ -388,9 +388,20 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   async function refreshSessions() {
     try {
-      const res = await agentportApi("/api/sessions", {cache: "no-store"}, {silent: true});
+      const [res, powerRes] = await Promise.all([
+        agentportApi("/api/sessions", {cache: "no-store"}, {silent: true}),
+        agentportApi("/api/power/status", {cache: "no-store"}, {silent: true}).catch(() => null),
+      ]);
       if (!res.ok) return;
       const data = await res.json();
+      if (powerRes && powerRes.ok) {
+        try {
+          const power = await powerRes.json();
+          if (power && power.services) data.services = power.services;
+        } catch (e) {
+          /* статус сервисов недоступен — оставляем как есть */
+        }
+      }
       const live = new Set(data.sessions || []);
       const avail = Array.isArray(data.available) ? new Set(data.available) : null;
       const statuses = data.statuses || {};

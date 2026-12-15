@@ -3,6 +3,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 
 def load_module(name, path):
@@ -48,3 +49,18 @@ class PowerEnvTest(unittest.TestCase):
 
     def test_apply_disabled(self):
         self.assertFalse(self.api.apply_env()["applying"])
+
+    def test_services_status(self):
+        containers = [
+            {"Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "dsh"}, "State": "running"},
+            {"Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "files"}, "State": "exited"},
+            {"Labels": {"com.docker.compose.project": "other",
+                        "com.docker.compose.service": "code"}, "State": "running"},
+        ]
+        with mock.patch.object(self.api, "docker_json", return_value=containers):
+            status = self.api.services_status()
+        self.assertEqual(status, {
+            "desktop": False, "dsh": True, "hermes": False, "files": False, "code": False,
+        })

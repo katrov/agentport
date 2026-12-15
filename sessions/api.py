@@ -2,7 +2,7 @@
 """
 Мини-API статуса и управления tmux-сессиями агентов.
 
-GET  /                          -> {"sessions": [...], "available": [...], "services": {...},
+GET  /                          -> {"sessions": [...], "available": [...],
                                     "statuses": {...}, "activity": {...}}
 POST /kill?name=                -> убить сессию
 POST /start?name=               -> создать сессию
@@ -25,8 +25,6 @@ import shutil
 import subprocess
 import threading
 import time
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -36,14 +34,6 @@ BINARIES = {
     "agy": "agy", "glm": "glm", "gigachat": "gigachat", "opencode": "opencode", "omp": "omp",
     "hermes": "hermes",
     "shell": "bash",
-}
-
-SERVICES = {
-    "desktop": "http://desktop:3000/",
-    "dsh": "http://dsh:3080/",
-    "hermes": "http://hermes:9120/",
-    "files": "http://files:5000/",
-    "code": "http://code:3000/",
 }
 
 ALLOWED = {
@@ -237,19 +227,6 @@ def available_tools():
     return found
 
 
-def services_status():
-    status = {}
-    for name, url in SERVICES.items():
-        try:
-            urllib.request.urlopen(url, timeout=1.5)
-            status[name] = True
-        except urllib.error.HTTPError:
-            status[name] = True
-        except Exception:
-            status[name] = False
-    return status
-
-
 def running_sessions():
     res = tmux("list-sessions", "-F", "#{session_name}")
     if res is None or res.returncode != 0:
@@ -326,7 +303,6 @@ def status_payload():
     return {
         "sessions": sessions,
         "available": available_tools(),
-        "services": services_status(),
         "statuses": statuses_snapshot(),
         "activity": session_activity(),
         "projects": project_list(),
@@ -576,8 +552,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"key": vapid["publicKey"] if vapid else None})
             return
         if path == "/api/sys":
-            self._send({"sys": system_info(), "sessions": len(running_sessions()),
-                        "services": services_status()})
+            self._send({"sys": system_info(), "sessions": len(running_sessions())})
             return
         if path == "/api/sessions/events":
             self._sse()

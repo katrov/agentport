@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "dsh", "hermes"}
+STATUS_SERVICES = ("desktop", "dsh", "hermes", "files", "code")
 SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()
 BIND = os.environ.get("AGENTPORT_POWER_BIND", "0.0.0.0")
@@ -249,6 +250,20 @@ def is_running(cid):
     return bool((data.get("State") or {}).get("Running"))
 
 
+def services_status():
+    """Состояние веб-сервисов по Docker API (power видит контейнеры)."""
+    status = {name: False for name in STATUS_SERVICES}
+    items = docker_json("/containers/json?all=1") or []
+    for item in items:
+        labels = item.get("Labels") or {}
+        if labels.get("com.docker.compose.project") != PROJECT:
+            continue
+        service = labels.get("com.docker.compose.service")
+        if service in status and item.get("State") == "running":
+            status[service] = True
+    return status
+
+
 def stop_service(service):
     cid = container_id(service)
     if cid is None or not is_running(cid):
@@ -336,6 +351,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/env":
             self._send({"ok": True, **env_payload()})
+            return
+        if path == "/api/power/status":
+            self._send({"services": services_status()})
             return
         self.send_error(404)
 
