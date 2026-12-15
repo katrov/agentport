@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- UI обновляется после `git pull`/обновления стека: service worker переведён
+  с cache-first на network-first (кеш `agentport-v3`, старые кеши удаляются
+  при активации), а статика портала отдаётся Caddy с `Cache-Control: no-cache`.
+  Раньше закэшированные `index.js`/CSS перекрывали новые файлы.
+
 - Caddy: `/api/sys`, `/api/clipboard`, `/api/push/*` и `/api/status` теперь
   проксируются в `shell:8092` (раньше уходили в static file_server и давали
   404) — страница «Статус сервера», буфер обмена и Web Push заработали.

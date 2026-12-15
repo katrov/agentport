@@ -66,6 +66,7 @@
 
 	handle {
 		encode zstd gzip
+		header Cache-Control "no-cache"
 		root * /srv/portal
 		file_server
 	}

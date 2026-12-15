@@ -1,5 +1,6 @@
-// agentport service worker: офлайн-оболочка + PWA-installability.
-const CACHE = "agentport-v2";
+// agentport service worker: свежая оболочка с сети + офлайн-фолбэк из кеша.
+// Имя кеша меняется при обновлении стратегии/оболочки — старые ассеты удаляются.
+const CACHE = "agentport-v3";
 const CORE = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -19,6 +20,17 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function fresh(req) {
+  const res = await fetch(req, {cache: "no-store"});
+  if (res && res.ok) {
+    const copy = res.clone();
+    const url = new URL(req.url);
+    const key = req.mode === "navigate" && url.pathname === "/" ? "/" : req;
+    caches.open(CACHE).then((cache) => cache.put(key, copy)).catch(() => {});
+  }
+  return res;
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -26,33 +38,19 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname === "/sw.js") return;
 
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put("/", copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match("/"))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(req).then((hit) => {
+  event.respondWith((async () => {
+    try {
+      return await fresh(req);
+    } catch (e) {
+      const hit = await caches.match(req);
       if (hit) return hit;
-      return fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match("/"));
-    })
-  );
+      if (req.mode === "navigate") {
+        const shell = await caches.match("/");
+        if (shell) return shell;
+      }
+      throw e;
+    }
+  })());
 });
 
 // Web Push: VAPID-ключи и отправка на waiting/done (см. /api/push/*).
