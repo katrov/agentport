@@ -58,6 +58,10 @@ class PortalJsTest(unittest.TestCase):
         html = (ROOT / "portal" / "projects.html").read_text(encoding="utf-8")
         self.assertNotIn("/?app=cli:claude", html)
 
+    def test_pane_reload_recreates_iframe(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertNotIn('frame.src = "about:blank"', js)
+
 
 if __name__ == "__main__":
     unittest.main()

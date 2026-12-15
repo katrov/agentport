@@ -606,9 +606,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     reload.addEventListener("click", (event) => {
       event.stopPropagation();
       const slot = wsPanes[i];
-      const frame = wsPaneEls[i] && wsPaneEls[i].iframe;
-      if (!slot || !frame) return;
-      frame.src = "about:blank";
+      const pane = wsPaneEls[i];
+      if (!slot || !pane) return;
+      if (pane.iframe) {
+        pane.iframe.remove();
+        pane.iframe = null;
+      }
       wsOpenTool(slot.toolKey, slot.session, slot.project);
     });
     head.append(name, reload, close);
