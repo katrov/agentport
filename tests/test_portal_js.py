@@ -44,6 +44,16 @@ class PortalJsTest(unittest.TestCase):
         css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
         self.assertIn(".ws-modal[hidden]", css)
 
+    def test_internal_pages_use_single_column_main(self):
+        for name in ("2fa.html", "clipboard.html", "env.html", "git.html"):
+            html = (ROOT / "portal" / name).read_text(encoding="utf-8")
+            self.assertIn('<main class="wrap">', html, name)
+            self.assertNotIn('<main class="wrap grid">', html, name)
+
+    def test_projects_page_has_no_portal_button(self):
+        html = (ROOT / "portal" / "projects.html").read_text(encoding="utf-8")
+        self.assertNotIn("← Портал", html)
+
 
 if __name__ == "__main__":
     unittest.main()
