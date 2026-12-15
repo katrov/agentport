@@ -35,6 +35,48 @@ if [ -f /opt/ssh/authorized_keys ]; then
   chmod 600 /root/.ssh/authorized_keys
 fi
 
+# ---- общий SSH-клиентский ключ: shell, VS Code, GUI ----
+# Ключ выпускается в /root/.ssh контейнера shell. Ту же пару монтируем
+# в ~/.ssh code/desktop, чтобы git/ssh работал и там (uid/gid 1000).
+setup_shared_ssh() {
+  _uid="${SSH_SHARED_UID:-1000}"
+  _gid="${SSH_SHARED_GID:-1000}"
+  _dir="${SSH_SHARED_DIR:-/opt/agentport-ssh}"
+  [ -d "$_dir" ] || return 0
+
+  install -d -m 700 "$_dir" 2>/dev/null || true
+  chown "$_uid:$_gid" "$_dir" 2>/dev/null || true
+
+  # Не зависать на подтверждении ключа хоста в headless-сценариях.
+  for _cfg in /root/.ssh/config "$_dir/config"; do
+    if [ ! -f "$_cfg" ] || ! grep -q '# agentport ssh' "$_cfg" 2>/dev/null; then
+      {
+        printf '\n# agentport ssh\n'
+        printf 'Host github.com gitlab.com\n'
+        printf '    StrictHostKeyChecking accept-new\n'
+      } >> "$_cfg"
+    fi
+    chmod 600 "$_cfg" 2>/dev/null || true
+    case "$_cfg" in
+      /root/.ssh/config) chown 0:0 "$_cfg" 2>/dev/null || true ;;
+      *) chown "$_uid:$_gid" "$_cfg" 2>/dev/null || true ;;
+    esac
+  done
+
+  : >> "$_dir/known_hosts" 2>/dev/null || true
+  chmod 644 "$_dir/known_hosts" 2>/dev/null || true
+  chown "$_uid:$_gid" "$_dir/known_hosts" 2>/dev/null || true
+
+  for _name in id_ed25519 id_ed25519.pub known_hosts; do
+    [ -f "/root/.ssh/$_name" ] || continue
+    if [ "$_name" = "id_ed25519" ]; then _mode=600; else _mode=644; fi
+    cp "/root/.ssh/$_name" "$_dir/$_name" 2>/dev/null || continue
+    chmod "$_mode" "$_dir/$_name" 2>/dev/null || true
+    chown "$_uid:$_gid" "$_dir/$_name" 2>/dev/null || true
+  done
+}
+setup_shared_ssh
+
 if [ -s /root/.ssh/authorized_keys ]; then
   mkdir -p /root/.ssh-host /run/sshd
   if [ ! -f /root/.ssh-host/ssh_host_ed25519_key ]; then

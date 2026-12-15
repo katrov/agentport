@@ -212,9 +212,13 @@ services:
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
+      SSH_SHARED_DIR: /opt/agentport-ssh
+      SSH_SHARED_UID: "1000"
+      SSH_SHARED_GID: "1000"
     volumes:
       - workspace:/workspace
       - agenthome:/root
+      - sshkeys:/opt/agentport-ssh
       - ./sessions:/opt/sessions:ro
       - ./git:/opt/git:ro
       - ./projects:/opt/projects:ro
@@ -254,6 +258,7 @@ services:
       TZ: ${TZ:-Europe/Moscow}
     volumes:
       - desktop_home:/config
+      - sshkeys:/config/.ssh
       - workspace:/workspace
       - ./desktop/app-launcher.py:/usr/local/bin/app-launcher.py:ro
     networks:
@@ -331,6 +336,7 @@ services:
     volumes:
       - workspace:/home/workspace
       - codehome:/home/openvscode-server
+      - sshkeys:/home/openvscode-server/.ssh
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -390,6 +396,7 @@ services:
       - net_front
 volumes:
   hermeshome:
+  sshkeys:
   caddy_data:
   caddy_config:
   workspace:

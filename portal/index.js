@@ -388,7 +388,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   async function refreshSessions() {
     try {
-      const res = await fetch("/api/sessions", {cache: "no-store"});
+      const res = await agentportApi("/api/sessions", {cache: "no-store"}, {silent: true});
       if (!res.ok) return;
       const data = await res.json();
       const live = new Set(data.sessions || []);
@@ -894,10 +894,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   async function wsKillSession(session) {
     if (!confirm("Завершить " + session + "?")) return;
     try {
-      await fetch("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
-      wsToast("Сессия " + session + " завершена");
+      const res = await agentportApi("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
+      if (res.ok) wsToast("Сессия " + session + " завершена");
     } catch (e) {
-      wsToast("Не удалось завершить сессию");
+      /* снекбар уже показан */
     }
     refreshSessions();
   }
@@ -1183,10 +1183,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   async function wsSendKey(key) {
     if (!wsActive || wsActive.kind !== "cli" || !wsActiveSession) return;
     try {
-      await fetch("/api/sessions/send?name=" + encodeURIComponent(wsActiveSession) +
+      await agentportApi("/api/sessions/send?name=" + encodeURIComponent(wsActiveSession) +
         "&key=" + encodeURIComponent(key), {method: "POST", headers: {"X-Agentport": "1"}});
     } catch (e) {
-      wsToast("Не удалось отправить клавишу");
+      /* снекбар уже показан */
     }
   }
 
@@ -1278,15 +1278,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   document.getElementById("ws-output").addEventListener("click", async () => {
     if (!wsActive || wsActive.kind !== "cli" || !wsActiveSession) return;
     try {
-      const res = await fetch("/api/sessions/capture?name=" +
+      const res = await agentportApi("/api/sessions/capture?name=" +
         encodeURIComponent(wsActiveSession) + "&lines=3000", {cache: "no-store"});
+      if (!res.ok) return;
       const data = await res.json();
       wsOutputRaw = data.output || "";
       document.getElementById("ws-output-search").value = "";
       renderOutput();
       document.getElementById("ws-modal").hidden = false;
     } catch (e) {
-      wsToast("Не удалось получить вывод");
+      /* снекбар уже показан */
     }
   });
   document.getElementById("ws-output-close").addEventListener("click", () => {
@@ -1311,16 +1312,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     event.target.value = "";
     if (!file) return;
     try {
-      const res = await fetch("/api/sessions/upload?name=" + encodeURIComponent(file.name), {
+      const res = await agentportApi("/api/sessions/upload?name=" + encodeURIComponent(file.name), {
         method: "PUT",
         headers: {"X-Agentport": "1"},
         body: file
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (data.status === "ok") wsToast("Загружено: " + data.path);
-      else wsToast("Ошибка загрузки: " + (data.message || res.status));
+      else agentportSnackbar("Ошибка загрузки: " + (data.message || res.status), true);
     } catch (e) {
-      wsToast("Ошибка загрузки файла");
+      /* снекбар уже показан */
     }
   });
 
@@ -1354,13 +1356,15 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (t.kind === "cli") {
         const session = wsActiveSession || t.id;
         const on = wsIsSessionOn(session);
-        await fetch("/api/sessions/" + (on ? "kill" : "start") +
-          "?name=" + encodeURIComponent(session), {method: "POST"});
+        await agentportApi("/api/sessions/" + (on ? "kill" : "start") +
+          "?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
       } else {
         const on = wsIsOn(t);
-        await fetch("/api/power?service=" + encodeURIComponent(t.service) +
+        await agentportApi("/api/power?service=" + encodeURIComponent(t.service) +
           "&action=" + (on ? "stop" : "start"), {method: "POST", headers: {"X-Agentport": "1"}});
       }
+    } catch (e) {
+      /* снекбар уже показан */
     } finally {
       refreshSessions();
     }

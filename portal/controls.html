@@ -68,6 +68,7 @@
 <footer>agentport · служебные действия</footer>
 <div class="toast" id="toast" hidden></div>
 <script src="/hosts.js"></script>
+<script src="/ui.js"></script>
 <script>
   const HOSTS = window.AGENTPORT_HOSTS || {};
   const url = (key) => (HOSTS[key] || "").replace(/\/$/, "");
@@ -97,7 +98,7 @@
   async function subscribePush() {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
     const reg = await navigator.serviceWorker.ready;
-    const res = await fetch("/api/push/key");
+    const res = await agentportApi("/api/push/key");
     if (!res.ok) return false;
     const data = await res.json();
     const publicKey = data.publicKey || data.key;
@@ -106,10 +107,9 @@
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(publicKey),
     });
-    const save = await fetch("/api/push/subscribe", {
-      headers: {"X-Agentport": "1"},
+    const save = await agentportApi("/api/push/subscribe", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {"X-Agentport": "1", "Content-Type": "application/json"},
       body: JSON.stringify(sub),
     });
     return save.ok;

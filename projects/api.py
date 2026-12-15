@@ -122,15 +122,22 @@ def clone_project(url, slug, branch=""):
         cmd += ["--branch", branch]
     cmd += ["--", url, path]
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    if not env.get("GIT_SSH_COMMAND"):
+        env["GIT_SSH_COMMAND"] = (
+            "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+        )
     try:
         res = subprocess.run(cmd, capture_output=True, text=True,
-                             timeout=CLONE_TIMEOUT, env=env)
+                             timeout=CLONE_TIMEOUT, env=env, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         shutil.rmtree(path, ignore_errors=True)
         raise ProjectError("clone timeout", 504) from None
     if res.returncode != 0:
         shutil.rmtree(path, ignore_errors=True)
         detail = (res.stderr or res.stdout or "git clone failed").strip()[-600:]
+        if "Permission denied (publickey)" in detail:
+            detail += ("\nSSH-ключ не принят: добавь публичный ключ из раздела "
+                       "«Git и SSH» в аккаунт GitHub/GitLab.")
         raise ProjectError(detail, 400)
     write_rules(path, slug, slug)
     return project_meta(slug)

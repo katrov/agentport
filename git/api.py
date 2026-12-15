@@ -30,6 +30,12 @@ SSH_DIR = os.environ.get("SSH_DIR") or os.path.expanduser("~/.ssh")
 KEY_PATH = os.path.join(SSH_DIR, "id_ed25519")
 PUB_PATH = KEY_PATH + ".pub"
 KEY_COMMENT = os.environ.get("SSH_KEY_COMMENT", "agentport")
+SHARED_SSH_DIR = os.environ.get("SSH_SHARED_DIR") or ""
+try:
+    SHARED_SSH_UID = int(os.environ.get("SSH_SHARED_UID", "1000"))
+    SHARED_SSH_GID = int(os.environ.get("SSH_SHARED_GID", "1000"))
+except ValueError:
+    SHARED_SSH_UID = SHARED_SSH_GID = 1000
 
 GH_HOST = os.environ.get("GH_HOST", "github.com")
 GLAB_HOST = os.environ.get("GLAB_HOST", "gitlab.com")
@@ -87,10 +93,30 @@ def ssh_state():
             "public_key": public_key}
 
 
+def _sync_shared_ssh():
+    """Копирует ключ в общий том для code/desktop (uid/gid 1000)."""
+    if not SHARED_SSH_DIR or not os.path.isdir(SHARED_SSH_DIR):
+        return
+    for name, mode in (("id_ed25519", 0o600), ("id_ed25519.pub", 0o644)):
+        src = os.path.join(SSH_DIR, name)
+        if not os.path.isfile(src):
+            continue
+        dst = os.path.join(SHARED_SSH_DIR, name)
+        try:
+            with open(src, "rb") as rf, open(dst, "wb") as wf:
+                wf.write(rf.read())
+            os.chmod(dst, mode)
+            if hasattr(os, "geteuid") and os.geteuid() == 0:
+                os.chown(dst, SHARED_SSH_UID, SHARED_SSH_GID)
+        except OSError:
+            pass
+
+
 def generate_ssh(force=False):
     """Выпускает ed25519-ключ без пароля. Не затирает существующий без force."""
     exists = os.path.isfile(KEY_PATH)
     if exists and not force:
+        _sync_shared_ssh()
         return ssh_state()
     os.makedirs(SSH_DIR, mode=0o700, exist_ok=True)
     if force:
@@ -104,6 +130,7 @@ def generate_ssh(force=False):
     if r is None or r.returncode != 0:
         detail = r.stderr.strip() if r else "ssh-keygen not found"
         raise RuntimeError(detail or "ssh-keygen failed")
+    _sync_shared_ssh()
     return ssh_state()
 
 

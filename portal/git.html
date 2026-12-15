@@ -142,7 +142,7 @@
       <div class="card__title"><span class="dot" id="ssh-dot"></span>SSH-ключ</div>
       <span class="status" id="ssh-status"></span>
     </div>
-    <p class="hint" id="ssh-hint">Ключ ed25519 хранится в <code>~/.ssh</code> контейнера агентов и переживает перезапуск.</p>
+    <p class="hint" id="ssh-hint">Ключ ed25519 хранится в <code>~/.ssh</code> контейнера агентов и доступен в CLI, VS Code и GUI.</p>
     <div class="row" id="ssh-fingerprint" hidden></div>
     <textarea class="pubkey" id="ssh-pub" readonly spellcheck="false" placeholder="Публичный ключ появится здесь…" hidden></textarea>
     <div class="actions">
@@ -194,6 +194,7 @@
   <footer>Изменения применяются к контейнеру агентов и сохраняются в его home.</footer>
 </main>
 
+<script src="/ui.js"></script>
 <script>
   const API = "/api/git";
   const $ = (id) => document.getElementById(id);
@@ -201,8 +202,10 @@
   let lastState = {};
 
   async function request(path, opts) {
-    const res = await fetch(API + path, Object.assign({cache: "no-store", headers: {"X-Agentport": "1"}}, opts));
-    return res.json();
+    const res = await agentportApi(API + path, Object.assign({cache: "no-store", headers: {"X-Agentport": "1"}}, opts));
+    const data = await res.json().catch(function () { return {}; });
+    Object.defineProperty(data, "_httpOk", {value: res.ok, enumerable: false});
+    return data;
   }
 
   async function copyText(text, btn) {
@@ -327,12 +330,12 @@
     try {
       const data = await request(path, {method: "POST"});
       if (data.ok === false) {
-        alert(data.error || "Не удалось выполнить действие");
+        if (data._httpOk) agentportSnackbar(data.error || "Не удалось выполнить действие", true);
       } else {
         render(data);
       }
     } catch (e) {
-      alert("Сервис недоступен");
+      /* снекбар уже показан */
     } finally {
       btn.disabled = false;
       refresh();
@@ -360,18 +363,21 @@
     if (!token) { input.focus(); return; }
     btn.disabled = true;
     try {
-      const res = await fetch(API + "/auth/token?provider=" + provider, {
-      headers: {"X-Agentport": "1"},
+      const res = await agentportApi(API + "/auth/token?provider=" + provider, {
         method: "POST",
         cache: "no-store",
-        headers: {"Content-Type": "application/json"},
+        headers: {"X-Agentport": "1", "Content-Type": "application/json"},
         body: JSON.stringify({token})
       });
       const data = await res.json();
-      if (data.ok === false) alert(data.error || "Не удалось войти по токену");
-      else { input.value = ""; render(data); }
+      if (data.ok === false) {
+        if (res.ok) agentportSnackbar(data.error || "Не удалось войти по токену", true);
+      } else {
+        input.value = "";
+        render(data);
+      }
     } catch (e) {
-      alert("Сервис недоступен");
+      /* снекбар уже показан */
     } finally {
       btn.disabled = false;
       refresh();

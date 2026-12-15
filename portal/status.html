@@ -123,6 +123,7 @@
   <footer id="updated">—</footer>
 </main>
 
+<script src="/ui.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const SVC = { desktop: "Рабочий стол", dsh: "DeepSeek Harness", hermes: "Hermes", files: "Файлы", code: "VS Code" };
@@ -178,13 +179,19 @@
     $("updated").textContent = "обновлено " + new Date().toLocaleTimeString();
   }
 
+  let lastError = false;
   async function load() {
     try {
-      const res = await fetch("/api/sys", {cache: "no-store"});
+      const res = await agentportApi("/api/sys", {cache: "no-store"}, {silent: true});
       if (!res.ok) throw new Error();
       render(await res.json());
+      lastError = false;
     } catch (e) {
       $("updated").textContent = "API недоступен";
+      if (!lastError) {
+        agentportSnackbar("Не удалось получить статус сервера", true);
+        lastError = true;
+      }
     }
   }
 

@@ -92,6 +92,7 @@
   </div>
 </main>
 
+<script src="/ui.js"></script>
 <script>
   const API = "/api/clipboard";
   const $ = (id) => document.getElementById(id);
@@ -107,7 +108,7 @@
 
   async function load() {
     try {
-      const res = await fetch(API, {cache: "no-store"});
+      const res = await agentportApi(API, {cache: "no-store"});
       if (!res.ok) throw new Error();
       const data = await res.json();
       $("text").value = data.text || "";
@@ -119,7 +120,7 @@
 
   async function save() {
     try {
-      const res = await fetch(API, {method: "PUT", headers: {"X-Agentport": "1"}, body: $("text").value});
+      const res = await agentportApi(API, {method: "PUT", headers: {"X-Agentport": "1"}, body: $("text").value});
       if (!res.ok) throw new Error();
       flash("Сохранено", true);
     } catch (e) {
