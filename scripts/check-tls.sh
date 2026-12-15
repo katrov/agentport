@@ -8,6 +8,19 @@ if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev
   exec sudo -E bash "$0" "$@"
 fi
 
+if [ -f .env ] && grep -q '^LOCAL_HTTP=1' .env; then
+  APP_PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -1)"; APP_PORT="${APP_PORT:-8080}"
+  echo "Локальный HTTP-режим: TLS, /etc/hosts и CA не используются."
+  code="$(curl -s --resolve "localhost:$APP_PORT:127.0.0.1" -o /dev/null -w '%{http_code}' \
+        --max-time 6 "http://localhost:$APP_PORT/" 2>/dev/null)"
+  if [ -n "$code" ] && [ "$code" != "000" ]; then
+    echo "ok   http://localhost:$APP_PORT: HTTP $code"
+    exit 0
+  fi
+  echo "FAIL http://localhost:$APP_PORT не отвечает"
+  exit 1
+fi
+
 DOMAIN="${1:-agentport.localhost}"
 if [ "$#" -eq 0 ] && [ -f .env ]; then
   _d="$(sed -n 's/^DOMAIN=//p' .env | tail -1)"

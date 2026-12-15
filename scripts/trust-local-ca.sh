@@ -7,6 +7,10 @@ cd "$(dirname "$0")/.." || exit 1
 if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev/null 2>&1; then
   exec sudo -E bash "$0" "$@"
 fi
+if [ -f .env ] && grep -q '^LOCAL_HTTP=1' .env; then
+  echo "Локальный HTTP-режим: сертификат и CA не используются (только 127.0.0.1)."
+  exit 0
+fi
 
 CA_IN=""
 SYSTEM_ONLY=0

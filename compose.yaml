@@ -102,10 +102,6 @@ services:
         max-file: "3"
     mem_limit: 512m
     cpus: "1"
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
     environment:
       DOMAIN: ${DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
@@ -118,8 +114,15 @@ services:
       HERMES_HOST: ${HERMES_HOST}
       CODE_HOST: ${CODE_HOST}
       AUTH_HOST: ${AUTH_HOST}
+      APP_PORT: ${APP_PORT:-8080}
+      CLI_PORT: ${CLI_PORT:-8081}
+      GUI_PORT: ${GUI_PORT:-8082}
+      DSH_PORT: ${DSH_PORT:-8083}
+      FILES_PORT: ${FILES_PORT:-8084}
+      CODE_PORT: ${CODE_PORT:-8085}
+      HERMES_PORT: ${HERMES_PORT:-8086}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - ./portal:/srv/portal:ro
       - caddy_data:/data
       - caddy_config:/config
@@ -296,7 +299,7 @@ services:
     cpus: "2"
     entrypoint: ["/bin/sh", "/opt/hermes-web/entrypoint.sh"]
     environment:
-      HERMES_PUBLIC_URL: https://${HERMES_HOST}
+      HERMES_PUBLIC_URL: ${HERMES_PUBLIC_URL:-https://${HERMES_HOST}}
       HERMES_WEB_USER: agentport
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
     volumes:
@@ -377,8 +380,8 @@ services:
     entrypoint: ["/bin/sh", "/opt/dsh/entrypoint.sh"]
     environment:
       DOMAIN: ${DOMAIN}
-      DSH_PUBLIC_URL: https://${DSH_HOST}
-      DSH_TRUSTED_HOST: ${DSH_HOST}
+      DSH_PUBLIC_URL: ${DSH_PUBLIC_URL:-https://${DSH_HOST}}
+      DSH_TRUSTED_HOST: ${DSH_TRUSTED_HOST:-${DSH_HOST}}
       TZ: ${TZ:-Europe/Moscow}
     volumes:
       - dshhome:/root

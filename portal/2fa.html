@@ -140,8 +140,10 @@
 <script src="/hosts.js"></script>
 <script>
   const hosts = window.AGENTPORT_HOSTS || {};
-  const auth = hosts.auth || location.hostname.replace(/^[^.]+\./, "");
-  document.getElementById("auth-link").href = "https://" + auth + "/";
+  const auth = hosts.auth || "";
+  const authLink = document.getElementById("auth-link");
+  if (auth) authLink.href = auth.replace(/\/$/, "") + "/";
+  else authLink.hidden = true;
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>

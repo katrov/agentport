@@ -9,6 +9,16 @@ cd "$(dirname "$0")/.." || exit 1
 get() { sed -n "s/^$1=//p" .env | tail -1; }
 DOMAIN="$(get DOMAIN)"
 AUTH="$(get AUTH_HOST)"; AUTH="${AUTH:-auth.$DOMAIN}"
+LOCAL_HTTP="$(get LOCAL_HTTP)"
+if [ "$LOCAL_HTTP" = 1 ]; then
+  APP_PORT="$(get APP_PORT)"; APP_PORT="${APP_PORT:-8080}"
+  echo "LOCAL_HTTP=1: Authelia и вход не используются (только 127.0.0.1)."
+  if curl -s --resolve "localhost:$APP_PORT:127.0.0.1" -o /dev/null -w 'portal HTTP %{http_code}\n' "http://localhost:$APP_PORT/" 2>/dev/null; then
+    exit 0
+  fi
+  echo "FAIL: http://localhost:$APP_PORT не отвечает" >&2
+  exit 1
+fi
 echo "AUTH_HOST=$AUTH  TWO_FACTOR=$(get TWO_FACTOR)"
 echo "--- контейнеры ---"
 docker compose ps caddy auth-proxy authelia 2>/dev/null || true

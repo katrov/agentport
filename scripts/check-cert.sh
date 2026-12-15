@@ -30,6 +30,10 @@ if [ "$(id -u)" -ne 0 ] && [ -f .env ] && [ ! -r .env ] && command -v sudo >/dev
 fi
 
 get() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1; }
+if [ "$(get LOCAL_HTTP)" = 1 ]; then
+  echo "Локальный HTTP-режим: сертификат не используется (только 127.0.0.1)."
+  exit 0
+fi
 HOST="${DOMAIN:-$(get APP_HOST)}"
 [ -n "$HOST" ] || HOST="$(get DOMAIN)"
 [ -n "$HOST" ] || HOST="agentport.localhost"

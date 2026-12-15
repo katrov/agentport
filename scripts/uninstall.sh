@@ -42,6 +42,7 @@ TARGET_HOME="$(agentport_uid_home "$TARGET_USER" 2>/dev/null || true)"
 [ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME"
 
 DOMAIN="$(get DOMAIN)"
+LOCAL_HTTP="$(get LOCAL_HTTP)"
 APP_HOST="$(get APP_HOST)"; APP_HOST="${APP_HOST:-${DOMAIN:-agentport.localhost}}"
 CLI_HOST="$(get CLI_HOST)"; GUI_HOST="$(get GUI_HOST)"
 DSH_HOST="$(get DSH_HOST)"; FILES_HOST="$(get FILES_HOST)"
@@ -53,8 +54,12 @@ say "agentport: $REPO (проект $PROJECT)"
 say "Будет удалено:"
 say "  - контейнеры, сети и named volume'ы проекта"
 say "  - образы agentport-* и ghcr.io/katrov/agentport/*"
-say "  - записи agentport в /etc/hosts (маркеры и хосты)"
-say "  - локальный CA из system trust и NSS"
+if [ "$LOCAL_HTTP" = 1 ]; then
+  say "  - локальный HTTP-режим: записи agentport в /etc/hosts не затрагиваются"
+else
+  say "  - записи agentport в /etc/hosts (маркеры и хосты)"
+fi
+say "  - локальный CA из system trust и NSS (если устанавливался)"
 say "  - .env, authelia-конфиги/БД, portal/hosts.js, tools.conf, caddy-root.crt"
 [ "$KEEP_BACKUPS" = 1 ] || say "  - backups/"
 [ "$PURGE_REPO" = 1 ] && say "  - КАТАЛОГ $REPO"
@@ -91,12 +96,15 @@ fi
 if [ -f /etc/hosts ] && grep -q '# agentport local begin' /etc/hosts 2>/dev/null; then
   run agentport_sed_i '/^# agentport local begin$/,/^# agentport local end$/d' /etc/hosts
 fi
-for h in "$APP_HOST" "$CLI_HOST" "$GUI_HOST" "$DSH_HOST" "$FILES_HOST" "$HERMES_HOST" "$CODE_HOST" "$AUTH_HOST"; do
-  [ -n "$h" ] || continue
-  if grep -qE "[[:space:]]$h\$" /etc/hosts 2>/dev/null; then
-    run agentport_sed_i "\|[[:space:]]$h\$|d" /etc/hosts
-  fi
-done
+if [ "$LOCAL_HTTP" != 1 ]; then
+  for h in "$APP_HOST" "$CLI_HOST" "$GUI_HOST" "$DSH_HOST" "$FILES_HOST" "$HERMES_HOST" "$CODE_HOST" "$AUTH_HOST"; do
+    [ -n "$h" ] || continue
+    [ "$h" = "localhost" ] && continue
+    if grep -qE "[[:space:]]$h\$" /etc/hosts 2>/dev/null; then
+      run agentport_sed_i "\|[[:space:]]$h\$|d" /etc/hosts
+    fi
+  done
+fi
 
 # 4. локальный CA
 if [ "$KEEP_CA" != 1 ]; then

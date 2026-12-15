@@ -5,7 +5,10 @@ on:
     paths:
       - "portal/**"
       - "compose.yaml"
+      - "compose.public.yaml"
+      - "compose.localhost.yaml"
       - "Caddyfile"
+      - "Caddyfile.localhost"
       - "sessions/**"
       - "power/**"
       - "git/**"
@@ -41,6 +44,7 @@ jobs:
           TZ=UTC
           LOCAL=1
           CADDY_GLOBAL=local_certs
+          COMPOSE_FILE=compose.yaml:compose.public.yaml
           TWO_FACTOR=0
           GUI=0
           HERMES=0

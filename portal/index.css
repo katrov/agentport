@@ -641,6 +641,7 @@
     display: flex; align-items: center; justify-content: center;
     background: rgba(0,0,0,.6); padding: 20px;
   }
+  .ws-modal[hidden] { display: none !important; }
   .ws-modal__box {
     width: min(900px, 100%); max-height: 80vh;
     display: flex; flex-direction: column;

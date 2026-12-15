@@ -1,24 +1,28 @@
 const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const h = location.hostname;
     const base = h.startsWith("app.") ? h.slice(4) : h;
+    const scheme = location.protocol;
+    const port = location.port ? ":" + location.port : "";
+    const origin = (name) => scheme + "//" + name + "." + base + port;
     return {
-      app: h,
-      cli: "cli." + base,
-      gui: "gui." + base,
-      dsh: "dsh." + base,
-      files: "files." + base,
-      hermes: "hermes." + base,
-      code: "code." + base,
-      auth: "auth." + base
+      app: scheme + "//" + h + port,
+      cli: origin("cli"),
+      gui: origin("gui"),
+      dsh: origin("dsh"),
+      files: origin("files"),
+      hermes: origin("hermes"),
+      code: origin("code"),
+      auth: origin("auth")
     };
   })();
 
   const guiEnabled = HOSTS.guiEnabled !== 0;
   const hermesEnabled = HOSTS.hermesEnabled !== 0;
 
-  const origin = location.protocol + "//";
-  const port = location.port ? ":" + location.port : "";
-  const url = (name) => origin + HOSTS[name] + port + "/";
+  const url = (name) => {
+    const base = HOSTS[name];
+    return base ? String(base).replace(/\/$/, "") + "/" : "";
+  };
   const cliBase = url("cli");
   const guiBase = url("gui");
   const authBase = url("auth");

@@ -17,7 +17,7 @@ fi
 #   bash scripts/setup-wizard.sh
 #
 # Заполняет: DOMAIN, ACME_EMAIL, ADMIN_USER, ADMIN_PASSWORD, TZ,
-# CADDY_GLOBAL, GUI, LOCAL. При WIZARD_APPLY=1 пишет tools.conf.
+# CADDY_GLOBAL, GUI, LOCAL, LOCAL_HTTP. При WIZARD_APPLY=1 пишет tools.conf.
 
 # ---------- палитра ----------
 if [ -t 1 ]; then
@@ -266,21 +266,30 @@ run_wizard() {
   local mode def_domain def_email
   mode=$(_ask_choice "Как будет доступен портал?" "${WIZARD_DEFAULT_MODE:-1}" \
     "Публичный домен (Let's Encrypt)" \
-    "Только этот компьютер (agentport.localhost + локальный CA)" \
+    "Только этот компьютер (http://localhost, без сертификатов)" \
     "Локальная сеть (свой домен + локальный CA)")
   case "$mode" in
-    *компьютер*) LOCAL=1; CADDY_GLOBAL="local_certs"; def_domain="agentport.localhost"; def_email="admin@agentport.localhost" ;;
-    *сеть*)      LOCAL=1; CADDY_GLOBAL="local_certs"; def_domain="agentport.lan";       def_email="admin@agentport.localhost" ;;
-    *)           LOCAL=0; CADDY_GLOBAL="";             def_domain="agentport.example.com"; def_email="me@example.com" ;;
+    *компьютер*) LOCAL=1; LOCAL_HTTP=1; CADDY_GLOBAL="";             def_domain="localhost";             def_email="admin@agentport.localhost" ;;
+    *сеть*)      LOCAL=1; LOCAL_HTTP=0; CADDY_GLOBAL="local_certs"; def_domain="agentport.lan";       def_email="admin@agentport.localhost" ;;
+    *)           LOCAL=0; LOCAL_HTTP=0; CADDY_GLOBAL="";             def_domain="agentport.example.com"; def_email="me@example.com" ;;
   esac
 
-  DOMAIN=$(_ask "Домен" "${DOMAIN:-$def_domain}")
-  ACME_EMAIL=$(_ask "Email (Let's Encrypt / уведомления)" "${ACME_EMAIL:-$def_email}")
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    DOMAIN=localhost
+    ACME_EMAIL="${ACME_EMAIL:-admin@agentport.localhost}"
+    _dim "Локальный HTTP-режим: портал на http://localhost:${APP_PORT:-8080}, без сертификатов и входа."
+  else
+    DOMAIN=$(_ask "Домен" "${DOMAIN:-$def_domain}")
+    ACME_EMAIL=$(_ask "Email (Let's Encrypt / уведомления)" "${ACME_EMAIL:-$def_email}")
+  fi
   SSH_PORT=$(_ask "Порт SSH (для Cursor Remote SSH)" "${SSH_PORT:-2222}")
 
   # 3. сертификат
   _section "Сертификат"
-  if [ "$CADDY_GLOBAL" = "local_certs" ]; then
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    TRUST_CA=0
+    _ok "Локальный режим: HTTP на localhost — сертификат не нужен."
+  elif [ "$CADDY_GLOBAL" = "local_certs" ]; then
     if _ask_yn "Установить локальный CA в браузеры этой машины?" y; then
       TRUST_CA=1
     else
@@ -300,9 +309,16 @@ run_wizard() {
 
   # 5. администратор
   _section "Администратор"
-  ADMIN_USER=$(_ask "Логин администратора" "${ADMIN_USER:-admin}")
-  ADMIN_PASSWORD=$(_ask_secret)
-  if _ask_yn "Включить 2FA (TOTP)?" y; then TWO_FACTOR=1; else TWO_FACTOR=0; fi
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    ADMIN_USER="${ADMIN_USER:-admin}"
+    [ -n "${ADMIN_PASSWORD:-}" ] || ADMIN_PASSWORD="$(openssl rand -hex 16 2>/dev/null || printf 'local-%s' "$RANDOM$RANDOM")"
+    TWO_FACTOR=0
+    _dim "Вход и 2FA в этом режиме не используются: доступ только с этого компьютера."
+  else
+    ADMIN_USER=$(_ask "Логин администратора" "${ADMIN_USER:-admin}")
+    ADMIN_PASSWORD=$(_ask_secret)
+    if _ask_yn "Включить 2FA (TOTP)?" y; then TWO_FACTOR=1; else TWO_FACTOR=0; fi
+  fi
 
   # 6. GUI
   _section "GUI-рабочий стол"
@@ -335,8 +351,10 @@ run_wizard() {
 
 wizard_summary() {
   local mode_label
-  if [ "${LOCAL:-0}" = 1 ]; then
-    if [ "$DOMAIN" = "agentport.localhost" ]; then mode_label="локально (localhost)"; else mode_label="локальная сеть"; fi
+  if [ "${LOCAL_HTTP:-0}" = 1 ]; then
+    mode_label="локально (HTTP, без входа)"
+  elif [ "${LOCAL:-0}" = 1 ]; then
+    mode_label="локальная сеть"
   else
     mode_label="публичный домен"
   fi
@@ -345,18 +363,24 @@ wizard_summary() {
   _hr
   printf '  %s▮ Итог%s\n' "$_A$_B" "$_R"
   _say "    ${_D}Режим${_R}      ${_C}${mode_label}${_R}"
-  _say "    ${_D}Домен${_R}      ${_A}${DOMAIN}${_R}"
-  _say "    ${_D}Email${_R}      ${_A}${ACME_EMAIL}${_R}"
-  _say "    ${_D}TZ${_R}         ${_O}${TZ}${_R}"
-  _say "    ${_D}Логин${_R}      ${_B}${ADMIN_USER}${_R}"
-  _say "    ${_D}2FA${_R}        ${_G}$([ "${TWO_FACTOR:-1}" = 1 ] && echo "TOTP включён" || echo "выключен (только пароль)")${_R}"
-  if [ "${CADDY_GLOBAL:-}" = "local_certs" ] && [ "${TRUST_CA:-1}" = 1 ]; then
-    _say "    ${_D}Сертификат${_R} ${_L}локальный CA: установить сейчас${_R}"
-  elif [ "${CADDY_GLOBAL:-}" = "local_certs" ]; then
-    _say "    ${_D}Сертификат${_R} ${_L}локальный CA: не устанавливать (клиент)${_R}"
+  if [ "${LOCAL_HTTP:-0}" = 1 ]; then
+    _say "    ${_D}Порталы${_R}    ${_L}http://localhost:${APP_PORT:-8080} / :${CLI_PORT:-8081} / :${GUI_PORT:-8082} / :${DSH_PORT:-8083}${_R}"
+    _say "    ${_D}Доступ${_R}     ${_L}только 127.0.0.1, без входа и 2FA${_R}"
+    _say "    ${_D}Сертификат${_R} ${_L}не нужен (HTTP)${_R}"
   else
-    _say "    ${_D}Сертификат${_R} ${_L}Let's Encrypt (CA не нужен)${_R}"
+    _say "    ${_D}Домен${_R}      ${_A}${DOMAIN}${_R}"
+    _say "    ${_D}Email${_R}      ${_A}${ACME_EMAIL}${_R}"
+    _say "    ${_D}Логин${_R}      ${_B}${ADMIN_USER}${_R}"
+    _say "    ${_D}2FA${_R}        ${_G}$([ "${TWO_FACTOR:-1}" = 1 ] && echo "TOTP включён" || echo "выключен (только пароль)")${_R}"
+    if [ "${CADDY_GLOBAL:-}" = "local_certs" ] && [ "${TRUST_CA:-1}" = 1 ]; then
+      _say "    ${_D}Сертификат${_R} ${_L}локальный CA: установить сейчас${_R}"
+    elif [ "${CADDY_GLOBAL:-}" = "local_certs" ]; then
+      _say "    ${_D}Сертификат${_R} ${_L}локальный CA: не устанавливать (клиент)${_R}"
+    else
+      _say "    ${_D}Сертификат${_R} ${_L}Let's Encrypt (CA не нужен)${_R}"
+    fi
   fi
+  _say "    ${_D}TZ${_R}         ${_O}${TZ}${_R}"
   if [ "${GUI:-0}" = 1 ]; then
     _say "    ${_D}GUI${_R}        ${_G}да (Cursor + Antigravity)${_R}"
   else
@@ -370,7 +394,11 @@ wizard_summary() {
   fi
   _say "    ${_D}Ресурсы${_R}    ${_O}shell ${SHELL_MEM:-—}/${SHELL_CPUS:-—} CPU, стол ${DESKTOP_MEM:-—}/${DESKTOP_CPUS:-—} CPU${_R}"
   _say "    ${_D}SSH${_R}        ${_L}${SSH_PORT:-2222}${_R}"
-  _say "    ${_D}Хосты${_R}      ${_L}cli/gui/dsh/files/hermes/code/auth.*${_R}"
+  if [ "${LOCAL_HTTP:-0}" = 1 ]; then
+    _say "    ${_D}Хосты${_R}      ${_L}localhost:${APP_PORT:-8080}/${CLI_PORT:-8081}/${GUI_PORT:-8082}/${DSH_PORT:-8083}/${FILES_PORT:-8084}/${CODE_PORT:-8085}/${HERMES_PORT:-8086}${_R}"
+  else
+    _say "    ${_D}Хосты${_R}      ${_L}cli/gui/dsh/files/hermes/code/auth.*${_R}"
+  fi
   _hr
 }
 
@@ -384,7 +412,7 @@ wizard_confirm() {
 
 # ---------- запуск напрямую = предпросмотр ----------
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  export LOCAL=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
+  export LOCAL=0 LOCAL_HTTP=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
   export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222" WITH_IDES="1"
   export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2" TWO_FACTOR="1"
   run_wizard

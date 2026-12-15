@@ -1,0 +1,104 @@
+# Локальный режим: HTTP на localhost-портах, без TLS и Authelia.
+# Порты публикуются только на 127.0.0.1 (compose.localhost.yaml).
+# Вход не используется: режим рассчитан на один компьютер.
+{
+	email {$ACME_EMAIL}
+}
+
+(secure) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+}
+
+# портал выбора инструментов
+http://:{$APP_PORT} {
+	import secure
+	request_body {
+		max_size 25MB
+	}
+	handle /api/power* {
+		reverse_proxy power:8093
+	}
+	handle /api/env* {
+		reverse_proxy power:8093
+	}
+	handle /api/projects* {
+		reverse_proxy shell:8095
+	}
+	handle /api/sessions* {
+		reverse_proxy shell:8092
+	}
+	handle /api/git* {
+		reverse_proxy shell:8094
+	}
+	handle {
+		encode zstd gzip
+		root * /srv/portal
+		file_server
+	}
+}
+
+# CLI: терминал, ?arg=<инструмент>
+http://:{$CLI_PORT} {
+	import secure
+	header -X-Frame-Options
+	header -Content-Security-Policy
+	reverse_proxy shell:7681
+}
+
+# DSH web: шлюз входа по токену, дальше — сам интерфейс
+http://:{$DSH_PORT} {
+	import secure
+	header -X-Frame-Options
+	header -Content-Security-Policy
+
+	@gate path /go
+	handle @gate {
+		reverse_proxy dsh:8091
+	}
+	handle {
+		reverse_proxy dsh:3080
+	}
+}
+
+# GUI: удалённый рабочий стол + запуск конкретного приложения
+http://:{$GUI_PORT} {
+	import secure
+	header -X-Frame-Options
+	header -Content-Security-Policy
+
+	@launch path /launch
+	handle @launch {
+		reverse_proxy desktop:8090
+	}
+	handle {
+		reverse_proxy desktop:3000
+	}
+}
+
+# файловый менеджер над тем же volume, что видят агенты
+http://:{$FILES_PORT} {
+	import secure
+	header -X-Frame-Options
+	header -Content-Security-Policy
+	encode zstd gzip
+	reverse_proxy files:5000
+}
+
+# Hermes Webapp (браузерный рабочий стол агента)
+http://:{$CODE_PORT} {
+	import secure
+	header -X-Frame-Options
+	header -Content-Security-Policy
+	reverse_proxy code:3000
+}
+
+http://:{$HERMES_PORT} {
+	import secure
+	header -X-Frame-Options
+	header -Content-Security-Policy
+	reverse_proxy hermes:9120
+}

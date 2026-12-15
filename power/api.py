@@ -56,9 +56,18 @@ ENV_FIELDS = {
     "SLEEP_SERVICES": ("Сервисы автосна", False, r"^[a-z0-9_,-]*$"),
     "HERMES_WEB_PASSWORD": ("Пароль Hermes", True, r"^.{8,}$"),
     "GLM_API_KEY": ("Z.ai API key", True, r"^.{0,300}$"),
+    "APP_PORT": ("Порт портала (localhost)", False, r"^[0-9]{2,5}$"),
+    "CLI_PORT": ("Порт CLI (localhost)", False, r"^[0-9]{2,5}$"),
+    "GUI_PORT": ("Порт GUI (localhost)", False, r"^[0-9]{2,5}$"),
+    "DSH_PORT": ("Порт DSH (localhost)", False, r"^[0-9]{2,5}$"),
+    "FILES_PORT": ("Порт файлов (localhost)", False, r"^[0-9]{2,5}$"),
+    "CODE_PORT": ("Порт VS Code (localhost)", False, r"^[0-9]{2,5}$"),
+    "HERMES_PORT": ("Порт Hermes (localhost)", False, r"^[0-9]{2,5}$"),
 }
 ENV_READONLY = ["APP_HOST", "CLI_HOST", "GUI_HOST", "DSH_HOST", "FILES_HOST",
-                "HERMES_HOST", "CODE_HOST", "AUTH_HOST", "AGENTPORT_REPO_PATH"]
+                "HERMES_HOST", "CODE_HOST", "AUTH_HOST", "AGENTPORT_REPO_PATH",
+                "LOCAL_HTTP", "COMPOSE_FILE", "CADDYFILE",
+                "DSH_PUBLIC_URL", "DSH_TRUSTED_HOST", "HERMES_PUBLIC_URL"]
 
 
 def read_env():
@@ -152,7 +161,12 @@ def apply_env():
     if hermes:
         services.append("hermes")
     base = ["docker", "compose", "--project-directory", REPO,
-            "--project-name", PROJECT, "-f", COMPOSE_FILE]
+            "--project-name", PROJECT]
+    for compose_file in (values.get("COMPOSE_FILE") or "compose.yaml").split(":"):
+        if not compose_file:
+            continue
+        path = compose_file if os.path.isabs(compose_file) else os.path.join(REPO, compose_file)
+        base += ["-f", path]
     profiles = []
     if gui:
         profiles += ["--profile", "gui"]

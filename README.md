@@ -198,8 +198,9 @@ Authelia проверяет пользователя до того, как за�
 ## Требования
 
 - Linux x86_64 с Docker и compose v2 (`./start.sh` поставит их сам; готовые образы — из GHCR);
-- домен (портал — сам `DOMAIN`, сервисы — его поддомены);
-- открытые 80/443;
+- домен (портал — сам `DOMAIN`, сервисы — его поддомены) и открытые 80/443 —
+  для публичного режима и режима локальной сети; локальный режим `--local`
+  работает без домена, TLS и входа на `http://localhost:<порт>`;
 - 8 ГБ RAM (GUI + IDE), 2 vCPU, ~50 ГБ диска (образы крупные: агенты и Electron-IDE);
 - для GUI-части — только x86_64: .deb Cursor и Antigravity под ARM нет.
 
@@ -346,6 +347,7 @@ DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./in
 ### Что проверяется до старта
 
 - свободны ли 80/443;
+- в локальном HTTP-режиме — свободны ли выбранные порты на `127.0.0.1`;
 - резолвится ли `DOMAIN`;
 - синхронизировано ли время (важно для TOTP);
 - хватает ли RAM и диска;
@@ -469,26 +471,35 @@ sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
 
 Режим сам:
 
-- выбирает домен `agentport.localhost`;
-- включает локальный CA Caddy (`CADDY_GLOBAL=local_certs`);
-- прописывает имена в `/etc/hosts`;
-- устанавливает корневой CA в системное хранилище, NSS (Chrome/Chromium) и профили Firefox;
-- поднимает стек.
+- выбирает свободный блок портов `localhost` (обычно `8080–8086`);
+- поднимает Caddy по HTTP и публикует порты только на `127.0.0.1`;
+- не запускает TLS, локальный CA, `/etc/hosts` и вход Authelia;
+- поднимает остальные контейнеры стека.
 
-После установки открой `https://agentport.localhost` — предупреждения о
-сертификате не будет. Если браузер был открыт, перезапусти его.
+После установки открой `http://localhost:8080` (порт может быть другим —
+установщик печатает итоговые адреса). Порты по умолчанию:
 
-Если сертификат всё равно не принят: `install.sh` пишет «CA НЕ установлен» —
-закрой Chrome/Firefox и повтори
-`./scripts/trust-local-ca.sh agentport.localhost` (NSS ставится от пользователя;
-sudo скрипт спросит сам — только для системного CA и `/etc/hosts`). Совсем без
-sudo: `AGENTPORT_NO_SUDO=1 ./scripts/trust-local-ca.sh agentport.localhost`. Для Chrome нужен
-`certutil` (пакет `nss` на Arch, `libnss3-tools` на Debian/Ubuntu) — скрипт
-пытается поставить его сам и проверяет, что CA реально попал в NSS.
+| Сервис | Порт |
+|---|---|
+| портал | `8080` |
+| CLI | `8081` |
+| GUI | `8082` |
+| DSH | `8083` |
+| файлы | `8084` |
+| VS Code | `8085` |
+| Hermes | `8086` |
 
-На Ubuntu: для Chrome/Chromium — `~/.pki/nssdb` и обязательный перезапуск
-браузера; для Firefox из snap — запусти его один раз (создать профиль), закрой
-и повтори скрипт, он добавит CA и в `~/snap/firefox/...`.
+Порты можно поменять в `.env` (`APP_PORT`, `CLI_PORT`, `GUI_PORT`, `DSH_PORT`,
+`FILES_PORT`, `CODE_PORT`, `HERMES_PORT`), затем выполни
+`./scripts/migrate.sh` и `./update.sh`. Для ручного запуска:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.localhost.yaml docker compose up -d
+```
+
+**Важно:** локальный HTTP-режим работает без логина и 2FA. Он доступен только
+с этой машины через `127.0.0.1`; не публикуй эти порты в сеть. Если нужен вход
+через Authelia, используй публичный домен или режим локальной сети ниже.
 
 GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол и IDE не
 собираются, и портал не показывает их плитки. Включить:
@@ -496,13 +507,8 @@ GUI по умолчанию не устанавливается: без `--with-
 `GUI=1` в `.env`, `docker compose --profile gui up -d desktop` (готовый образ;
 `--build` — если собираешь сам), затем `./scripts/migrate.sh`.
 
-Если стек поднимали вручную (`docker compose up`) без `install.sh`, hosts и CA
-не настроены — выполни `./scripts/trust-local-ca.sh agentport.localhost`
-(или `make trust-ca`; sudo скрипт запросит сам). Проверить всё сразу: `make check-tls` (hosts, системный
-CA, NSS, HTTPS без `-k`).
-
-Автоматическая установка CA поддерживается на Linux (Debian/Ubuntu, Arch,
-RHEL/Fedora). Проект рассчитан на Linux.
+Проверить локальный режим: `make check-auth` (для `LOCAL_HTTP=1` проверяет
+HTTP-портал) или `make doctor`.
 
 ## Cursor Remote SSH
 
@@ -524,8 +530,11 @@ RHEL/Fedora). Проект рассчитан на Linux.
 2. Подними shell с SSH-портом:
 
    ```sh
-   docker compose -f compose.yaml -f compose.ssh.yaml up -d shell
+   docker compose -f compose.yaml -f compose.public.yaml -f compose.ssh.yaml up -d shell
    ```
+
+   В локальном HTTP-режиме вместо `compose.public.yaml` укажи
+   `compose.localhost.yaml`.
 
 3. Проверь вход:
 
@@ -544,9 +553,10 @@ SSH работает только по ключам, пароль отключё
 Чтобы `update.sh` не пересоздал shell без SSH-порта, экспортируй:
 
 ```sh
-export COMPOSE_FILE=compose.yaml:compose.ssh.yaml
+export COMPOSE_FILE=compose.yaml:compose.public.yaml:compose.ssh.yaml
 ```
 
+(для локального режима — `compose.localhost.yaml` вместо `compose.public.yaml`)
 или запускай update с тем же `-f`. Host-ключи
 лежат в volume `agenthome` и переживают пересоздание контейнера.
 
@@ -974,7 +984,10 @@ open-url https://github.com/katrov/agentport
 
 ```
 Caddyfile              маршруты и TLS
+Caddyfile.localhost    HTTP-маршруты локального режима (без Authelia)
 compose.yaml           сервисы
+compose.public.yaml    публикация 80/443
+compose.localhost.yaml публикация localhost-портов на 127.0.0.1
 Dockerfile             multi-stage: base / shell / shell-hermes
 tools.conf             какие агенты собирать
 initial.sh             подготовка чистого хоста
@@ -1058,7 +1071,7 @@ agentport watch                                 # SSE-поток статусо�
 - **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
 - **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
 - **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
-- **`gui.agentport.localhost refused to connect`** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
+- **`gui.DOMAIN refused to connect` (в локальном HTTP-режиме — `localhost:GUI_PORT`)** — рабочий стол не установлен или остановлен. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал плитки GUI не показывает.
 - **GUI не встраивается в workspace** — iframe не даёт принять предупреждение о сертификате. Сначала «Сертификат (локальный CA)», `make check-cert`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов. Либо открой сервис кнопкой «↗ В новой вкладке».
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.

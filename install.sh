@@ -22,7 +22,8 @@ cd "$(dirname "$0")"
 
 [ -f tools.conf ] || cp tools.conf.example tools.conf 2>/dev/null || true
 
-LOCAL=0
+LOCAL="${LOCAL:-0}"
+LOCAL_HTTP="${LOCAL_HTTP:-0}"
 UPGRADE=0
 GUI="${GUI:-0}"
 NO_WIZARD=0
@@ -30,9 +31,16 @@ DRY_RUN=0
 ASSUME_YES=0
 BUILD=0
 HERMES="${HERMES:-0}"
+if [ -n "${APP_PORT:-}" ] || [ -n "${CLI_PORT:-}" ] || [ -n "${GUI_PORT:-}" ] \
+   || [ -n "${DSH_PORT:-}" ] || [ -n "${FILES_PORT:-}" ] || [ -n "${CODE_PORT:-}" ] \
+   || [ -n "${HERMES_PORT:-}" ]; then
+  LOCAL_PORTS_CUSTOM=1
+else
+  LOCAL_PORTS_CUSTOM=0
+fi
 for arg in "$@"; do
   case "$arg" in
-    --local) LOCAL=1 ;;
+    --local) LOCAL=1; LOCAL_HTTP=1 ;;
     --with-gui) GUI=1 ;;
     --without-gui) GUI=0 ;;
     --with-hermes) HERMES=1 ;;
@@ -84,6 +92,13 @@ SHELL_MEM="${SHELL_MEM:-6g}"
 SHELL_CPUS="${SHELL_CPUS:-4}"
 DESKTOP_MEM="${DESKTOP_MEM:-5g}"
 DESKTOP_CPUS="${DESKTOP_CPUS:-2}"
+APP_PORT="${APP_PORT:-8080}"
+CLI_PORT="${CLI_PORT:-8081}"
+GUI_PORT="${GUI_PORT:-8082}"
+DSH_PORT="${DSH_PORT:-8083}"
+FILES_PORT="${FILES_PORT:-8084}"
+CODE_PORT="${CODE_PORT:-8085}"
+HERMES_PORT="${HERMES_PORT:-8086}"
 
 INTERACTIVE=0
 if [ "$NO_WIZARD" != 1 ] && [ "${AGENTPORT_NONINTERACTIVE:-0}" != 1 ] && [ -t 0 ] && [ -t 1 ]; then
@@ -121,12 +136,16 @@ if [ "$INTERACTIVE" = 1 ]; then
   run_wizard
   export WIZARD_APPLY=0
 else
-  if [ "$LOCAL" = 1 ]; then
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    DOMAIN="${DOMAIN:-localhost}"
+    ACME_EMAIL="${ACME_EMAIL:-admin@agentport.localhost}"
+    CADDY_GLOBAL=""
+  elif [ "$LOCAL" = 1 ]; then
     DOMAIN="${DOMAIN:-agentport.localhost}"
     ACME_EMAIL="${ACME_EMAIL:-admin@agentport.localhost}"
     CADDY_GLOBAL="local_certs"
   fi
-  if [ -z "$DOMAIN" ] || [ -z "$ACME_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
+  if [ "$LOCAL_HTTP" != 1 ] && { [ -z "$DOMAIN" ] || [ -z "$ACME_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; }; then
     echo "Неинтерактивный режим: задай DOMAIN, ACME_EMAIL и ADMIN_PASSWORD (или запусти ./install.sh в терминале)."
     exit 1
   fi
@@ -140,26 +159,134 @@ if [ "$DRY_RUN" != 1 ]; then
   command -v jq >/dev/null 2>&1 || echo "Предупреждение: jq не найден — backup/restore не будут работать."
 fi
 
-[ -n "$ADMIN_PASSWORD" ] || { echo "Пустой пароль не годится"; exit 1; }
-
-DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"; DOMAIN="${DOMAIN%.}"
-DOMAIN="${DOMAIN,,}"
-if ! [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
-  echo "Некорректный домен: $DOMAIN"
-  exit 1
-fi
-if [ "$LOCAL" != 1 ]; then
-  case "$ACME_EMAIL" in *@*.*) ;; *) echo "Некорректный email: $ACME_EMAIL"; exit 1 ;; esac
+if [ "$LOCAL_HTTP" = 1 ]; then
+  [ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD="$(openssl rand -hex 16 2>/dev/null || printf 'local-%s' "$RANDOM$RANDOM")"
+else
+  [ -n "$ADMIN_PASSWORD" ] || { echo "Пустой пароль не годится"; exit 1; }
 fi
 
-APP_HOST="${APP_HOST:-$DOMAIN}"
-CLI_HOST="${CLI_HOST:-cli.$DOMAIN}"
-GUI_HOST="${GUI_HOST:-gui.$DOMAIN}"
-DSH_HOST="${DSH_HOST:-dsh.$DOMAIN}"
-FILES_HOST="${FILES_HOST:-files.$DOMAIN}"
-HERMES_HOST="${HERMES_HOST:-hermes.$DOMAIN}"
-CODE_HOST="${CODE_HOST:-code.$DOMAIN}"
-AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
+if [ "$LOCAL_HTTP" = 1 ]; then
+  DOMAIN=localhost
+  [ -n "$ACME_EMAIL" ] || ACME_EMAIL="admin@agentport.localhost"
+  CADDY_GLOBAL=""
+else
+  DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"; DOMAIN="${DOMAIN%.}"
+  DOMAIN="${DOMAIN,,}"
+  if ! [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
+    echo "Некорректный домен: $DOMAIN"
+    exit 1
+  fi
+  if [ "$LOCAL" != 1 ]; then
+    case "$ACME_EMAIL" in *@*.*) ;; *) echo "Некорректный email: $ACME_EMAIL"; exit 1 ;; esac
+  fi
+fi
+
+if [ "$LOCAL_HTTP" = 1 ]; then
+  APP_HOST=localhost
+  CLI_HOST=localhost
+  GUI_HOST=localhost
+  DSH_HOST=localhost
+  FILES_HOST=localhost
+  HERMES_HOST=localhost
+  CODE_HOST=localhost
+  AUTH_HOST=localhost
+else
+  APP_HOST="${APP_HOST:-$DOMAIN}"
+  CLI_HOST="${CLI_HOST:-cli.$DOMAIN}"
+  GUI_HOST="${GUI_HOST:-gui.$DOMAIN}"
+  DSH_HOST="${DSH_HOST:-dsh.$DOMAIN}"
+  FILES_HOST="${FILES_HOST:-files.$DOMAIN}"
+  HERMES_HOST="${HERMES_HOST:-hermes.$DOMAIN}"
+  CODE_HOST="${CODE_HOST:-code.$DOMAIN}"
+  AUTH_HOST="${AUTH_HOST:-auth.$DOMAIN}"
+fi
+
+if [ "$LOCAL_HTTP" = 1 ]; then
+  for _port in "$APP_PORT" "$CLI_PORT" "$GUI_PORT" "$DSH_PORT" "$FILES_PORT" "$CODE_PORT" "$HERMES_PORT"; do
+    case "$_port" in
+      ''|*[!0-9]*) echo "Некорректный локальный порт: $_port"; exit 1 ;;
+    esac
+    if [ "$_port" -lt 1 ] || [ "$_port" -gt 65535 ]; then
+      echo "Некорректный локальный порт: $_port"; exit 1
+    fi
+  done
+  if [ "$(printf '%s\n' "$APP_PORT" "$CLI_PORT" "$GUI_PORT" "$DSH_PORT" "$FILES_PORT" "$CODE_PORT" "$HERMES_PORT" | sort -u | wc -l)" -ne 7 ]; then
+    echo "Локальные порты должны быть разными."
+    exit 1
+  fi
+
+  port_busy() {
+    ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"
+  }
+  if [ "$LOCAL_PORTS_CUSTOM" = 0 ] && command -v ss >/dev/null 2>&1; then
+    _base=8080
+    while [ "$_base" -le 65000 ]; do
+      _busy=0
+      for _offset in 0 1 2 3 4 5 6; do
+        if port_busy "$((_base + _offset))"; then _busy=1; break; fi
+      done
+      [ "$_busy" = 0 ] && break
+      _base=$((_base + 10))
+    done
+    APP_PORT=$_base
+    CLI_PORT=$((_base + 1))
+    GUI_PORT=$((_base + 2))
+    DSH_PORT=$((_base + 3))
+    FILES_PORT=$((_base + 4))
+    CODE_PORT=$((_base + 5))
+    HERMES_PORT=$((_base + 6))
+  fi
+fi
+
+if [ "$LOCAL_HTTP" = 1 ]; then
+  APP_URL="http://localhost:$APP_PORT"
+  CLI_URL="http://localhost:$CLI_PORT"
+  GUI_URL="http://localhost:$GUI_PORT"
+  DSH_URL="http://localhost:$DSH_PORT"
+  FILES_URL="http://localhost:$FILES_PORT"
+  CODE_URL="http://localhost:$CODE_PORT"
+  HERMES_URL="http://localhost:$HERMES_PORT"
+  AUTH_URL=""
+  DSH_TRUSTED_HOST=localhost
+  COMPOSE_FILE=compose.yaml:compose.localhost.yaml
+  CADDYFILE=Caddyfile.localhost
+else
+  APP_URL="https://$APP_HOST"
+  CLI_URL="https://$CLI_HOST"
+  GUI_URL="https://$GUI_HOST"
+  DSH_URL="https://$DSH_HOST"
+  FILES_URL="https://$FILES_HOST"
+  CODE_URL="https://$CODE_HOST"
+  HERMES_URL="https://$HERMES_HOST"
+  AUTH_URL="https://$AUTH_HOST"
+  DSH_TRUSTED_HOST="$DSH_HOST"
+  COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml:compose.public.yaml}"
+  CADDYFILE="${CADDYFILE:-Caddyfile}"
+fi
+
+# Конфигурация Authelia нужна контейнеру, чтобы он был healthy, даже в локальном
+# HTTP-режиме, где вход не используется. Для него берём валидные https-хосты.
+if [ "$LOCAL_HTTP" = 1 ]; then
+  AUTHELIA_DOMAIN=agentport.localhost
+  AUTHELIA_APP_HOST=agentport.localhost
+  AUTHELIA_CLI_HOST=cli.agentport.localhost
+  AUTHELIA_GUI_HOST=gui.agentport.localhost
+  AUTHELIA_DSH_HOST=dsh.agentport.localhost
+  AUTHELIA_FILES_HOST=files.agentport.localhost
+  AUTHELIA_HERMES_HOST=hermes.agentport.localhost
+  AUTHELIA_CODE_HOST=code.agentport.localhost
+  AUTHELIA_AUTH_HOST=auth.agentport.localhost
+else
+  AUTHELIA_DOMAIN="$DOMAIN"
+  AUTHELIA_APP_HOST="$APP_HOST"
+  AUTHELIA_CLI_HOST="$CLI_HOST"
+  AUTHELIA_GUI_HOST="$GUI_HOST"
+  AUTHELIA_DSH_HOST="$DSH_HOST"
+  AUTHELIA_FILES_HOST="$FILES_HOST"
+  AUTHELIA_HERMES_HOST="$HERMES_HOST"
+  AUTHELIA_CODE_HOST="$CODE_HOST"
+  AUTHELIA_AUTH_HOST="$AUTH_HOST"
+fi
 
 preflight() {
   local arch mem_mb disk_gb ports ntp docker_enabled
@@ -179,7 +306,17 @@ preflight() {
     echo "Предупреждение: свободно ${disk_gb} ГБ. Для сборки образов нужно ~25 ГБ."
   fi
 
-  if command -v ss >/dev/null 2>&1; then
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    if command -v ss >/dev/null 2>&1; then
+      for _port in "$APP_PORT" "$CLI_PORT" "$GUI_PORT" "$DSH_PORT" "$FILES_PORT" "$CODE_PORT" "$HERMES_PORT"; do
+        if port_busy "$_port"; then
+          echo "Порт $_port на 127.0.0.1 уже занят. Задай свободные APP_PORT, CLI_PORT, GUI_PORT,"
+          echo "DSH_PORT, FILES_PORT, CODE_PORT, HERMES_PORT (например, через окружение) и повтори."
+          exit 1
+        fi
+      done
+    fi
+  elif command -v ss >/dev/null 2>&1; then
     ports=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ':(80|443)$' | tr '\n' ' ' || true)
     if [ -n "$ports" ]; then
       if [ "${FORCE:-0}" = 1 ]; then
@@ -205,7 +342,7 @@ preflight() {
     fi
   fi
 
-  if [ "$LOCAL" != 1 ] && command -v getent >/dev/null 2>&1; then
+  if [ "$LOCAL" != 1 ] && [ "$LOCAL_HTTP" != 1 ] && command -v getent >/dev/null 2>&1; then
     if ! timeout 5 getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
       echo "Предупреждение: $DOMAIN пока не резолвится — Caddy не выпустит сертификат до появления DNS."
     fi
@@ -225,7 +362,7 @@ preflight() {
     fi
   fi
 
-  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  if [ "$LOCAL_HTTP" != 1 ] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
     echo "Предупреждение: ufw активен. Проверь, что 80/tcp и 443/tcp разрешены:"
     echo "  ufw allow 80/tcp && ufw allow 443/tcp"
   fi
@@ -271,6 +408,9 @@ HERMES_WEB_PASSWORD="$(openssl rand -hex 12)"
 cat > .env <<EOF
 DOMAIN=$DOMAIN
 ACME_EMAIL=$ACME_EMAIL
+LOCAL_HTTP=$LOCAL_HTTP
+COMPOSE_FILE=$COMPOSE_FILE
+CADDYFILE=$CADDYFILE
 TZ=$TZ
 CADDY_GLOBAL=$CADDY_GLOBAL
 WITH_IDES=$WITH_IDES
@@ -293,6 +433,16 @@ FILES_HOST=$FILES_HOST
 HERMES_HOST=$HERMES_HOST
 CODE_HOST=$CODE_HOST
 AUTH_HOST=$AUTH_HOST
+APP_PORT=$APP_PORT
+CLI_PORT=$CLI_PORT
+GUI_PORT=$GUI_PORT
+DSH_PORT=$DSH_PORT
+FILES_PORT=$FILES_PORT
+CODE_PORT=$CODE_PORT
+HERMES_PORT=$HERMES_PORT
+DSH_PUBLIC_URL=$DSH_URL
+DSH_TRUSTED_HOST=$DSH_TRUSTED_HOST
+HERMES_PUBLIC_URL=$HERMES_URL
 HERMES_WEB_PASSWORD=$HERMES_WEB_PASSWORD
 GIGACHAT_CREDENTIALS=${GIGACHAT_CREDENTIALS:-}
 GIGACHAT_SCOPE=${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -319,15 +469,15 @@ else
   echo "Новый ключ хранилища Authelia — 2FA нужно привязать при первом входе."
 fi
 
-sed -e "s|__DOMAIN__|$DOMAIN|g" \
-    -e "s|__APP_HOST__|$APP_HOST|g" \
-    -e "s|__CLI_HOST__|$CLI_HOST|g" \
-    -e "s|__GUI_HOST__|$GUI_HOST|g" \
-    -e "s|__DSH_HOST__|$DSH_HOST|g" \
-    -e "s|__FILES_HOST__|$FILES_HOST|g" \
-    -e "s|__HERMES_HOST__|$HERMES_HOST|g" \
-    -e "s|__CODE_HOST__|$CODE_HOST|g" \
-    -e "s|__AUTH_HOST__|$AUTH_HOST|g" \
+sed -e "s|__DOMAIN__|$AUTHELIA_DOMAIN|g" \
+    -e "s|__APP_HOST__|$AUTHELIA_APP_HOST|g" \
+    -e "s|__CLI_HOST__|$AUTHELIA_CLI_HOST|g" \
+    -e "s|__GUI_HOST__|$AUTHELIA_GUI_HOST|g" \
+    -e "s|__DSH_HOST__|$AUTHELIA_DSH_HOST|g" \
+    -e "s|__FILES_HOST__|$AUTHELIA_FILES_HOST|g" \
+    -e "s|__HERMES_HOST__|$AUTHELIA_HERMES_HOST|g" \
+    -e "s|__CODE_HOST__|$AUTHELIA_CODE_HOST|g" \
+    -e "s|__AUTH_HOST__|$AUTHELIA_AUTH_HOST|g" \
     -e "s|__POLICY__|$POLICY|g" \
     -e "s|__SESSION_SECRET__|$SESSION_SECRET|g" \
     -e "s|__STORAGE_KEY__|$STORAGE_KEY|g" \
@@ -358,16 +508,16 @@ fi
 
 cat > portal/hosts.js <<EOF
 window.AGENTPORT_HOSTS = {
-  app: "$APP_HOST",
-  cli: "$CLI_HOST",
-  gui: "$GUI_HOST",
+  app: "$APP_URL",
+  cli: "$CLI_URL",
+  gui: "$GUI_URL",
   guiEnabled: $GUI,
   hermesEnabled: $HERMES,
-  dsh: "$DSH_HOST",
-  files: "$FILES_HOST",
-  hermes: "$HERMES_HOST",
-  code: "$CODE_HOST",
-  auth: "$AUTH_HOST"
+  dsh: "$DSH_URL",
+  files: "$FILES_URL",
+  hermes: "$HERMES_URL",
+  code: "$CODE_URL",
+  auth: "$AUTH_URL"
 };
 EOF
 chmod 644 portal/hosts.js
@@ -392,7 +542,9 @@ if ! docker run --rm \
      -e DOMAIN="$DOMAIN" -e APP_HOST="$APP_HOST" -e CLI_HOST="$CLI_HOST" \
      -e GUI_HOST="$GUI_HOST" -e DSH_HOST="$DSH_HOST" -e FILES_HOST="$FILES_HOST" \
      -e HERMES_HOST="$HERMES_HOST" -e CODE_HOST="$CODE_HOST" -e AUTH_HOST="$AUTH_HOST" -e ACME_EMAIL="$ACME_EMAIL" \
-     -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9 \
+     -e APP_PORT="$APP_PORT" -e CLI_PORT="$CLI_PORT" -e GUI_PORT="$GUI_PORT" -e DSH_PORT="$DSH_PORT" \
+     -e FILES_PORT="$FILES_PORT" -e CODE_PORT="$CODE_PORT" -e HERMES_PORT="$HERMES_PORT" \
+     -v "$PWD/$CADDYFILE:/etc/caddy/Caddyfile:ro" caddy:2.11.9 \
      caddy validate --config /etc/caddy/Caddyfile >/tmp/agentport-caddy.log 2>&1; then
   echo "Ошибка конфигурации Caddy:"; tail -20 /tmp/agentport-caddy.log; exit 1
 fi
@@ -427,6 +579,14 @@ docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps caddy auth-
 
 smoke() {
   local code auth_code
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    for _ in $(seq 1 45); do
+      code=$(curl -s --resolve "localhost:$APP_PORT:127.0.0.1" -o /dev/null -w '%{http_code}' "http://localhost:$APP_PORT/" 2>/dev/null || echo 000)
+      [ "$code" = "200" ] && return 0
+      sleep 2
+    done
+    echo "Портал не отвечает по HTTP (код $code). Проверь логи:"; docker compose logs --tail=40 caddy; return 1
+  fi
   for _ in $(seq 1 45); do
     code=$(curl -sk --resolve "$APP_HOST:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$APP_HOST/" 2>/dev/null || echo 000)
     case "$code" in 302|303) break ;; esac
@@ -449,7 +609,9 @@ smoke || exit 1
 TRUST_OK=0
 TRUST_SKIPPED=0
 if [ "$LOCAL" = 1 ]; then
-  if [ "${TRUST_CA:-1}" = 1 ]; then
+  if [ "$LOCAL_HTTP" = 1 ]; then
+    TRUST_SKIPPED=0
+  elif [ "${TRUST_CA:-1}" = 1 ]; then
     echo "Устанавливаю локальный CA в систему и браузеры..."
     if bash scripts/trust-local-ca.sh "$DOMAIN"; then
       TRUST_OK=1
@@ -467,7 +629,9 @@ else
   HERMES_NOTE="Hermes не установлен (включить: --with-hermes или «Всё» в мастере)."
 fi
 
-if [ "$TWO_FACTOR" = 1 ]; then
+if [ "$LOCAL_HTTP" = 1 ]; then
+  TOTP_NOTE="Локальный режим без входа: Authelia и 2FA не используются."
+elif [ "$TWO_FACTOR" = 1 ]; then
   TOTP_NOTE="При первом входе Authelia попросит привязать TOTP:
   1) выбери One-Time Password -> Register device;
   2) код подтверждения не на почту, а в authelia/notifications.txt
@@ -478,7 +642,9 @@ else
   в .env, затем ./install.sh --upgrade."
 fi
 
-if [ "$TRUST_OK" = 1 ]; then
+if [ "$LOCAL_HTTP" = 1 ]; then
+  TRUST_NOTE=""
+elif [ "$TRUST_OK" = 1 ]; then
   TRUST_NOTE="Локальный CA установлен в систему и NSS. Перезапусти браузер."
   if [ -n "${SSH_CONNECTION:-}" ]; then
     TRUST_NOTE="$TRUST_NOTE
@@ -493,7 +659,32 @@ else
 fi
 
 
-if [ "$LOCAL" = 1 ]; then
+if [ "$LOCAL_HTTP" = 1 ]; then
+  cat <<EOF
+
+Готово.
+
+  Открой $APP_URL
+  Доступ только с этого компьютера (127.0.0.1), без входа и сертификатов.
+
+  Порты:
+    портал  $APP_PORT
+    CLI     $CLI_PORT
+    GUI     $GUI_PORT
+    DSH     $DSH_PORT
+    файлы   $FILES_PORT
+    код     $CODE_PORT
+    Hermes  $HERMES_PORT
+
+  $HERMES_NOTE
+
+  $TOTP_NOTE
+
+  Сменить порты можно в .env (APP_PORT, CLI_PORT, ...), затем ./scripts/migrate.sh
+  и ./update.sh. Обновление: ./update.sh
+  Логи: docker compose logs -f caddy
+EOF
+elif [ "$LOCAL" = 1 ]; then
   cat <<EOF
 
 Готово.

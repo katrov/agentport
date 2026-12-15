@@ -18,13 +18,18 @@ perm="$(agentport_stat_perm "$ENV_FILE" 2>/dev/null || echo unknown)"
 dups="$(grep -E '^[A-Z0-9_]+=' "$ENV_FILE" | cut -d= -f1 | sort | uniq -d | tr '\n' ' ')"
 [ -z "$dups" ] || fail "дубли ключей: $dups"
 
-for key in DOMAIN APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR HERMES SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS; do
+for key in DOMAIN APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR HERMES SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS COMPOSE_FILE; do
   [ -n "$(get "$key")" ] || fail "пустое обязательное поле $key"
 done
 
 domain="$(get DOMAIN)"
-if ! printf '%s' "$domain" | grep -qE '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$'; then
+local_http="$(get LOCAL_HTTP)"; local_http="${local_http:-0}"
+case "$local_http" in 0|1) ;; *) fail "LOCAL_HTTP должен быть 0 или 1";; esac
+if [ "$local_http" != 1 ] && ! printf '%s' "$domain" | grep -qE '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$'; then
   fail "некорректный DOMAIN: $domain"
+fi
+if [ "$local_http" = 1 ] && [ "$domain" != "localhost" ]; then
+  fail "LOCAL_HTTP=1 требует DOMAIN=localhost"
 fi
 
 gui="$(get GUI)"; gui="${gui:-0}"
@@ -46,7 +51,32 @@ for key in SHELL_CPUS DESKTOP_CPUS; do
   case "$value" in ''|*[!0-9.]*) fail "$key: нужно число";; esac
 done
 
-KNOWN=" DOMAIN ACME_EMAIL TZ CADDY_GLOBAL WITH_IDES GUI APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR HERMES SHELL_IMAGE SHELL_TARGET POWER_IMAGE DESKTOP_IMAGE GIGACHAT_CREDENTIALS GIGACHAT_SCOPE GIGACHAT_MODEL AGENTPORT_REPO_PATH GLM_API_KEY SSH_PORT SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS SLEEP_AT SLEEP_SERVICES "
+if [ "$local_http" = 1 ]; then
+  seen=" "
+  for key in APP_PORT CLI_PORT GUI_PORT DSH_PORT FILES_PORT CODE_PORT HERMES_PORT; do
+    value="$(get "$key")"
+    case "$value" in
+      ''|*[!0-9]*) fail "$key: нужен номер порта"; continue ;;
+    esac
+    if [ "$value" -lt 1 ] || [ "$value" -gt 65535 ]; then fail "$key: порт вне диапазона"; fi
+    case "$seen" in
+      *" $value "*) fail "$key: порт $value уже используется" ;;
+    esac
+    seen="$seen$value "
+  done
+fi
+
+compose_file="$(get COMPOSE_FILE)"
+IFS=: read -r -a _compose_files <<< "$compose_file"
+for _cf in "${_compose_files[@]}"; do
+  [ -f "$_cf" ] || fail "COMPOSE_FILE: нет файла $_cf"
+done
+unset IFS
+
+caddyfile="$(get CADDYFILE)"; caddyfile="${caddyfile:-Caddyfile}"
+[ -f "$caddyfile" ] || fail "CADDYFILE: нет файла $caddyfile"
+
+KNOWN=" DOMAIN ACME_EMAIL TZ CADDY_GLOBAL WITH_IDES GUI APP_HOST CLI_HOST GUI_HOST DSH_HOST FILES_HOST HERMES_HOST CODE_HOST AUTH_HOST HERMES_WEB_PASSWORD TWO_FACTOR HERMES SHELL_IMAGE SHELL_TARGET POWER_IMAGE DESKTOP_IMAGE GIGACHAT_CREDENTIALS GIGACHAT_SCOPE GIGACHAT_MODEL AGENTPORT_REPO_PATH GLM_API_KEY SSH_PORT SHELL_MEM SHELL_CPUS DESKTOP_MEM DESKTOP_CPUS SLEEP_AT SLEEP_SERVICES LOCAL_HTTP COMPOSE_FILE CADDYFILE APP_PORT CLI_PORT GUI_PORT DSH_PORT FILES_PORT CODE_PORT HERMES_PORT DSH_PUBLIC_URL DSH_TRUSTED_HOST HERMES_PUBLIC_URL "
 while IFS= read -r line; do
   case "$line" in ''|'#'*) continue;; esac
   key="${line%%=*}"

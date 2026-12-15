@@ -73,7 +73,10 @@
   const url = (key) => (HOSTS[key] || "").replace(/\/$/, "");
   const authBase = url("auth");
   const logout = document.getElementById("logout");
-  if (logout) logout.href = (authBase || "") + "/logout";
+  if (logout) {
+    if (authBase) logout.href = authBase + "/logout";
+    else logout.hidden = true;
+  }
 
   const toastEl = document.getElementById("toast");
   let toastTimer;

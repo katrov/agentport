@@ -34,6 +34,16 @@ class PortalJsTest(unittest.TestCase):
         for js in sorted((ROOT / "portal").glob("*.js")):
             subprocess.run([node, "--check", str(js)], check=True)
 
+    def test_project_modal_exists_before_workspace_script(self):
+        html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
+        self.assertLess(
+            html.index('id="ws-project-modal"'),
+            html.index('<script src="/index.js"></script>'),
+            "index.js must run after the project modal markup exists",
+        )
+        css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
+        self.assertIn(".ws-modal[hidden]", css)
+
 
 if __name__ == "__main__":
     unittest.main()
