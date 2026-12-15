@@ -3,6 +3,40 @@ set -e
 
 # Каталог проектов должен существовать при первом старте (volume пустой).
 mkdir -p /workspace/projects
+
+# Cursor CLI ставится в /root (volume agenthome), а symlink в образе может
+# указывать на новую версию, которой в volume ещё нет. Находим последнюю
+# реально установленную версию и чиним только битые/отсутствующие ссылки.
+setup_cursor_agent() {
+  _versions=/root/.local/share/cursor-agent/versions
+  [ -d "$_versions" ] || return 0
+  _bin=""
+  _list="$(ls -1 "$_versions" 2>/dev/null | grep -v '^\.' | sort -Vr || true)"
+  for _v in $_list; do
+    _candidate="$_versions/$_v/cursor-agent"
+    if [ -x "$_candidate" ]; then
+      _bin="$_candidate"
+      break
+    fi
+  done
+  [ -n "$_bin" ] || return 0
+  for _dir in /root/.local/bin /usr/local/bin; do
+    for _name in cursor-agent agent; do
+      _path="$_dir/$_name"
+      if [ -L "$_path" ] && [ ! -x "$_path" ]; then
+        ln -sfn "$_bin" "$_path" 2>/dev/null || true
+      fi
+    done
+  done
+  for _name in cursor-agent agent; do
+    _path="/usr/local/bin/$_name"
+    if [ ! -e "$_path" ] && [ ! -L "$_path" ]; then
+      ln -s "$_bin" "$_path" 2>/dev/null || true
+    fi
+  done
+}
+setup_cursor_agent
+
 # Улучшенный shell: подключить конфиг к ~/.bashrc в томе, не затирая пользовательский
 if [ -f /etc/agentport/shell/bashrc ]; then
   touch /root/.bashrc

@@ -93,6 +93,31 @@ fi
 
 mv /root/.local/bin/* /usr/local/bin/ 2>/dev/null || true
 
+# Cursor CLI кладёт версии в /root, который в рантайме перекрывается volume.
+# Ставим обёртку, выбирающую последнюю реально установленную версию, чтобы
+# команда не ломалась после обновления образа со старым volume agenthome.
+if [ "$(get cursor-agent)" = "1" ]; then
+  cat > /usr/local/bin/cursor-agent <<'CURSOR_CMD'
+#!/bin/sh
+versions=/root/.local/share/cursor-agent/versions
+if [ -d "$versions" ]; then
+  for v in $(ls -1 "$versions" 2>/dev/null | grep -v '^\.' | sort -Vr); do
+    bin="$versions/$v/cursor-agent"
+    if [ -x "$bin" ]; then
+      exec "$bin" "$@"
+    fi
+  done
+fi
+if [ -x /opt/cursor-agent/cursor-agent ]; then
+  exec /opt/cursor-agent/cursor-agent "$@"
+fi
+echo "cursor-agent: installed binary not found" >&2
+exit 127
+CURSOR_CMD
+  chmod +x /usr/local/bin/cursor-agent
+  ln -sf /usr/local/bin/cursor-agent /usr/local/bin/agent
+fi
+
 if [ "$(get glm)" != "1" ]; then
   rm -f /usr/local/bin/glm
 fi
