@@ -29,7 +29,7 @@
 - WSL2 — Linux-путь, Docker Desktop.
 - macOS/Windows — Docker Desktop; CA в Keychain/Root store, hosts через
   PowerShell, URL через `open`/`start`. Linux-десктоп остаётся Linux-only;
-  на macOS/Windows — нативные Cursor/VS Code + SSH или `code-server`.
+  на macOS/Windows — нативные VS Code + SSH или `code-server`.
 
 ## Fail-safe
 

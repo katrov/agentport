@@ -1,4 +1,4 @@
-# Опциональный SSH для Cursor Remote SSH.
+# Опциональный SSH (VS Code Remote SSH и другие клиенты).
 #   docker compose -f compose.yaml -f compose.ssh.yaml up -d shell
 services:
   shell:

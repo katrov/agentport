@@ -1,6 +1,6 @@
 FROM lscr.io/linuxserver/webtop:debian-xfce
 
-# 0 — не ставить Cursor/Antigravity (например, на ARM Linux)
+# 0 — не ставить Antigravity (например, на ARM Linux)
 ARG WITH_IDES=1
 ARG TARGETARCH
 
@@ -12,18 +12,6 @@ RUN sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 
       ca-certificates curl gnupg jq \
       build-essential pkg-config ripgrep nodejs git-lfs \
  && rm -rf /var/lib/apt/lists/*
-
-# Cursor — официальный .deb через их API (URL меняется с версией)
-RUN set -eux; \
-    if [ "$WITH_IDES" = "1" ] && [ "$TARGETARCH" = "amd64" ]; then \
-      URL="$(curl -fsSL 'https://www.cursor.com/api/download?platform=linux-x64&releaseTrack=stable' | jq -r .debUrl)"; \
-      echo "Cursor: $URL"; \
-      curl -fsSL "$URL" -o /tmp/cursor.deb; \
-      apt-get update; \
-      apt-get install -y --no-install-recommends /tmp/cursor.deb; \
-      rm -f /tmp/cursor.deb; \
-      rm -rf /var/lib/apt/lists/*; \
-    fi
 
 # Antigravity IDE — официальный APT-репозиторий
 RUN set -eux; \

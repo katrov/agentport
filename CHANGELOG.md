@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Убран GUI Cursor: из раздела «Приложения» пропала плитка Cursor, из
+  desktop-образа удалена установка Cursor IDE и её запуск через
+  `app-launcher`, из портала — иконка Cursor. Cursor остаётся только как CLI
+  (`cursor-agent`). Remote SSH описан как общая функция (VS Code и другие
+  SSH-клиенты), упоминания GUI Cursor убраны из документации и мастера
+  установки.
+
 - Браузер: плитка «Браузер» теперь открывает отдельный контейнер Chromium
   (`lscr.io/linuxserver/chromium`, Selkies single-app) по пути `/browser/` на
   GUI-хосте, без XFCE-рабочего стола. Добавлены сервис `browser` в профиле

@@ -282,7 +282,7 @@ run_wizard() {
     DOMAIN=$(_ask "Домен" "${DOMAIN:-$def_domain}")
     ACME_EMAIL=$(_ask "Email (Let's Encrypt / уведомления)" "${ACME_EMAIL:-$def_email}")
   fi
-  SSH_PORT=$(_ask "Порт SSH (для Cursor Remote SSH)" "${SSH_PORT:-2222}")
+  SSH_PORT=$(_ask "Порт SSH (Remote SSH)" "${SSH_PORT:-2222}")
 
   # 3. сертификат
   _section "Сертификат"
@@ -322,9 +322,9 @@ run_wizard() {
 
   # 6. GUI
   _section "GUI-рабочий стол"
-  if _ask_yn "Установить GUI (Cursor + Antigravity)?" n; then
+  if _ask_yn "Установить GUI (Antigravity + браузер)?" n; then
     GUI=1
-    if _ask_yn "Ставить Cursor и Antigravity в GUI?" y; then WITH_IDES=1; else WITH_IDES=0; fi
+    if _ask_yn "Ставить Antigravity в GUI?" y; then WITH_IDES=1; else WITH_IDES=0; fi
   else
     GUI=0
   fi
@@ -382,14 +382,14 @@ wizard_summary() {
   fi
   _say "    ${_D}TZ${_R}         ${_O}${TZ}${_R}"
   if [ "${GUI:-0}" = 1 ]; then
-    _say "    ${_D}GUI${_R}        ${_G}да (Cursor + Antigravity)${_R}"
+    _say "    ${_D}GUI${_R}        ${_G}да (Antigravity + браузер)${_R}"
   else
     _say "    ${_D}GUI${_R}        ${_V}нет${_R}"
   fi
   _say "    ${_D}Агенты${_R}     ${_P}$(_agents_label)${_R}"
   if [ "${GUI:-0}" = 1 ]; then
     local ide_label="без IDE"
-    [ "${WITH_IDES:-1}" = 1 ] && ide_label="Cursor + Antigravity"
+    [ "${WITH_IDES:-1}" = 1 ] && ide_label="Antigravity"
     _say "    ${_D}IDE${_R}        ${_G}${ide_label}${_R}"
   fi
   _say "    ${_D}Ресурсы${_R}    ${_O}shell ${SHELL_MEM:-—}/${SHELL_CPUS:-—} CPU, стол ${DESKTOP_MEM:-—}/${DESKTOP_CPUS:-—} CPU${_R}"

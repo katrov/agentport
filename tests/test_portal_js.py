@@ -67,6 +67,10 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn('guiBase + "browser/"', js)
         self.assertNotIn("launch?app=browser", js)
 
+    def test_cursor_ide_app_removed(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertNotIn('["cursor", "Cursor"', js)
+
 
 if __name__ == "__main__":
     unittest.main()

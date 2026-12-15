@@ -15,7 +15,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
-- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium; отдельная плитка «Браузер» открывает Chromium без рабочего стола.
+- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Antigravity и Chromium; отдельная плитка «Браузер» открывает Chromium без рабочего стола.
 - **Общий браузер** — отдельный Chromium без рабочего стола; агенты управляют им по CDP, а `open-url` и `xdg-open` открывают в нём ссылки.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes видят общий `/workspace` (Hermes работает в нём по умолчанию).
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
@@ -44,12 +44,12 @@ Self-hosted браузерное рабочее место для AI-агент�
   (`certutil`, Windows), правят hosts через `powershell`, открывают URL нативно.
 - **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
   multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64
-  (Cursor/Antigravity — x64 .deb), база webtop — multi-arch.
+  (Antigravity — x64 .deb), база webtop — multi-arch.
 - **Статус macOS: beta.** Проверено статически (адаптеры, CA/hosts, doctor,
   multi-arch, CI shellcheck); полный install/стек на реальном Mac ещё не
   прогонялся. GNU-утилиты заменены портативными обёртками в `platform.sh`.
 - **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS/Windows
-  используйте нативные Cursor/VS Code и SSH, либо `code-server` в браузере.
+  используйте нативные VS Code и SSH, либо `code-server` в браузере.
 - `install.sh --doctor` / `make doctor` — проверка Docker/Compose, `.env`,
   контейнеров, портов, hosts, CA.
 
@@ -203,7 +203,7 @@ Authelia проверяет пользователя до того, как за�
   для публичного режима и режима локальной сети; локальный режим `--local`
   работает без домена, TLS и входа на `http://localhost:<порт>`;
 - 8 ГБ RAM (GUI + IDE), 2 vCPU, ~50 ГБ диска (образы крупные: агенты и Electron-IDE);
-- для GUI-части — только x86_64: .deb Cursor и Antigravity под ARM нет.
+- для `desktop` — только x86_64: .deb Antigravity под ARM нет.
 
 
 ## Ресурсы
@@ -217,11 +217,11 @@ Authelia проверяет пользователя до того, как за�
 | caddy, authelia, auth-proxy, files, power | ~50 МБ суммарно | — |
 | `shell` (ttyd без агентов) | ~10 МБ | +150–500 МБ на каждого CLI-агента |
 | `dsh` (DeepSeek Harness) | ~220–320 МБ | — |
-| `desktop` (XFCE + Selkies) | ~255 МБ | Cursor ~1.2 ГБ, оба IDE ~1.5–2.2 ГБ |
+| `desktop` (XFCE + Selkies) | ~255 МБ | Antigravity ~1 ГБ |
 | `hermes` (gateway + webapp) | ~280 МБ | — |
 
 Ориентиры: пустой стек без GUI — ~0.4 ГБ, с GUI и DSH — ~1.5 ГБ,
-с двумя IDE и парой агентов — 3–4 ГБ. Лимиты в compose (`shell 6g`,
+с IDE и парой агентов — 3–4 ГБ. Лимиты в compose (`shell 6g`,
 `desktop 5g`, `hermes 3g`, `dsh 2g`) — потолки, а не резерв.
 
 ### Диск
@@ -230,9 +230,9 @@ Authelia проверяет пользователя до того, как за�
 |---|---|
 | Образ `shell` (все агенты, без Hermes, с GigaChat) | ~10.3 ГБ |
 | Образ `shell-hermes` (с Hermes и GigaChat) | ~13.1 ГБ |
-| Образ `desktop` (Cursor + Antigravity) | 6.8 ГБ |
+| Образ `desktop` (XFCE + Antigravity + Chromium) | ~6 ГБ |
 | Образ `power` и остальные | ~0.5 ГБ |
-| Volume'ы (agenthome, hermeshome, dshhome, desktop_home) | ~13 ГБ |
+| Volume'ы (agenthome, hermeshome, dshhome, desktop_home, browserhome) | ~13 ГБ |
 | Docker и логи | 1–2 ГБ |
 | Один бэкап (сжатый) | ~5.5 ГБ |
 
@@ -244,8 +244,8 @@ Authelia проверяет пользователя до того, как за�
 | Профиль | CPU | RAM | Диск | Что влезает |
 |---|---|---|---|---|
 | **CLI-минимум** (`hermes=0`, без desktop) | 2 vCPU | 2–4 ГБ | 30 ГБ | 2–3 агента, DSH, файлы |
-| **Рекомендуемый** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 ГБ | 50–60 ГБ | один-два IDE, несколько агентов |
-| **Полный** (Hermes + оба IDE) | 4–8 vCPU | 12–16 ГБ | 70–80 ГБ | всё сразу и бэкапы |
+| **Рекомендуемый** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 ГБ | 50–60 ГБ | Antigravity, несколько агентов |
+| **Полный** (Hermes + GUI) | 4–8 vCPU | 12–16 ГБ | 70–80 ГБ | всё сразу и бэкапы |
 
 По умолчанию `install.sh`/`update.sh` **скачивают готовые образы из GHCR** —
 деплой занимает минуты и не требует build-кэша. Если собирать самому (`--build`),
@@ -262,8 +262,8 @@ Authelia проверяет пользователя до того, как за�
 
 - **GPU** не обязателен: Selkies работает на программном рендеринге, с GPU плавнее;
 - **сеть**: терминал почти ничего не ест, рабочий стол — 2–10 Мбит/с на клиента;
-- **swap**: 2–4 ГБ, особенно если запускать оба IDE;
-- **архитектура**: GUI только x86_64 — .deb Cursor и Antigravity под ARM нет.
+- **swap**: 2–4 ГБ, особенно если запускать IDE;
+- **архитектура**: `desktop` только x86_64 — .deb Antigravity под ARM нет.
 
 ## Подготовка хоста
 
@@ -468,7 +468,7 @@ URL и пароль (один раз).
 
 ```sh
 sudo ./install.sh --local                 # без GUI
-sudo ./install.sh --local --with-gui      # + Cursor/Antigravity
+sudo ./install.sh --local --with-gui      # + Antigravity
 ```
 
 Режим сам:
@@ -512,10 +512,10 @@ GUI по умолчанию не устанавливается: без `--with-
 Проверить локальный режим: `make check-auth` (для `LOCAL_HTTP=1` проверяет
 HTTP-портал) или `make doctor`.
 
-## Cursor Remote SSH
+## Remote SSH
 
-Опциональный SSH-доступ к контейнеру `shell` — для Cursor на ноутбуке, без
-видеопотока и браузера.
+Опциональный SSH-доступ к контейнеру `shell` — например, для VS Code Remote SSH
+с ноутбука, без видеопотока и браузера.
 
 1. Сгенерируй ключ и положи публичную часть:
 
@@ -544,7 +544,8 @@ HTTP-портал) или `make doctor`.
    ssh -p 2222 root@DOMAIN
    ```
 
-4. В Cursor: **Remote SSH** → `root@DOMAIN:2222` → открой `/workspace`.
+4. В VS Code: **Remote SSH** → `root@DOMAIN:2222` → открой `/workspace`
+   (подойдёт и любой другой SSH-клиент).
 
 SSH работает только по ключам, пароль отключён, root — только с ключом.
 Порт 2222 лучше не публиковать в интернет без firewall/Tailscale: это
@@ -575,8 +576,8 @@ workspace-режим.
 ## Общий `/workspace` в GUI
 
 Контейнеры `desktop` и `browser` монтируют тот же `workspace`, что и
-CLI-агенты: Cursor и Antigravity запускаются с папкой `/workspace`, а файловый
-менеджер Selkies у браузера тоже открывает `/workspace`.
+CLI-агенты: Antigravity запускается с папкой `/workspace`, а файловый менеджер
+Selkies у браузера тоже открывает `/workspace`.
 
 Файлы создаются от root, поэтому shell-контейнер при старте выдаёт uid 1000
 (`abc`) ACL на `/workspace` и default ACL на каталоги. Если файловая система
@@ -781,11 +782,11 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `GLM_API_KEY` | необязательный ключ Z.ai |
 | `GIGACHAT_CREDENTIALS` | GigaChat Authorization Key (base64 `client_id:client_secret`) |
 | `GIGACHAT_SCOPE`, `GIGACHAT_MODEL` | scope (по умолчанию `GIGACHAT_API_PERS`) и модель |
-| `GUI` | `1` — собирать desktop с Cursor/Antigravity, `0` — только сервер |
+| `GUI` | `1` — GUI (Antigravity + браузер), `0` — только сервер |
 | `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
 | `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
-| `WITH_IDES` | `0` — GUI без Cursor/Antigravity (ARM Linux) |
-| `SSH_PORT` | порт SSH для Cursor Remote SSH |
+| `WITH_IDES` | `0` — GUI без Antigravity (ARM Linux) |
+| `SSH_PORT` | порт SSH (Remote SSH) |
 | `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
 | `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
@@ -952,7 +953,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | Claude Code | `claude setup-token` — открыть URL и вставить код |
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
-| Cursor | `cursor-agent login` — открыть ссылку, CLI ждёт |
+| Cursor Agent | `cursor-agent login` — открыть ссылку, CLI ждёт |
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
@@ -1129,7 +1130,7 @@ curl -s -X PUT 'http://browser:9222/json/new?https%3A%2F%2Fexample.com'
 
 У CDP нет отдельной аутентификации: порты 9222/9223 доступны только внутри
 Docker-сетей, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
-рабочем столе (Cursor, Antigravity) тоже сначала пробуют открыться в общем
+рабочем столе (Antigravity) тоже сначала пробуют открыться в общем
 браузере через `xdg-open`, а при его недоступности открываются в Chromium
 рабочего стола.
 
@@ -1152,7 +1153,7 @@ backup.sh / restore.sh бэкап и восстановление
 portal/                портал (PWA), workspace, projects.html, env/2fa/status
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
-desktop/               webtop + Cursor/Antigravity
+desktop/               webtop + Antigravity
 sessions/              API статуса и управления tmux (+ проекты сессий)
 projects/              API проектов: список/создание/клон/удаление
 git/                   API SSH-ключей и авторизации gh/glab

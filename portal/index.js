@@ -213,16 +213,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       ".######.",
       "..#..#.."
     ],
-    "cursor": [
-      "##......",
-      "###.....",
-      "####....",
-      "#####...",
-      "######..",
-      "###.....",
-      "#.#.....",
-      "........"
-    ],
     "antigravity": [
       "...##...",
       "...++...",
@@ -304,7 +294,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     "files": ["#d9a441", "#f0c464"],
     "shell": ["#c3c7d1", "#f6f7f9"],
     "dsh": ["#4f8cff", "#a9c7ff"],
-    "cursor": ["#c3c7d1", "#93c84f"],
     "antigravity": ["#f0a3ff", "#ffd8ff"],
     "desktop": ["#8b93a7", "#d4d9e3"],
     "git": ["#6ea8fe", "#b9d2ff"]
@@ -464,7 +453,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   const guiAppsAll = [
     ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
     ["hermes", "Hermes Desktop", "рабочий стол агента", hermesBase, "hermes"],
-    ["cursor", "Cursor", "IDE", guiBase + "launch?app=cursor", "desktop"],
     ["antigravity", "Antigravity", "IDE от Google", guiBase + "launch?app=antigravity", "desktop"],
     ["code", "VS Code", "редактор в браузере", codeBase, "code"],
     ["browser", "Браузер", "Chromium без рабочего стола", guiBase + "browser/", "browser"],
