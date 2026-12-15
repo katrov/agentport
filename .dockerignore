@@ -9,6 +9,7 @@ backups
 *.tar.gz
 *.zip
 .env
+.env.global
 .docker
 __pycache__
 ssh/authorized_keys

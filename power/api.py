@@ -31,6 +31,7 @@ PORT = int(os.environ.get("AGENTPORT_POWER_PORT", "8093"))
 
 REPO = os.environ.get("AGENTPORT_REPO", "/opt/agentport")
 ENV_FILE = os.path.join(REPO, ".env")
+GLOBAL_ENV_FILE = os.path.join(REPO, ".env.global")
 COMPOSE_FILE = os.path.join(REPO, "compose.yaml")
 ENV_APPLY = os.environ.get("AGENTPORT_ENV_APPLY", "1") != "0"
 
@@ -68,6 +69,24 @@ ENV_READONLY = ["APP_HOST", "CLI_HOST", "GUI_HOST", "DSH_HOST", "FILES_HOST",
                 "HERMES_HOST", "CODE_HOST", "AUTH_HOST", "AGENTPORT_REPO_PATH",
                 "LOCAL_HTTP", "COMPOSE_FILE", "CADDYFILE",
                 "DSH_PUBLIC_URL", "DSH_TRUSTED_HOST", "HERMES_PUBLIC_URL"]
+
+GLOBAL_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+GLOBAL_ENV_SECRET_RE = re.compile(
+    r"(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS?|AUTH)(?:_|$)", re.I)
+GLOBAL_ENV_RESERVED = {
+    "PATH", "HOME", "HOSTNAME", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD",
+    "SHLVL", "_", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+    "DBUS_SESSION_BUS_ADDRESS", "PUID", "PGID", "TITLE", "TERM",
+    "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH",
+    "COMPOSE_PROJECT", "COMPOSE_FILE", "BROWSER_CDP_URL",
+    "GH_HOST", "GLAB_HOST", "GIT_SSH_COMMAND",
+    "SSH_SHARED_DIR", "SSH_SHARED_UID", "SSH_SHARED_GID",
+    "HERMES_WEB_USER", "SUBFOLDER", "SELKIES_DESKTOP", "NO_DECOR",
+    "FILE_MANAGER_PATH", "CHROME_CLI",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+    "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+    "AGENTPORT_REPO",
+}
 
 
 def read_env():
@@ -122,6 +141,136 @@ def delete_env(key):
     os.replace(tmp, ENV_FILE)
 
 
+def _quote_global_env(value):
+    escaped = (value.replace("\\", "\\\\")
+               .replace('"', '\\"')
+               .replace("$", "$$"))
+    return f'"{escaped}"'
+
+
+def _unquote_global_env(raw):
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        s = raw[1:-1]
+        out = []
+        i = 0
+        while i < len(s):
+            ch = s[i]
+            if ch == "\\" and i + 1 < len(s):
+                nxt = s[i + 1]
+                if nxt in ("\\", '"', "$"):
+                    out.append(nxt)
+                elif nxt == "n":
+                    out.append("\n")
+                elif nxt == "r":
+                    out.append("\r")
+                elif nxt == "t":
+                    out.append("\t")
+                else:
+                    out.append(nxt)
+                i += 2
+                continue
+            if ch == "$" and i + 1 < len(s) and s[i + 1] == "$":
+                out.append("$")
+                i += 2
+                continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
+    if len(raw) >= 2 and raw[0] == raw[-1] == "'":
+        s = raw[1:-1]
+        out = []
+        i = 0
+        while i < len(s):
+            if s[i] == "\\" and i + 1 < len(s) and s[i + 1] == "'":
+                out.append("'")
+                i += 2
+            else:
+                out.append(s[i])
+                i += 1
+        return "".join(out)
+    if " #" in raw:
+        raw = raw.split(" #", 1)[0]
+    return raw.strip()
+
+
+def read_global_env():
+    values = {}
+    try:
+        with open(GLOBAL_ENV_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not line or line.lstrip().startswith("#") or "=" not in line:
+                    continue
+                key, _, raw = line.partition("=")
+                key = key.strip()
+                if GLOBAL_ENV_KEY_RE.fullmatch(key):
+                    values[key] = _unquote_global_env(raw)
+    except OSError:
+        pass
+    return values
+
+
+def write_global_env(key, value):
+    if not GLOBAL_ENV_KEY_RE.fullmatch(key):
+        raise ValueError("bad key")
+    if any(ch in value for ch in "\r\n\x00"):
+        raise ValueError("bad value")
+    lines = []
+    try:
+        with open(GLOBAL_ENV_FILE, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        lines = []
+    encoded = key + "=" + _quote_global_env(value)
+    found = False
+    for i, line in enumerate(lines):
+        if line.startswith(key + "="):
+            lines[i] = encoded
+            found = True
+            break
+    if not found:
+        lines.append(encoded)
+    os.makedirs(os.path.dirname(GLOBAL_ENV_FILE) or ".", exist_ok=True)
+    tmp = GLOBAL_ENV_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines).rstrip("\n") + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, GLOBAL_ENV_FILE)
+
+
+def delete_global_env(key):
+    try:
+        with open(GLOBAL_ENV_FILE, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return
+    keep = [line for line in lines if not line.startswith(key + "=")]
+    tmp = GLOBAL_ENV_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(keep).rstrip("\n") + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, GLOBAL_ENV_FILE)
+
+
+def global_env_secret(key):
+    return bool(GLOBAL_ENV_SECRET_RE.search(key))
+
+
+def validate_global_env(key, value):
+    if not key or not GLOBAL_ENV_KEY_RE.fullmatch(key):
+        return "bad key"
+    if key in ENV_FIELDS or key in ENV_READONLY:
+        return "key is managed in .env"
+    if key in read_env():
+        return "key is already in .env"
+    if key in GLOBAL_ENV_RESERVED or key.startswith(("DOCKER_", "COMPOSE_", "AGENTPORT_")):
+        return "reserved key"
+    if len(value) > 8192 or any(ch in value for ch in "\r\n\x00"):
+        return "bad value"
+    return ""
+
+
 def env_payload():
     values = read_env()
     items = []
@@ -129,7 +278,9 @@ def env_payload():
         items.append({"key": key, "label": label, "secret": secret,
                       "value": values.get(key, ""), "has": key in values})
     readonly = [{"key": key, "value": values.get(key, "")} for key in ENV_READONLY if key in values]
-    return {"items": items, "readonly": readonly, "repo": REPO,
+    global_items = [{"key": key, "value": value, "secret": global_env_secret(key),
+                     "has": True} for key, value in read_global_env().items()]
+    return {"items": items, "readonly": readonly, "global": global_items, "repo": REPO,
             "compose": os.path.isfile(COMPOSE_FILE)}
 
 
@@ -388,6 +539,17 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         key = (q.get("key") or [""])[0]
         value = (q.get("value") or [""])[0]
+        scope = (q.get("scope") or [""])[0]
+        if scope == "global":
+            error = validate_global_env(key, value)
+            if error:
+                self._send({"ok": False, "reason": error}, 400)
+                return
+            write_global_env(key, value)
+            self._audit("env.global.set", "key=" + key)
+            result = apply_env()
+            self._send({"ok": True, **result, **env_payload()})
+            return
         field = ENV_FIELDS.get(key)
         if field is None:
             self._send({"ok": False, "reason": "unknown key"}, 400)
@@ -411,6 +573,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         q = parse_qs(url.query)
         key = (q.get("key") or [""])[0]
+        scope = (q.get("scope") or [""])[0]
+        if scope == "global":
+            if key not in read_global_env():
+                self._send({"ok": False, "reason": "unknown key"}, 400)
+                return
+            delete_global_env(key)
+            self._audit("env.global.del", "key=" + key)
+            result = apply_env()
+            self._send({"ok": True, **result, **env_payload()})
+            return
         if key not in ENV_FIELDS:
             self._send({"ok": False, "reason": "unknown key"}, 400)
             return

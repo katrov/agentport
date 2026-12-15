@@ -16,6 +16,11 @@ if [ -f .env ]; then
 else
   warn ".env отсутствует"
 fi
+if [ -f .env.global ]; then
+  [ "$(perm .env.global)" = "600" ] && ok ".env.global 600" || fail ".env.global права $(perm .env.global), нужно 600"
+else
+  warn ".env.global отсутствует"
+fi
 
 for f in authelia/configuration.yml authelia/users_database.yml; do
   if [ -f "$f" ]; then
@@ -28,7 +33,7 @@ if [ -f ssh/authorized_keys ]; then
 fi
 
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  for f in .env authelia/configuration.yml authelia/users_database.yml authelia/db.sqlite3 portal/hosts.js ssh/authorized_keys; do
+  for f in .env .env.global authelia/configuration.yml authelia/users_database.yml authelia/db.sqlite3 portal/hosts.js ssh/authorized_keys; do
     if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
       fail "$f отслеживается git"
     fi
@@ -44,14 +49,14 @@ else
   warn "не git-репозиторий, проверка tracked-файлов пропущена"
 fi
 
-for ignore in .env portal/hosts.js ssh/authorized_keys; do
+for ignore in .env .env.global portal/hosts.js ssh/authorized_keys; do
   if [ -f .gitignore ] && ! grep -qxF "$ignore" .gitignore; then
     fail ".gitignore не содержит $ignore"
   fi
 done
 
 echo
-warn "переменные окружения (GLM_API_KEY, HERMES_WEB_PASSWORD) видны в docker inspect;"
+warn "переменные окружения (GLM_API_KEY, HERMES_WEB_PASSWORD, .env.global) видны в docker inspect;"
 warn "ключи агентов храни в файлах внутри volume, а не в .env, если это возможно."
 
 if [ "$ERRORS" -gt 0 ]; then

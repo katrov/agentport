@@ -94,6 +94,13 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("Выключение…", js)
         self.assertIn("Включение…", js)
 
+    def test_env_page_has_global_variables(self):
+        html = (ROOT / "portal" / "env.html").read_text(encoding="utf-8")
+        self.assertIn('id="global-rows"', html)
+        self.assertIn('id="global-key"', html)
+        self.assertIn('id="global-add"', html)
+        self.assertIn('params.set("scope", scope)', html)
+
 
 if __name__ == "__main__":
     unittest.main()

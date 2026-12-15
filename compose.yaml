@@ -208,6 +208,7 @@ services:
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
+    env_file: .env.global
     restart: unless-stopped
     logging:
       driver: json-file
@@ -256,6 +257,7 @@ services:
     platform: linux/amd64
     build:
       context: ./desktop
+    env_file: .env.global
     restart: unless-stopped
     logging:
       driver: json-file
@@ -289,6 +291,7 @@ services:
     <<: *host-gateway
     profiles: ["gui"]
     image: lscr.io/linuxserver/chromium:latest
+    env_file: .env.global
     restart: unless-stopped
     logging:
       driver: json-file
@@ -323,6 +326,7 @@ services:
       - net_front
   files:
     image: sigoden/dufs:v0.47.0
+    env_file: .env.global
     restart: unless-stopped
     logging:
       driver: json-file
@@ -346,6 +350,7 @@ services:
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
+    env_file: .env.global
     profiles: ["hermes"]
     restart: unless-stopped
     logging:
@@ -378,6 +383,7 @@ services:
   code:
     <<: *host-gateway
     image: gitpod/openvscode-server:1.105.1
+    env_file: .env.global
     restart: unless-stopped
     user: "1000:1000"
     command: ["--host", "0.0.0.0", "--port", "3000", "--without-connection-token", "--disable-telemetry"]
@@ -436,6 +442,7 @@ services:
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
+    env_file: .env.global
     restart: unless-stopped
     logging:
       driver: json-file

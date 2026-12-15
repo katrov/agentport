@@ -60,7 +60,7 @@ else
   say "  - записи agentport в /etc/hosts (маркеры и хосты)"
 fi
 say "  - локальный CA из system trust и NSS (если устанавливался)"
-say "  - .env, authelia-конфиги/БД, portal/hosts.js, tools.conf, caddy-root.crt"
+say "  - .env, .env.global, authelia-конфиги/БД, portal/hosts.js, tools.conf, caddy-root.crt"
 [ "$KEEP_BACKUPS" = 1 ] || say "  - backups/"
 [ "$PURGE_REPO" = 1 ] && say "  - КАТАЛОГ $REPO"
 say "НЕ удаляется: общие образы caddy/authelia/nginx, правила firewall,"
@@ -124,7 +124,7 @@ if [ "$KEEP_CA" != 1 ]; then
 fi
 
 # 5. сгенерированные файлы
-for f in .env .env-apply.log tools.conf \
+for f in .env .env.global .env-apply.log tools.conf \
          authelia/configuration.yml authelia/users_database.yml authelia/db.sqlite3 \
          authelia/notifications.txt authelia/*.bak.* portal/hosts.js ssh/authorized_keys; do
   [ -e "$f" ] && run rm -f "$f"

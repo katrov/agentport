@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Переменные в UI: в `/env.html` можно добавить произвольную глобальную
+  переменную; она хранится в `.env.global` и через `env_file` попадает в
+  контейнеры `shell`, `desktop`, `browser`, `files`, `hermes`, `code`, `dsh`.
+  Файл создаётся install/migrate, имеет права 600, исключён из git и входит
+  в бэкап. Для CLI переменная применится после пересоздания `shell`.
+
 - Полностью удалён GUI Antigravity: плитка и сервис `antigravity`, маршрут
   `/antigravity/`, том `antigravityhome`, single-app-скрипты, установка IDE
   в `desktop`-образ, переменная `WITH_IDES` и связанные настройки/документация.

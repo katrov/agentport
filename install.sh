@@ -447,6 +447,11 @@ GIGACHAT_CREDENTIALS=${GIGACHAT_CREDENTIALS:-}
 GIGACHAT_SCOPE=${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
 GIGACHAT_MODEL=${GIGACHAT_MODEL:-GigaChat-2}
 EOF
+# Пользовательские глобальные переменные (заполняются через /env.html).
+if [ ! -f .env.global ]; then
+  printf '# Пользовательские глобальные переменные (управляются через /env.html).\n' > .env.global
+fi
+chmod 600 .env.global
 
 # Если на хосте уже поднят VPN, сразу включаем VPN-режим.
 bash scripts/vpn-setup.sh

@@ -7,6 +7,9 @@
   `?arg` ограничен белым списком (`agent-launcher`).
 - **Секреты**: `.env` в `.gitignore` и с правами `600` (install/migrate/env apply); env-редактор маскирует поля; Authorization
   Key GigaChat — password-поле; `tools.conf` локальный и игнорируется.
+- **Глобальные env-переменные**: `.env.global` с правами `600`, в `.gitignore`
+  и бэкапах; подключаются через `env_file` к контейнерам приложений и CLI,
+  значения видны в `docker inspect`.
 - **CA**: локальный Caddy CA ставится в system/NSS/Keychain/Root store; `caddy-root.crt`
   в `.gitignore`.
 - **Заголовки**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; для CLI/DSH

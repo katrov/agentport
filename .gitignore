@@ -1,6 +1,7 @@
 # секреты и сгенерированные конфиги
 tools.conf
 .env
+.env.global
 authelia/configuration.yml
 authelia/users_database.yml
 authelia/db.sqlite3

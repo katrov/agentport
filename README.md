@@ -27,7 +27,8 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
 - **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
-- **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`;
+- **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`,
+  а также произвольные глобальные переменные в `.env.global` для приложений и CLI;
   сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
 - **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys` + `/api/power/status`.
 - **Экономия памяти** — остановка `desktop`/`browser`/`dsh`/`hermes` по расписанию и вручную.
@@ -135,7 +136,7 @@ printf '@AGENTS.md\n' > CLAUDE.md
 - **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
 - **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
 - **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
-- **Переменные** (`/env.html`) — просмотр и правка `.env` из интерфейса.
+- **Переменные** (`/env.html`) — просмотр и правка `.env` и глобальных переменных `.env.global` из интерфейса.
 - **2FA и Google Authenticator** (`/2fa.html`) — пошаговая привязка, QR/Secret и воркэраунд для Firefox.
 
 Портал сразу открывает workspace. Терминалы и приложения остаются живыми
@@ -794,6 +795,12 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
 | `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
 
+Глобальные переменные для приложений и CLI добавляются в `/env.html` и хранятся
+отдельно в `.env.global` (создаётся `install.sh`/`scripts/migrate.sh`, в git не
+попадает, включается в бэкап).
+При обновлении существующей установки сначала запусти `./update.sh` или
+`./scripts/migrate.sh` — иначе `docker compose` не найдёт файл `env_file`.
+
 Пример — [.env.example](.env.example).
 
 ## Переменные окружения в UI
@@ -803,9 +810,24 @@ TZ, 2FA, `HERMES`, образы, GigaChat, ресурсы, SSH-порт, авт�
 (пароль Hermes, GLM key, GigaChat — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
 для чтения.
 
+На той же странице можно добавить произвольную **глобальную переменную**:
+имя и значение. Они хранятся в `.env.global` и через `env_file` попадают в
+контейнеры `shell`, `desktop`, `browser`, `files`, `hermes`, `code` и `dsh`.
+Значение сохраняется одной строкой (поддерживаются пробелы, кавычки и `$`);
+имена, уже занятые agentport (`.env`, системные вроде `PATH`/`HOME`, внутренние
+переменные compose), не принимаются.
+
+Это глобальный слой: проектные `.env.project` по-прежнему подключаются для
+конкретного проекта.
+
+Для `shell` с агентами новая переменная, как и остальные env-переменные,
+появится после пересоздания контейнера (`FORCE=1 ./update.sh`); активные
+tmux-сессии при этом завершатся. Приложения пересоздаются при применении
+изменений автоматически.
+
 Сохранение/создание/удаление:
 
-1. пишет значение в `.env`;
+1. пишет значение в `.env` (известное поле) или в `.env.global` (глобальная переменная);
 2. прогоняет `scripts/check-env.sh` (невалидное не применяется);
 3. прогоняет `scripts/migrate.sh` — перегенерирует конфиги Authelia/Caddy и
    `portal/hosts.js`;
@@ -836,7 +858,7 @@ make purge            # то же + удалить каталог репозит
 
 Удаляет контейнеры, сети и named volume'ы проекта, образы `agentport-*` и
 `ghcr.io/katrov/agentport/*`, записи в `/etc/hosts`, локальный CA из system trust
-и NSS, `.env`, `authelia/configuration.yml|users_database.yml|db.sqlite3`,
+и NSS, `.env`, `.env.global`, `authelia/configuration.yml|users_database.yml|db.sqlite3`,
 `portal/hosts.js`, `caddy-root.crt`, `tools.conf`, `backups/`.
 Не трогает общие образы (caddy, authelia, nginx), firewall и TOTP в
 аутентификаторе — их удали вручную. `--keep-backups`, `--keep-ca`,
@@ -846,6 +868,8 @@ make purge            # то же + удалить каталог репозит
 
 - вход через Authelia; по умолчанию `two_factor` (при `TWO_FACTOR=0` — только пароль);
 - агенты имеют root **внутри shell-контейнера**, но не на хосте;
+- глобальные переменные из `.env.global` (права `600`, в git не входят)
+  подключаются к приложениям и CLI; как и другие env, видны в `docker inspect`;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
 - сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
@@ -1202,7 +1226,8 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 `dsh`, `hermes`, `files`, `code`) и `health` (`starting`/`healthy`/`unhealthy`)
 по Docker API; `POST /?service=&action=start|stop`
 (start/stop: `desktop`, `browser`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
-`PUT/DELETE /api/env?key=&value=`, `POST /api/env/apply`.
+`PUT/DELETE /api/env?key=&value=` (для глобальных переменных добавь `&scope=global`),
+`POST /api/env/apply`.
 
 ## CLI
 

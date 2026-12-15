@@ -21,6 +21,12 @@ set_key() {
 if grep -q '^WITH_IDES=' "$ENV_FILE"; then
   agentport_sed_i '/^WITH_IDES=/d' "$ENV_FILE"
 fi
+# Пользовательские глобальные переменные: файл читают compose-сервисы
+# приложений и CLI через env_file.
+if [ ! -f .env.global ]; then
+  printf '# Пользовательские глобальные переменные (управляются через /env.html).\n' > .env.global
+fi
+chmod 600 .env.global
 # Удалённый сервис не должен оставаться в списке автосна.
 _sleep_services="$(get SLEEP_SERVICES)"
 if [ -n "$_sleep_services" ]; then

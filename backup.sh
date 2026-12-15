@@ -64,7 +64,8 @@ done
 FILES=()
 for f in compose.yaml compose.ssh.yaml compose.public.yaml compose.localhost.yaml \
          Caddyfile Caddyfile.localhost portal authelia tools.conf tmux.conf \
-         Dockerfile desktop dsh sessions hermes-web auth-proxy scripts ssh/sshd_config .env; do
+         Dockerfile desktop dsh sessions hermes-web auth-proxy scripts ssh/sshd_config \
+         .env .env.global; do
   [ -e "$f" ] && FILES+=("$f")
 done
 

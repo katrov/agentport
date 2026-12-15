@@ -51,6 +51,7 @@ jobs:
           SHELL_IMAGE=ghcr.io/katrov/agentport/shell:latest
           SHELL_TARGET=shell
           ENV
+          touch .env.global
       - name: fixtures
         run: |
           mkdir -p authelia
