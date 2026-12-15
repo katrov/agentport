@@ -15,7 +15,7 @@ x-proxy-env: &proxy-env
   https_proxy: ${HTTPS_PROXY:-}
   all_proxy: ${ALL_PROXY:-}
   no_proxy: ${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
-  GIT_SSH_COMMAND: ${GIT_SSH_COMMAND:-}
+  GIT_SSH_COMMAND: "${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new}"
 
 services:
   power:
@@ -325,6 +325,7 @@ services:
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
     volumes:
       - hermeshome:/root
+      - workspace:/workspace
       - ./hermes-web:/opt/hermes-web:ro
     networks:
       - net_front
@@ -409,6 +410,7 @@ services:
       TZ: ${TZ:-Europe/Moscow}
     volumes:
       - dshhome:/root
+      - workspace:/workspace
       - ./dsh:/opt/dsh:ro
     networks:
       - net_front

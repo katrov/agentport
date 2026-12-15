@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Общий workspace: контейнеры `dsh` и `hermes` теперь монтируют том `workspace`
+  в `/workspace`, поэтому DeepSeek Harness и Hermes видят те же проекты
+  (`/workspace/projects`), что и CLI-агенты, VS Code, GUI и файловый менеджер.
+  Hermes по умолчанию работает в этом каталоге (`terminal.cwd`). Раньше
+  `/workspace` в этих контейнерах был пустым каталогом образа.
+
+- Git по SSH в агентских контейнерах: пустой `GIT_SSH_COMMAND` больше не
+  передаётся в окружение — из-за него git падал с
+  `cannot run : No such file or directory`. Если переменная не задана в `.env`,
+  используется `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new`.
+
 - Git под VPN: `shell` теперь получает `GH_HOST`, `GLAB_HOST`,
   `GIT_SSH_COMMAND` и `HTTP(S)_PROXY`/`NO_PROXY` из `.env`; SSH-конфиг
   использует `StrictHostKeyChecking accept-new` для любого хоста. В ошибку

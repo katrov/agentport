@@ -16,7 +16,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium, запуск конкретного приложения из портала.
-- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа.
+- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes видят общий `/workspace` (Hermes работает в нём по умолчанию).
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
 - **Один вход** — Authelia с паролем и TOTP на все поддомены.
@@ -999,6 +999,9 @@ docker compose exec shell sh -lc '
   задай `HTTP_PROXY`/`HTTPS_PROXY` в `.env` и клонируй по HTTPS;
 - для доступа через SSH-прокси задай `GIT_SSH_COMMAND` в `.env`
   (например, с `ProxyCommand`);
+- если `GIT_SSH_COMMAND` не задан, во всех агентских контейнерах используется
+  `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new` (пустое значение
+  раньше ломало `git clone`/`ls-remote` по SSH);
 - для self-hosted GitLab укажи `GLAB_HOST=gitlab.example.com` в `.env`
   (для GitHub — `GH_HOST`), иначе `glab`/`gh` пойдут на публичные домены.
 
