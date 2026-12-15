@@ -440,7 +440,7 @@
     border-bottom: 3px solid var(--line);
   }
   .ws-iconbtn {
-    width: 32px; height: 32px; flex: 0 0 32px;
+    width: 26px; height: 26px; flex: 0 0 26px;
     display: inline-flex; align-items: center; justify-content: center;
     background: var(--panel); color: var(--ink);
     border: 2px solid var(--line); border-radius: 4px;
@@ -472,6 +472,7 @@
   .ws-btn:hover { background: var(--panel-hover); }
   .ws-btn--accent { background: var(--accent); color: #1b2410; }
   .ws-btn--accent:hover { background: #a4d95d; }
+  .ws-actions .ws-btn { height: 26px; padding: 0 10px; line-height: 1; }
 
   .ws-body { flex: 1; min-height: 0; position: relative; }
   .ws-panes {
@@ -595,7 +596,7 @@
       flex: 1 1 100%; margin-left: 0;
       justify-content: flex-end; gap: 6px;
     }
-    .ws-actions .ws-btn { padding: 6px 7px; font-size: .65rem; }
+    .ws-actions .ws-btn { padding: 0 7px; font-size: .65rem; }
     .ws-actions .ws-btn#ws-open { display: none; }
   }
 
