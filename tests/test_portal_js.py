@@ -54,6 +54,10 @@ class PortalJsTest(unittest.TestCase):
         html = (ROOT / "portal" / "projects.html").read_text(encoding="utf-8")
         self.assertNotIn("← Портал", html)
 
+    def test_projects_page_has_no_nested_portal_open_button(self):
+        html = (ROOT / "portal" / "projects.html").read_text(encoding="utf-8")
+        self.assertNotIn("/?app=cli:claude", html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -172,11 +172,6 @@
     el.appendChild(badges);
     const actions = document.createElement("div");
     actions.className = "project-actions";
-    const open = document.createElement("a");
-    open.className = "btn";
-    open.href = "/?app=cli:claude";
-    open.textContent = "Открыть";
-    actions.appendChild(open);
     if (filesBase) {
       const files = document.createElement("a");
       files.className = "btn btn--ghost";
