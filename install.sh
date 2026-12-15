@@ -293,7 +293,7 @@ preflight() {
 
   arch="$(uname -m)"
   if [ "$arch" != "x86_64" ] && [ "$GUI" = 1 ]; then
-    echo "Предупреждение: $arch — desktop (Antigravity) собран только под x86_64."
+    echo "Предупреждение: $arch — desktop/antigravity (Antigravity) собраны только под x86_64."
   fi
 
   mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Antigravity: плитка «Antigravity» теперь открывает отдельный single-app
+  Selkies-контейнер `antigravity` по пути `/antigravity/` на GUI-хосте без
+  XFCE. Приложение стартует автоматически с `/workspace`; добавлены том
+  `antigravityhome`, общий `/workspace`, доступ к CDP/браузеру, статус в
+  `/api/power/status`, питание и автосон. Используется тот же образ `desktop`.
+
 - Убран GUI Cursor: из раздела «Приложения» пропала плитка Cursor, из
   desktop-образа удалена установка Cursor IDE и её запуск через
   `app-launcher`, из портала — иконка Cursor. Cursor остаётся только как CLI
@@ -28,7 +34,7 @@
   `/?app=cli:claude` и открывала портал с сайдбаром внутри панели (вложенный
   сайдбар). Остались «Файлы» и «Удалить».
 
-- Docker: агентские контейнеры (`shell`, `desktop`, `browser`, `hermes`, `code`, `dsh`)
+- Docker: агентские контейнеры (`shell`, `desktop`, `browser`, `antigravity`, `hermes`, `code`, `dsh`)
   теперь резолвят `host.docker.internal` через `host-gateway` — это нужно для
   HTTP(S)-прокси на хосте.
 
@@ -55,7 +61,7 @@
   «Выключить», «В новой вкладке») приведены к одной высоте 26 px, как у
   кнопок 1–4; раньше они были разной высоты и «прыгали».
 
-- Портал: состояние приложений (`desktop`, `browser`, `dsh`, `hermes`, `files`, `code`) теперь
+- Портал: состояние приложений (`desktop`, `browser`, `antigravity`, `dsh`, `hermes`, `files`, `code`) теперь
   берётся из `GET /api/power/status` (Docker API в контейнере `power`), а не из
   `sessions/api.py`. Раньше `shell` не мог достучаться до сервисов в сети
   `net_front`, поэтому все приложения считались выключенными и открывались
@@ -79,11 +85,11 @@
   клонирования добавлена подсказка про VPN/Docker и нестандартный SSH-порт.
   Прокси-переменные (включая `ALL_PROXY` и lowercase-варианты) теперь
   пробрасываются во все агентские контейнеры: `shell`, `code`, `desktop`,
-  `browser`, `dsh`, `hermes`.
+  `browser`, `antigravity`, `dsh`, `hermes`.
 
-- SSH-ключ из раздела «Git и SSH» теперь общий для `shell`, `code` (VS Code)
-  и `desktop` (GUI): ключ синхронизируется в общий том и монтируется в их
-  `~/.ssh` с правами uid/gid 1000. Для `github.com`/`gitlab.com` добавлен
+- SSH-ключ из раздела «Git и SSH» теперь общий для `shell`, `code` (VS Code),
+  `desktop` (GUI) и `antigravity`: ключ синхронизируется в общий том и
+  монтируется в их `~/.ssh` с правами uid/gid 1000. Для `github.com`/`gitlab.com` добавлен
   `StrictHostKeyChecking accept-new`, а клонирование проектов запускает git
   в batch-режиме без интерактивных SSH-запросов.
 
