@@ -6,6 +6,9 @@
   `GIT_SSH_COMMAND` и `HTTP(S)_PROXY`/`NO_PROXY` из `.env`; SSH-конфиг
   использует `StrictHostKeyChecking accept-new` для любого хоста. В ошибку
   клонирования добавлена подсказка про VPN/Docker и нестандартный SSH-порт.
+  Прокси-переменные (включая `ALL_PROXY` и lowercase-варианты) теперь
+  пробрасываются во все агентские контейнеры: `shell`, `code`, `desktop`,
+  `dsh`, `hermes`.
 
 - SSH-ключ из раздела «Git и SSH» теперь общий для `shell`, `code` (VS Code)
   и `desktop` (GUI): ключ синхронизируется в общий том и монтируется в их

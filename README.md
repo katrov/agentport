@@ -1002,8 +1002,19 @@ docker compose exec shell sh -lc '
 - для self-hosted GitLab укажи `GLAB_HOST=gitlab.example.com` в `.env`
   (для GitHub — `GH_HOST`), иначе `glab`/`gh` пойдут на публичные домены.
 
+Прокси-переменные из `.env` (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`,
+`NO_PROXY`) и `GIT_SSH_COMMAND` получают все агентские контейнеры: `shell`,
+`code`, `desktop`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
+не даёт маршрут для произвольных TCP-протоколов. Если агенпорту нужен доступ
+ко всем внутренним ресурсам (базы, внутренние API и т.п.), VPN должен быть
+поднят там же, где работает Docker: на macOS надёжный вариант — запустить
+agentport с VPN-клиентом внутри одной Linux VM; на Linux VPN на хосте обычно
+доступен контейнерам через NAT (если нет — проверьте `ip_forward`, firewall и
+split-tunnel политику VPN-клиента).
+
 После изменения `.env` выполни `./scripts/migrate.sh` и пересоздай `shell`
-(`./update.sh`, а при активных tmux-сессиях — `FORCE=1 ./update.sh`).
+(а также `code`/`desktop`/`dsh`/`hermes` при изменении прокси):
+`./update.sh`, при активных tmux-сессиях — `FORCE=1 ./update.sh`.
 
 Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
 

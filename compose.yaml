@@ -6,6 +6,17 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-proxy-env: &proxy-env
+  HTTP_PROXY: ${HTTP_PROXY:-}
+  HTTPS_PROXY: ${HTTPS_PROXY:-}
+  ALL_PROXY: ${ALL_PROXY:-}
+  NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
+  http_proxy: ${HTTP_PROXY:-}
+  https_proxy: ${HTTPS_PROXY:-}
+  all_proxy: ${ALL_PROXY:-}
+  no_proxy: ${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
+  GIT_SSH_COMMAND: ${GIT_SSH_COMMAND:-}
+
 services:
   power:
     security_opt:
@@ -207,6 +218,7 @@ services:
     mem_limit: "${SHELL_MEM:-6g}"
     cpus: "${SHELL_CPUS:-4}"
     environment:
+      <<: *proxy-env
       TZ: ${TZ:-Europe/Moscow}
       GLM_API_KEY: ${GLM_API_KEY:-}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
@@ -217,10 +229,6 @@ services:
       SSH_SHARED_GID: "1000"
       GH_HOST: ${GH_HOST:-github.com}
       GLAB_HOST: ${GLAB_HOST:-gitlab.com}
-      GIT_SSH_COMMAND: ${GIT_SSH_COMMAND:-}
-      HTTP_PROXY: ${HTTP_PROXY:-}
-      HTTPS_PROXY: ${HTTPS_PROXY:-}
-      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,::1}
     volumes:
       - workspace:/workspace
       - agenthome:/root
@@ -259,6 +267,7 @@ services:
     cpus: "${DESKTOP_CPUS:-2}"
     shm_size: "2gb"
     environment:
+      <<: *proxy-env
       PUID: "1000"
       PGID: "1000"
       TZ: ${TZ:-Europe/Moscow}
@@ -310,6 +319,7 @@ services:
     cpus: "2"
     entrypoint: ["/bin/sh", "/opt/hermes-web/entrypoint.sh"]
     environment:
+      <<: *proxy-env
       HERMES_PUBLIC_URL: ${HERMES_PUBLIC_URL:-https://${HERMES_HOST}}
       HERMES_WEB_USER: agentport
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
@@ -337,6 +347,7 @@ services:
     mem_limit: 2g
     cpus: "2"
     environment:
+      <<: *proxy-env
       HOME: /home/openvscode-server
       TZ: ${TZ:-Europe/Moscow}
     volumes:
@@ -391,6 +402,7 @@ services:
     cpus: "1"
     entrypoint: ["/bin/sh", "/opt/dsh/entrypoint.sh"]
     environment:
+      <<: *proxy-env
       DOMAIN: ${DOMAIN}
       DSH_PUBLIC_URL: ${DSH_PUBLIC_URL:-https://${DSH_HOST}}
       DSH_TRUSTED_HOST: ${DSH_TRUSTED_HOST:-${DSH_HOST}}
