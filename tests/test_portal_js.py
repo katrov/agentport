@@ -76,6 +76,13 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn('guiBase + "antigravity/"', js)
         self.assertNotIn("launch?app=antigravity", js)
 
+    def test_pane_loading_indicator(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
+        self.assertIn("wsSetPaneLoading", js)
+        self.assertIn(".ws-pane__loading", css)
+        self.assertIn(".ws-pane__spinner", css)
+
 
 if __name__ == "__main__":
     unittest.main()

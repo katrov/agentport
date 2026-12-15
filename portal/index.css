@@ -522,6 +522,24 @@
     position: absolute; inset: 0; width: 100%; height: 100%;
     border: 0; background: #1d1d22;
   }
+  .ws-pane__loading {
+    position: absolute; inset: 0; z-index: 3;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 16px;
+    background: #1d1d22;
+    color: var(--muted);
+    font-family: var(--font); font-size: .68rem; letter-spacing: .06em;
+    text-transform: uppercase; text-align: center;
+  }
+  .ws-pane__loading[hidden] { display: none !important; }
+  .ws-pane__spinner {
+    width: 22px; height: 22px;
+    border: 2px solid #3a3a42;
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: ws-pane-spin .75s linear infinite;
+  }
+  @keyframes ws-pane-spin { to { transform: rotate(360deg); } }
   .ws-pane__empty {
     position: absolute; inset: 0;
     display: flex; align-items: center; justify-content: center;

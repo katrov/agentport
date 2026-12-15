@@ -569,6 +569,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     });
   }
 
+  function wsSetPaneLoading(el, on, label) {
+    if (!el || !el.loading) return;
+    el.loading.hidden = !on;
+    if (on && el.loadingText) el.loadingText.textContent = label || "Загрузка…";
+    if (el.body) el.body.setAttribute("aria-busy", on ? "true" : "false");
+  }
+
   function wsCreatePane(i) {
     const box = document.getElementById("ws-panes");
     const pane = document.createElement("div");
@@ -610,10 +617,21 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     empty.className = "ws-pane__empty";
     empty.textContent = "＋ инструмент в панель";
     body.appendChild(empty);
+    const loading = document.createElement("div");
+    loading.className = "ws-pane__loading";
+    loading.hidden = true;
+    loading.setAttribute("role", "status");
+    const spinner = document.createElement("span");
+    spinner.className = "ws-pane__spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    const loadingText = document.createElement("span");
+    loadingText.textContent = "Загрузка…";
+    loading.append(spinner, loadingText);
+    body.appendChild(loading);
     pane.append(head, body);
     pane.addEventListener("mousedown", () => wsActivatePane(i));
     box.appendChild(pane);
-    wsPaneEls[i] = { pane, head, name, close, body, empty, iframe: null };
+    wsPaneEls[i] = { pane, head, name, close, body, empty, loading, loadingText, iframe: null };
   }
 
   function wsCreateSplitters() {
@@ -714,6 +732,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       el.pane.classList.toggle("is-active", i === wsActivePane);
       if (!slot) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        wsSetPaneLoading(el, false);
         el.name.textContent = "пусто";
         el.empty.textContent = "＋ инструмент в панель";
         el.empty.hidden = false;
@@ -724,24 +743,30 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       el.name.textContent = tool.name + (inst ? " · " + inst : "") + (slot.project ? " · " + slot.project : "");
       if (tool.service && !wsIsOn(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        wsSetPaneLoading(el, false);
         el.empty.textContent = "Сервис не запущен — нажми «Включить»";
         el.empty.hidden = false;
         continue;
       }
       el.empty.hidden = true;
       const href = wsToolHref(tool, slot.session, slot.project);
+      if (el.iframe && el.iframe.dataset.key !== slot.key) {
+        el.iframe.remove();
+        el.iframe = null;
+      }
       if (!el.iframe) {
         const iframe = document.createElement("iframe");
         iframe.className = "ws-pane__frame";
         iframe.dataset.key = slot.key;
-        iframe.src = href;
         iframe.allow = "clipboard-read; clipboard-write; fullscreen";
         iframe.referrerPolicy = "same-origin";
+        iframe.addEventListener("load", () => {
+          if (el.iframe === iframe) wsSetPaneLoading(el, false);
+        });
         el.body.appendChild(iframe);
         el.iframe = iframe;
-      } else if (el.iframe.dataset.key !== slot.key) {
-        el.iframe.dataset.key = slot.key;
-        el.iframe.src = href;
+        wsSetPaneLoading(el, true, "Загрузка " + tool.name + "…");
+        iframe.src = href;
       }
     }
   }
