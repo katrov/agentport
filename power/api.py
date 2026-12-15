@@ -23,6 +23,9 @@ from urllib.parse import parse_qs, urlparse
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "browser", "dsh", "hermes"}
+# browser-cdp делит network namespace с browser: стартует после него и
+# останавливается вместе с ним, поэтому отдельно в white-list не нужен.
+SERVICE_COMPANIONS = {"browser": ("browser-cdp",)}
 STATUS_SERVICES = ("desktop", "browser", "dsh", "hermes", "files", "code")
 SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,browser,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()
@@ -308,7 +311,7 @@ def apply_env():
     hermes = values.get("HERMES", "0") == "1"
     services = ["caddy", "auth-proxy", "authelia", "files", "code", "dsh"]
     if gui:
-        services.extend(["desktop", "browser"])
+        services.extend(["desktop", "browser", "browser-cdp"])
     if hermes:
         services.append("hermes")
     base = ["docker", "compose", "--project-directory", REPO,
@@ -325,11 +328,15 @@ def apply_env():
         profiles += ["--profile", "hermes"]
     pull_cmd = base + profiles + ["pull", "--ignore-pull-failures"]
     up_cmd = base + profiles + ["up", "-d", "--no-build", "--remove-orphans"] + services
+    force_recreate = ["caddy", "auth-proxy", "authelia"]
+    if gui:
+        force_recreate.append("browser-cdp")
     steps = [shlex.join(pull_cmd), shlex.join(up_cmd),
              shlex.join(base + profiles + ["up", "-d", "--force-recreate",
-                                           "--no-deps", "caddy", "auth-proxy", "authelia"])]
+                                           "--no-deps"] + force_recreate)]
     if not gui:
-        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop", "browser"]))
+        steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop",
+                                        "browser-cdp", "browser"]))
     if not hermes:
         steps.append(shlex.join(base + ["--profile", "hermes", "stop", "hermes"]))
     log_path = os.path.join(REPO, ".env-apply.log")
@@ -433,7 +440,29 @@ def services_status():
     return services_state()[0]
 
 
+def start_service(service):
+    """Стартует сервис и его спутники (browser-cdp) в правильном порядке."""
+    cid = container_id(service)
+    if cid is None:
+        return False
+    if not is_running(cid) and not docker_post(f"/containers/{cid}/start"):
+        return False
+    for name in SERVICE_COMPANIONS.get(service, ()):
+        cid = container_id(name)
+        if cid is None:
+            return False
+        if not is_running(cid) and not docker_post(f"/containers/{cid}/start"):
+            return False
+    return True
+
+
 def stop_service(service):
+    """Останавливает спутники, затем сам сервис."""
+    for name in SERVICE_COMPANIONS.get(service, ()):
+        cid = container_id(name)
+        if cid is not None and is_running(cid):
+            if not docker_post(f"/containers/{cid}/stop?t=8"):
+                return False
     cid = container_id(service)
     if cid is None or not is_running(cid):
         return False
@@ -624,16 +653,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "error": "bad request"}, 400)
             return
 
-        cid = container_id(service)
-        if cid is None:
+        if container_id(service) is None:
             self._send({"ok": False, "error": "container not found"}, 404)
             return
 
         self._audit("power", f"service={service} action={action}")
-        if action == "stop":
-            ok = docker_post(f"/containers/{cid}/stop?t=8")
-        else:
-            ok = docker_post(f"/containers/{cid}/start")
+        ok = stop_service(service) if action == "stop" else start_service(service)
 
         self._send({"ok": ok, "service": service, "action": action})
 

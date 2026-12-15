@@ -25,7 +25,7 @@ open_cdp() {
 if [ -n "${BROWSER_CDP_URL:-}" ] && open_cdp "$BROWSER_CDP_URL"; then
   exit 0
 fi
-if open_cdp "http://browser:9222"; then
+if open_cdp "http://browser:9223"; then
   exit 0
 fi
 if open_cdp "http://caddy:9223"; then

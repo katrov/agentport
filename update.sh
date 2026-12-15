@@ -56,9 +56,18 @@ else
   docker compose "${PROFILE_ARGS[@]}" up -d --remove-orphans
 fi
 
-# bind-mount конфиги (Caddyfile/authelia) не подхватываются без пересоздания
-echo "Перезапускаю Caddy, auth-proxy и Authelia..."
-docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps caddy auth-proxy authelia
+# bind-mount конфиги (Caddyfile/authelia/browser-cdp) не подхватываются без
+# пересоздания. browser-cdp заодно переподключается к новому namespace browser.
+FORCE_RECREATE=(caddy auth-proxy authelia)
+if [ "$GUI" = 1 ]; then
+  FORCE_RECREATE+=(browser-cdp)
+fi
+if [ "$GUI" = 1 ]; then
+  echo "Перезапускаю Caddy, auth-proxy, Authelia и CDP-мост браузера..."
+else
+  echo "Перезапускаю Caddy, auth-proxy и Authelia..."
+fi
+docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps "${FORCE_RECREATE[@]}"
 
 echo "Готово. Статус:"
 docker compose ps

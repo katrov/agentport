@@ -1140,23 +1140,29 @@ open-url https://github.com/katrov/agentport
 управлять им через Chrome DevTools Protocol:
 
 - контейнеры сети `net_front` (`dsh`, `hermes`, `code`, `desktop`) —
-  `http://browser:9222`;
+  `http://browser:9223`;
 - CLI-агенты в `shell` (сеть `net_edge`) — через внутренний прокси Caddy
   `http://caddy:9223` (этот порт не публикуется на хост);
 - в этих контейнерах уже задана переменная `BROWSER_CDP_URL`.
 
+Chromium слушает CDP только на loopback `127.0.0.1:9222` внутри контейнера
+`browser`. Внутренний nginx-мост `browser-cdp` (тот же network namespace)
+публикует его как `browser:9223`, переписывает `Host` для Chrome и подменяет
+возвращаемые WebSocket-URL на адрес, по которому пришёл клиент.
+
 Проверка и открытие вкладки:
 
 ```sh
-curl -s http://browser:9222/json/version
-curl -s -X PUT 'http://browser:9222/json/new?https%3A%2F%2Fexample.com'
+curl -s http://browser:9223/json/version
+curl -s -X PUT 'http://browser:9223/json/new?https%3A%2F%2Fexample.com'
 ```
 
-Из `shell` используй `http://caddy:9223` вместо `http://browser:9222`.
-Для Playwright/Puppeteer достаточно `connectOverCDP('http://browser:9222')`.
+Из `shell` используй `http://caddy:9223` вместо `http://browser:9223`.
+Для Playwright/Puppeteer достаточно `connectOverCDP('http://browser:9223')`.
 
-У CDP нет отдельной аутентификации: порты 9222/9223 доступны только внутри
-Docker-сетей, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
+У CDP нет отдельной аутентификации: порт 9223 доступен только внутри
+Docker-сетей (`9222` — только loopback внутри `browser`), поэтому не публикуй
+их на хост. Ссылки из GUI-приложений на
 рабочем столе тоже сначала пробуют открыться в общем
 браузере через `xdg-open`, а при его недоступности открываются в Chromium
 рабочего стола.
@@ -1180,6 +1186,7 @@ backup.sh / restore.sh бэкап и восстановление
 portal/                портал (PWA), workspace, projects.html, env/2fa/status
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
+browser-cdp/           nginx-мост CDP (browser:9223 → loopback Chrome 9222)
 desktop/               webtop + Chromium + xdg-open/launcher
 sessions/              API статуса и управления tmux (+ проекты сессий)
 projects/              API проектов: список/создание/клон/удаление

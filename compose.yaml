@@ -278,7 +278,7 @@ services:
       PUID: "1000"
       PGID: "1000"
       TZ: ${TZ:-Europe/Moscow}
-      BROWSER_CDP_URL: http://browser:9222
+      BROWSER_CDP_URL: http://browser:9223
     volumes:
       - desktop_home:/config
       - sshkeys:/config/.ssh
@@ -308,7 +308,7 @@ services:
     cpus: "1"
     shm_size: "1gb"
     expose:
-      - "9222"
+      - "9223"
     environment:
       <<: *proxy-env
       PUID: "1000"
@@ -317,13 +317,38 @@ services:
       SUBFOLDER: /browser/
       SELKIES_DESKTOP: "false|locked"
       NO_DECOR: "true"
-      CHROME_CLI: "--no-first-run --no-default-browser-check --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 --remote-allow-origins=*"
+      CHROME_CLI: "--no-first-run --no-default-browser-check --remote-debugging-port=9222 --remote-allow-origins=*"
       FILE_MANAGER_PATH: /workspace
     volumes:
       - browserhome:/config
       - workspace:/workspace
     networks:
       - net_front
+  # Chrome слушает CDP только на loopback; мост отдаёт его агентам на browser:9223.
+  browser-cdp:
+    profiles: ["gui"]
+    image: nginx:1.31.10-alpine3.24
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    network_mode: "service:browser"
+    depends_on:
+      - browser
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9223/json/version"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 120s
+    mem_limit: 64m
+    cpus: "0.5"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./browser-cdp/nginx.conf:/etc/nginx/conf.d/default.conf:ro
   files:
     image: sigoden/dufs:v0.47.0
     env_file: .env.global
@@ -372,7 +397,7 @@ services:
       HERMES_PUBLIC_URL: ${HERMES_PUBLIC_URL:-https://${HERMES_HOST}}
       HERMES_WEB_USER: agentport
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
-      BROWSER_CDP_URL: http://browser:9222
+      BROWSER_CDP_URL: http://browser:9223
     volumes:
       - hermeshome:/root
       - workspace:/workspace
@@ -404,7 +429,7 @@ services:
       <<: *proxy-env
       HOME: /home/openvscode-server
       TZ: ${TZ:-Europe/Moscow}
-      BROWSER_CDP_URL: http://browser:9222
+      BROWSER_CDP_URL: http://browser:9223
     volumes:
       - workspace:/home/workspace
       - codehome:/home/openvscode-server
@@ -464,7 +489,7 @@ services:
       DSH_PUBLIC_URL: ${DSH_PUBLIC_URL:-https://${DSH_HOST}}
       DSH_TRUSTED_HOST: ${DSH_TRUSTED_HOST:-${DSH_HOST}}
       TZ: ${TZ:-Europe/Moscow}
-      BROWSER_CDP_URL: http://browser:9222
+      BROWSER_CDP_URL: http://browser:9223
     volumes:
       - dshhome:/root
       - workspace:/workspace

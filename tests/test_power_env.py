@@ -119,3 +119,74 @@ class PowerEnvTest(unittest.TestCase):
         payload = self.api.env_payload()
         self.assertEqual([item["key"] for item in payload["global"]], ["OPENAI_API_KEY"])
         self.assertTrue(payload["global"][0]["secret"])
+
+    def test_browser_start_also_starts_cdp_bridge(self):
+        running = {"browser": False, "browser-cdp": False}
+        calls = []
+
+        def docker_post(path):
+            calls.append(path)
+            name = path.split("/containers/")[1].split("/")[0]
+            running[name] = True
+            return True
+
+        with mock.patch.object(self.api, "container_id", side_effect=lambda name: name), \
+                mock.patch.object(self.api, "is_running", side_effect=running.get), \
+                mock.patch.object(self.api, "docker_post", side_effect=docker_post):
+            self.assertTrue(self.api.start_service("browser"))
+
+        self.assertEqual(calls, [
+            "/containers/browser/start",
+            "/containers/browser-cdp/start",
+        ])
+        self.assertTrue(all(running.values()))
+
+    def test_browser_stop_also_stops_cdp_bridge(self):
+        running = {"browser": True, "browser-cdp": True}
+        calls = []
+
+        def docker_post(path):
+            calls.append(path)
+            name = path.split("/containers/")[1].split("/")[0]
+            running[name] = False
+            return True
+
+        with mock.patch.object(self.api, "container_id", side_effect=lambda name: name), \
+                mock.patch.object(self.api, "is_running", side_effect=running.get), \
+                mock.patch.object(self.api, "docker_post", side_effect=docker_post):
+            self.assertTrue(self.api.stop_service("browser"))
+
+        self.assertEqual(calls, [
+            "/containers/browser-cdp/stop?t=8",
+            "/containers/browser/stop?t=8",
+        ])
+        self.assertFalse(any(running.values()))
+
+    def test_apply_env_gui_starts_browser_cdp(self):
+        self.env_file.write_text("GUI=1\nHERMES=0\n", encoding="utf-8")
+        compose = pathlib.Path(self.tmp.name) / "compose.yaml"
+        compose.write_text("name: agentport\nservices: {}\n", encoding="utf-8")
+        popen_calls = []
+
+        def fake_run(*args, **kwargs):
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        def fake_popen(cmd, **kwargs):
+            popen_calls.append(cmd)
+            return mock.Mock()
+
+        try:
+            with mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
+                result = self.api.apply_env()
+        finally:
+            compose.unlink(missing_ok=True)
+
+        self.assertTrue(result["applying"])
+        command = popen_calls[0][-1]
+        self.assertIn("desktop browser browser-cdp", command)
+        self.assertIn(
+            "--force-recreate --no-deps caddy auth-proxy authelia browser-cdp",
+            command,
+        )

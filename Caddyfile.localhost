@@ -123,5 +123,5 @@ http://:{$HERMES_PORT} {
 
 # Внутренний CDP-прокси для shell (net_edge → net_front): не публикуется на хост.
 http://:9223 {
-	reverse_proxy browser:9222
+	reverse_proxy browser:9223
 }
