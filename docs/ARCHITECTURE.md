@@ -17,7 +17,7 @@
    `AGENTS.md`/`CLAUDE.md`; `@project` — метаданные tmux-сессии.
 5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
    `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`; общий `app.css`.
-6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies),
+6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies + CDP),
    DSH, Hermes, code-server.
 7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`
    (порт 8095, `/api/projects`), страница `/projects.html`.

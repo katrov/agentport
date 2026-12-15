@@ -6,8 +6,11 @@
   (`lscr.io/linuxserver/chromium`, Selkies single-app) по пути `/browser/` на
   GUI-хосте, без XFCE-рабочего стола. Добавлены сервис `browser` в профиле
   `gui`, том `browserhome` и общий `/workspace`; статус виден в
-  `/api/power/status`, работает питание и автосон. `open-url` по-прежнему
-  открывает ссылку в Chromium на рабочем столе.
+  `/api/power/status`, работает питание и автосон. Включён CDP
+  (`--remote-debugging-port=9222`) с доступом из `net_front` и через внутренний
+  прокси Caddy `:9223` для `shell`; `BROWSER_CDP_URL` задан агентским
+  контейнерам. `open-url` и обёртка `xdg-open` на рабочем столе открывают
+  ссылки в общем браузере, с fallback на Chromium рабочего стола.
 
 - Портал: кнопка «Перезапустить панель» снова перезагружает инструмент.
   Раньше она выставляла `iframe.src = about:blank`, а `wsOpenTool` не менял

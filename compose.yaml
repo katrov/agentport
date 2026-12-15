@@ -234,6 +234,7 @@ services:
       SSH_SHARED_GID: "1000"
       GH_HOST: ${GH_HOST:-github.com}
       GLAB_HOST: ${GLAB_HOST:-gitlab.com}
+      BROWSER_CDP_URL: http://caddy:9223
     volumes:
       - workspace:/workspace
       - agenthome:/root
@@ -277,11 +278,13 @@ services:
       PUID: "1000"
       PGID: "1000"
       TZ: ${TZ:-Europe/Moscow}
+      BROWSER_CDP_URL: http://browser:9222
     volumes:
       - desktop_home:/config
       - sshkeys:/config/.ssh
       - workspace:/workspace
       - ./desktop/app-launcher.py:/usr/local/bin/app-launcher.py:ro
+      - ./desktop/xdg-open:/usr/local/bin/xdg-open:ro
     networks:
       - net_front
   browser:
@@ -303,6 +306,8 @@ services:
     mem_limit: "2g"
     cpus: "1"
     shm_size: "1gb"
+    expose:
+      - "9222"
     environment:
       <<: *proxy-env
       PUID: "1000"
@@ -311,7 +316,7 @@ services:
       SUBFOLDER: /browser/
       SELKIES_DESKTOP: "false|locked"
       NO_DECOR: "true"
-      CHROME_CLI: "--no-first-run --no-default-browser-check"
+      CHROME_CLI: "--no-first-run --no-default-browser-check --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 --remote-allow-origins=*"
       FILE_MANAGER_PATH: /workspace
     volumes:
       - browserhome:/config
@@ -364,10 +369,12 @@ services:
       HERMES_PUBLIC_URL: ${HERMES_PUBLIC_URL:-https://${HERMES_HOST}}
       HERMES_WEB_USER: agentport
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
+      BROWSER_CDP_URL: http://browser:9222
     volumes:
       - hermeshome:/root
       - workspace:/workspace
       - ./hermes-web:/opt/hermes-web:ro
+      - ./bin/open-url:/usr/local/bin/open-url:ro
     networks:
       - net_front
   code:
@@ -393,6 +400,7 @@ services:
       <<: *proxy-env
       HOME: /home/openvscode-server
       TZ: ${TZ:-Europe/Moscow}
+      BROWSER_CDP_URL: http://browser:9222
     volumes:
       - workspace:/home/workspace
       - codehome:/home/openvscode-server
@@ -451,10 +459,12 @@ services:
       DSH_PUBLIC_URL: ${DSH_PUBLIC_URL:-https://${DSH_HOST}}
       DSH_TRUSTED_HOST: ${DSH_TRUSTED_HOST:-${DSH_HOST}}
       TZ: ${TZ:-Europe/Moscow}
+      BROWSER_CDP_URL: http://browser:9222
     volumes:
       - dshhome:/root
       - workspace:/workspace
       - ./dsh:/opt/dsh:ro
+      - ./bin/open-url:/usr/local/bin/open-url:ro
     networks:
       - net_front
 volumes:

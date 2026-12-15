@@ -1,0 +1,24 @@
+#!/bin/sh
+# agentport: http(s)-ссылки открываем в общем браузере (CDP).
+# Остальные URI и файлы передаём системному xdg-open.
+set -eu
+
+_orig=/usr/bin/xdg-open
+[ -x "$_orig" ] || _orig=/bin/xdg-open
+
+if [ $# -lt 1 ]; then
+  exec "$_orig" "$@"
+fi
+
+url="$1"
+case "$url" in
+  http://*|https://*) ;;
+  *) exec "$_orig" "$@" ;;
+esac
+
+encoded="$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$url")"
+if [ -n "${BROWSER_CDP_URL:-}" ] &&
+   curl -fsS --max-time 5 -X PUT "${BROWSER_CDP_URL%/}/json/new?$encoded" >/dev/null 2>&1; then
+  exit 0
+fi
+exec "$_orig" "$@"

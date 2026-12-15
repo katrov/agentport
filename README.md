@@ -16,6 +16,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Cursor, Antigravity и Chromium; отдельная плитка «Браузер» открывает Chromium без рабочего стола.
+- **Общий браузер** — отдельный Chromium без рабочего стола; агенты управляют им по CDP, а `open-url` и `xdg-open` открывают в нём ссылки.
 - **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes видят общий `/workspace` (Hermes работает в нём по умолчанию).
 - **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
@@ -1096,15 +1097,41 @@ docker compose exec dsh sh -lc 'getent hosts internal.example.com'
 
 ### Ссылки из CLI
 
-Из терминала агента можно открыть ссылку в браузере на GUI-рабочем столе:
+Из терминала агента можно открыть ссылку в общем браузере:
 
 ```sh
 open-url https://github.com/katrov/agentport
 ```
 
-Нужен запущенный `desktop`; если он выключен, команда вернёт ошибку. Плитка
-«Браузер» в портале открывает отдельный контейнер `browser` без рабочего стола;
-`open-url` по-прежнему открывает ссылку в Chromium на рабочем столе.
+Если общий браузер недоступен, команда откроет Chromium на GUI-рабочем столе
+(для этого нужен запущенный `desktop`).
+
+### Общий браузер и CDP
+
+Плитка «Браузер» открывает отдельный Chromium без XFCE. Другие агенты могут
+управлять им через Chrome DevTools Protocol:
+
+- контейнеры сети `net_front` (`dsh`, `hermes`, `code`, `desktop`) —
+  `http://browser:9222`;
+- CLI-агенты в `shell` (сеть `net_edge`) — через внутренний прокси Caddy
+  `http://caddy:9223` (этот порт не публикуется на хост);
+- в этих контейнерах уже задана переменная `BROWSER_CDP_URL`.
+
+Проверка и открытие вкладки:
+
+```sh
+curl -s http://browser:9222/json/version
+curl -s -X PUT 'http://browser:9222/json/new?https%3A%2F%2Fexample.com'
+```
+
+Из `shell` используй `http://caddy:9223` вместо `http://browser:9222`.
+Для Playwright/Puppeteer достаточно `connectOverCDP('http://browser:9222')`.
+
+У CDP нет отдельной аутентификации: порты 9222/9223 доступны только внутри
+Docker-сетей, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
+рабочем столе (Cursor, Antigravity) тоже сначала пробуют открыться в общем
+браузере через `xdg-open`, а при его недоступности открываются в Chromium
+рабочего стола.
 
 ## Структура
 

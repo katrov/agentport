@@ -40,5 +40,6 @@ RUN set -eux; \
 
 # лаунчер: портал открывает конкретное приложение, а не просто рабочий стол
 COPY app-launcher.py /usr/local/bin/app-launcher.py
+COPY xdg-open /usr/local/bin/xdg-open
 COPY launcher-init.sh /custom-cont-init.d/10-app-launcher.sh
-RUN chmod +x /usr/local/bin/app-launcher.py /custom-cont-init.d/10-app-launcher.sh
+RUN chmod +x /usr/local/bin/app-launcher.py /usr/local/bin/xdg-open /custom-cont-init.d/10-app-launcher.sh

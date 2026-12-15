@@ -21,6 +21,10 @@
 - `net_edge` — caddy + shell; `net_front` — caddy + files/code/hermes/dsh/desktop/browser;
   `net_auth` (internal) — caddy + auth-proxy + authelia; `net_power` (internal) —
   caddy + power. Агенты в shell не видят Authelia/files/code напрямую.
+- CDP браузера: `browser:9222` доступен из `net_front`; для `shell` Caddy слушает
+  внутренний `:9223` и проксирует только CDP. Порты не публикуются на хост, но
+  собственной аутентификации у CDP нет — управлять браузером может любой
+  процесс в агентских контейнерах.
 - `power` не монтирует весь репозиторий: только `compose.yaml`, `.env`, `scripts/`,
   `authelia/`, `portal/` (ro) и `portal/hosts.js` (rw); плюс лимиты и healthcheck.
 - `code` остаётся root + без токена (нужен доступ к workspace), но изолирован

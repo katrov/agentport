@@ -120,3 +120,8 @@ http://:{$HERMES_PORT} {
 	header -Content-Security-Policy
 	reverse_proxy hermes:9120
 }
+
+# Внутренний CDP-прокси для shell (net_edge → net_front): не публикуется на хост.
+http://:9223 {
+	reverse_proxy browser:9222
+}

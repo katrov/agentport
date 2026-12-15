@@ -1,5 +1,6 @@
 #!/bin/sh
-# Открывает ссылку в Chromium внутри GUI-контейнера.
+# Открывает ссылку в общем браузере agentport (CDP) или, как fallback,
+# в Chromium на GUI-рабочем столе.
 #   open-url https://github.com/katrov/agentport
 set -eu
 
@@ -15,7 +16,24 @@ case "$url" in
 esac
 
 encoded="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$url")"
-if ! curl -fsS --max-time 8 "http://desktop:8090/launch?app=browser&url=$encoded" >/dev/null; then
-  echo "open-url: GUI-контейнер недоступен (desktop выключен?)" >&2
-  exit 1
+
+open_cdp() {
+  _base="${1%/}"
+  curl -fsS --max-time 8 -X PUT "$_base/json/new?$encoded" >/dev/null 2>&1
+}
+
+if [ -n "${BROWSER_CDP_URL:-}" ] && open_cdp "$BROWSER_CDP_URL"; then
+  exit 0
 fi
+if open_cdp "http://browser:9222"; then
+  exit 0
+fi
+if open_cdp "http://caddy:9223"; then
+  exit 0
+fi
+
+if curl -fsS --max-time 8 "http://desktop:8090/launch?app=browser&url=$encoded" >/dev/null 2>&1; then
+  exit 0
+fi
+echo "open-url: общий браузер (CDP) и desktop недоступны" >&2
+exit 1
