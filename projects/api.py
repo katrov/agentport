@@ -138,6 +138,14 @@ def clone_project(url, slug, branch=""):
         if "Permission denied (publickey)" in detail:
             detail += ("\nSSH-ключ не принят: добавь публичный ключ из раздела "
                        "«Git и SSH» в аккаунт GitHub/GitLab.")
+        elif any(text in detail.lower() for text in (
+                "connection timed out", "connection refused",
+                "could not resolve hostname", "network is unreachable",
+                "host key verification failed")):
+            detail += ("\nНе удалось подключиться к git-хосту из контейнера. "
+                       "Проверь, что хост доступен из shell (VPN на хосте может "
+                       "не пробрасываться в Docker Desktop), и SSH-порт из "
+                       "GitLab — он не всегда 22.")
         raise ProjectError(detail, 400)
     write_rules(path, slug, slug)
     return project_meta(slug)

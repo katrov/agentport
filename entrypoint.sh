@@ -52,7 +52,7 @@ setup_shared_ssh() {
     if [ ! -f "$_cfg" ] || ! grep -q '# agentport ssh' "$_cfg" 2>/dev/null; then
       {
         printf '\n# agentport ssh\n'
-        printf 'Host github.com gitlab.com\n'
+        printf 'Host *\n'
         printf '    StrictHostKeyChecking accept-new\n'
       } >> "$_cfg"
     fi

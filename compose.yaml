@@ -215,6 +215,12 @@ services:
       SSH_SHARED_DIR: /opt/agentport-ssh
       SSH_SHARED_UID: "1000"
       SSH_SHARED_GID: "1000"
+      GH_HOST: ${GH_HOST:-github.com}
+      GLAB_HOST: ${GLAB_HOST:-gitlab.com}
+      GIT_SSH_COMMAND: ${GIT_SSH_COMMAND:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,::1}
     volumes:
       - workspace:/workspace
       - agenthome:/root

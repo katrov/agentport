@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Git под VPN: `shell` теперь получает `GH_HOST`, `GLAB_HOST`,
+  `GIT_SSH_COMMAND` и `HTTP(S)_PROXY`/`NO_PROXY` из `.env`; SSH-конфиг
+  использует `StrictHostKeyChecking accept-new` для любого хоста. В ошибку
+  клонирования добавлена подсказка про VPN/Docker и нестандартный SSH-порт.
+
 - SSH-ключ из раздела «Git и SSH» теперь общий для `shell`, `code` (VS Code)
   и `desktop` (GUI): ключ синхронизируется в общий том и монтируется в их
   `~/.ssh` с правами uid/gid 1000. Для `github.com`/`gitlab.com` добавлен

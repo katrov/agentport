@@ -970,6 +970,41 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 - GitHub: device-code (`gh auth login --web`) или Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
 
+### GitLab за VPN
+
+Если ошибка выглядит как `ssh: connect to host gitlab.example.com port 22:
+Connection timed out` — это не ключ и не права: контейнер не устанавливает
+TCP-соединение с хостом. На macOS Docker Desktop работает в отдельной VM,
+и VPN-маршруты хоста (в том числе Cisco AnyConnect) не всегда ей видны.
+GitHub при этом доступен, потому что он в публичном интернете.
+
+Проверь раздельно на хосте и в контейнере:
+
+```sh
+# на хосте — должно работать
+ssh -T git@gitlab.example.com
+
+# в контейнере — здесь часто и обнаруживается проблема
+docker compose exec shell sh -lc '
+  getent hosts gitlab.example.com
+  timeout 5 bash -c "</dev/tcp/gitlab.example.com/22" && echo "tcp ok" || echo "tcp fail"
+'
+```
+
+Если на хосте работает, а в контейнере нет:
+
+- проверь, что GitLab SSH слушает именно порт 22 — возьми Clone URL со
+  страницы GitLab (часто там `ssh://git@host:2222/...`);
+- настрой прокси в Docker Desktop (Settings → Resources → Proxies) или
+  задай `HTTP_PROXY`/`HTTPS_PROXY` в `.env` и клонируй по HTTPS;
+- для доступа через SSH-прокси задай `GIT_SSH_COMMAND` в `.env`
+  (например, с `ProxyCommand`);
+- для self-hosted GitLab укажи `GLAB_HOST=gitlab.example.com` в `.env`
+  (для GitHub — `GH_HOST`), иначе `glab`/`gh` пойдут на публичные домены.
+
+После изменения `.env` выполни `./scripts/migrate.sh` и пересоздай `shell`
+(`./update.sh`, а при активных tmux-сессиях — `FORCE=1 ./update.sh`).
+
 Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
 
 ### Ссылки из CLI
