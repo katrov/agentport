@@ -17,6 +17,7 @@ cd "$(dirname "$0")/.."
 AUTO_FILE=compose.vpn.yaml
 MARKER=.agentport-vpn.needs-down
 MANAGED_NETS="net_edge net_front net_auth net_power"
+VPN_SERVICES="shell desktop browser hermes code dsh"
 # Четыре подсети для четырёх сетей agentport. Диапазоны 198.18/15 и 100.64/10
 # не являются RFC1918 и обычно не пересекаются с корпоративными сетями.
 SUBNET_GROUPS=(
@@ -27,12 +28,41 @@ SUBNET_GROUPS=(
 
 get_env() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1; }
 
+# Убирает из ранее сгенерированного файла сервисы, которых больше нет в стеке
+# (например, antigravity), даже если VPN сейчас не подключён.
+sanitize_vpn_services() {
+  [ -f "$AUTO_FILE" ] || return 0
+  local tmp="${AUTO_FILE}.sanitize.$$"
+  awk -v known="$VPN_SERVICES" '
+    function is_known(name, parts, i, count) {
+      count = split(known, parts, " ")
+      for (i = 1; i <= count; i++) {
+        if (name == parts[i]) return 1
+      }
+      return 0
+    }
+    /^services:[[:space:]]*$/ { in_services = 1; skip = 0; print; next }
+    /^[^[:space:]]/ { in_services = 0; skip = 0; print; next }
+    in_services && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ {
+      name = $1
+      sub(/:$/, "", name)
+      skip = !is_known(name)
+      if (!skip) print
+      next
+    }
+    in_services && skip { next }
+    { print }
+  ' "$AUTO_FILE" > "$tmp"
+  mv "$tmp" "$AUTO_FILE"
+}
+
 AUTO="$(get_env AGENTPORT_VPN_AUTO)"
 AUTO="${AUTO:-1}"
 if [ "$AUTO" = "0" ]; then
   rm -f "$AUTO_FILE" "$MARKER"
   exit 0
 fi
+sanitize_vpn_services
 
 OS="$(uname -s 2>/dev/null || true)"
 
@@ -312,7 +342,7 @@ trap 'rm -f "$tmp"' EXIT
 {
   echo "# Сгенерировано scripts/vpn-setup.sh. Не редактируй и не коммить."
   echo "services:"
-  for svc in shell desktop browser hermes code dsh; do
+  for svc in $VPN_SERVICES; do
     echo "  $svc:"
     echo "    dns:"
     for ip in "${vpn_ns[@]}"; do

@@ -157,6 +157,28 @@ default            198.51.100.1       UGSc           en0
         self.run_script()
         self.assertEqual(self.generated(), "sentinel\n")
 
+    def test_vpn_absent_removes_obsolete_services(self):
+        (self.tmp / "compose.vpn.yaml").write_text(
+            "services:\n"
+            "  shell:\n"
+            "    dns:\n"
+            "      - 198.51.100.1\n"
+            "  antigravity:\n"
+            "    dns:\n"
+            "      - 198.51.100.1\n"
+            "networks:\n"
+            "  net_front:\n"
+            "    ipam:\n"
+            "      config:\n"
+            "        - subnet: 198.18.1.0/24\n"
+        )
+        self.set_scutil("DNS configuration\nresolver #1\n  nameserver[0] : 198.51.100.1\n")
+        self.run_script()
+        text = self.generated()
+        self.assertNotIn("antigravity", text)
+        self.assertIn("  shell:", text)
+        self.assertIn("        - subnet: 198.18.1.0/24", text)
+
     def test_disable_removes_generated_files(self):
         self.run_script()
         self.assertTrue((self.tmp / "compose.vpn.yaml").exists())
