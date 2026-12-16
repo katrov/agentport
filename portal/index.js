@@ -1293,6 +1293,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function setCollapsed(value) {
     document.body.classList.toggle("ws-collapsed", value);
     localStorage.setItem(WS_COLLAPSE_KEY, value ? "1" : "0");
+    const menu = document.getElementById("ws-menu");
+    if (menu) {
+      menu.classList.toggle("is-flipped", value);
+      menu.title = value ? "Развернуть сайдбар" : "Свернуть сайдбар";
+      menu.setAttribute("aria-expanded", value ? "false" : "true");
+    }
   }
 
 
@@ -1454,9 +1460,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     btn.addEventListener("click", () => wsSetLayout(Number(btn.dataset.layout)));
   });
   document.getElementById("ws-close").addEventListener("click", () => wsClosePane(wsActivePane));
-  document.getElementById("ws-collapse").addEventListener("click", () => {
-    setCollapsed(!document.body.classList.contains("ws-collapsed"));
-  });
   document.addEventListener("keydown", (event) => {
     if (!event.ctrlKey || event.altKey || event.metaKey) return;
     const target = event.target;
