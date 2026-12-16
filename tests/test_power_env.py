@@ -4,7 +4,6 @@ import pathlib
 import tempfile
 import unittest
 from unittest import mock
-from unittest import mock
 
 
 def load_module(name, path):

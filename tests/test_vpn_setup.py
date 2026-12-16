@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 VPN_SETUP = ROOT / "scripts" / "vpn-setup.sh"
 

@@ -36,7 +36,7 @@ class OpenUrlTest(unittest.TestCase):
         thread.start()
         try:
             env = os.environ.copy()
-            env["BROWSER_CDP_URL"] = "http://127.0.0.1:%d" % server.server_address[1]
+            env["BROWSER_CDP_URL"] = f"http://127.0.0.1:{server.server_address[1]}"
             env["NO_PROXY"] = "*"
             env["no_proxy"] = "*"
             for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
