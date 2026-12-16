@@ -330,13 +330,6 @@ def apply_env(recreate_agents=False):
     values = read_env()
     gui = values.get("GUI", "0") == "1"
     hermes = values.get("HERMES", "0") == "1"
-    services = ["caddy", "auth-proxy", "authelia", "files", "code", "dsh"]
-    if gui:
-        services.extend(["desktop", "browser", "browser-cdp"])
-    if hermes:
-        services.append("hermes")
-    if recreate_agents:
-        services.append("shell")
     base = ["docker", "compose", "--project-directory", REPO,
             "--project-name", _project_name()]
     for compose_file in (values.get("COMPOSE_FILE") or "compose.yaml").split(":"):
@@ -351,10 +344,23 @@ def apply_env(recreate_agents=False):
         profiles += ["--profile", "hermes"]
     pull_cmd = base + profiles + ["pull", "--ignore-pull-failures"]
     if recreate_agents:
+        # Глобальные переменные (.env.global) читают только агентские сервисы.
+        # caddy/auth-proxy/authelia не трогаем, чтобы портал и его API не падали
+        # на время пересоздания (иначе пользователь видит «API недоступен»).
+        agent_services = ["shell", "files", "code", "dsh"]
+        if gui:
+            agent_services.extend(["desktop", "browser", "browser-cdp"])
+        if hermes:
+            agent_services.append("hermes")
         up_cmd = base + profiles + ["up", "-d", "--no-build", "--force-recreate",
-                                    "--remove-orphans"] + services
+                                    "--remove-orphans"] + agent_services
         steps = [shlex.join(pull_cmd), shlex.join(up_cmd)]
     else:
+        services = ["caddy", "auth-proxy", "authelia", "files", "code", "dsh"]
+        if gui:
+            services.extend(["desktop", "browser", "browser-cdp"])
+        if hermes:
+            services.append("hermes")
         up_cmd = base + profiles + ["up", "-d", "--no-build", "--remove-orphans"] + services
         force_recreate = ["caddy", "auth-proxy", "authelia"]
         if gui:

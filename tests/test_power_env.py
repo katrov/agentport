@@ -226,6 +226,10 @@ class PowerEnvTest(unittest.TestCase):
         self.assertIn("shell", command)
         self.assertIn("--force-recreate", command)
         self.assertNotIn("--force-recreate --no-deps", command)
+        # Глобальные переменные не должны пересоздавать инфраструктуру портала,
+        # иначе Caddy падает и пользователь видит «API недоступен».
+        for svc in ("caddy", "auth-proxy", "authelia"):
+            self.assertNotIn(" " + svc + " ", command)
 
     def test_apply_env_passes_tcp_docker_host_to_compose(self):
         self.env_file.write_text("GUI=0\nHERMES=0\n", encoding="utf-8")
