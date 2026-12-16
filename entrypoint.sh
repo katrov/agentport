@@ -64,9 +64,12 @@ python3 /opt/git/api.py >/var/log/git-api.log 2>&1 &
 # API проектов (список/создание/клон)
 python3 /opt/projects/api.py >/var/log/projects-api.log 2>&1 &
 
-# ACL: GUI работает под uid 1000 (abc), а файлы создаёт root
+# Общая директория /workspace: доступна и root-инструментам (shell/files/dsh),
+# и uid 1000 (GUI/code/desktop/browser). ACL делают её writable независимо от
+# владельца файлов, поэтому /workspace общая между всеми инструментами.
 if command -v setfacl >/dev/null 2>&1 && [ -d /workspace ]; then
   setfacl -R -m u:1000:rwx /workspace 2>/dev/null || true
+  setfacl -d -m u:1000:rwx /workspace 2>/dev/null || true
   find /workspace -type d -exec setfacl -d -m u:1000:rwx {} + 2>/dev/null || true
 fi
 

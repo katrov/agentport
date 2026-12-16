@@ -450,7 +450,10 @@ services:
 
   code-init:
     image: alpine:3.20
-    command: ["sh", "-c", "chown -R 1000:1000 /workspace /home/openvscode-server"]
+    # Общая /workspace остаётся под управлением shell (root) и ACL для uid 1000,
+    # чтобы ей могли пользоваться ВСЕ инструменты (root-инструменты и GUI/uid 1000).
+    # Chown только домашний каталог VS Code.
+    command: ["sh", "-c", "chown -R 1000:1000 /home/openvscode-server"]
     user: "0:0"
     network_mode: none
     volumes:
