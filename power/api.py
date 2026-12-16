@@ -456,6 +456,58 @@ def container_id(service):
     return None
 
 
+def container_list():
+    """Список контейнеров agentport (для страницы логов в управлении)."""
+    items = docker_json("/containers/json?all=1") or []
+    project = _project_from_items(items)
+    out = []
+    for item in items:
+        labels = item.get("Labels") or {}
+        if labels.get("com.docker.compose.project") != project:
+            continue
+        service = labels.get("com.docker.compose.service")
+        if not service:
+            continue
+        names = item.get("Names") or []
+        out.append({
+            "service": service,
+            "name": names[0].lstrip("/") if names else "",
+            "state": item.get("State", ""),
+            "status": item.get("Status", ""),
+        })
+    out.sort(key=lambda c: c["service"])
+    return out
+
+
+def _demux_logs(body):
+    """Разбирает мультиплексированный поток docker logs (stdout+stderr)."""
+    out = []
+    i = 0
+    n = len(body)
+    while i + 8 <= n:
+        size = int.from_bytes(body[i + 4:i + 8], "big")
+        i += 8
+        chunk = body[i:i + size]
+        i += size
+        try:
+            out.append(chunk.decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001
+            pass
+    return "".join(out)
+
+
+def container_logs(service, tail=200):
+    """Хвост логов контейнера через docker-socket-proxy (без raw-socket)."""
+    cid = container_id(service)
+    if cid is None:
+        return None
+    status, body = docker_request(
+        "GET", f"/containers/{cid}/logs?stdout=1&stderr=1&tail={tail}")
+    if status < 200 or status >= 300 or not body:
+        return ""
+    return _demux_logs(body)
+
+
 def is_running(cid):
     data = docker_json(f"/containers/{cid}/json") or {}
     return bool((data.get("State") or {}).get("Running"))
@@ -608,6 +660,23 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/power/status":
             services, health = services_state()
             self._send({"services": services, "health": health})
+            return
+        if path == "/api/power/containers":
+            self._send({"containers": container_list()})
+            return
+        if path == "/api/power/logs":
+            q = parse_qs(urlparse(self.path).query)
+            service = (q.get("service") or [""])[0]
+            try:
+                tail = int((q.get("tail") or ["200"])[0])
+            except ValueError:
+                tail = 200
+            tail = max(10, min(tail, 2000))
+            logs = container_logs(service, tail)
+            if logs is None:
+                self._send({"ok": False, "error": "container not found"}, 404)
+                return
+            self._send({"ok": True, "service": service, "logs": logs})
             return
         self.send_error(404)
 

@@ -253,3 +253,30 @@ class PowerEnvTest(unittest.TestCase):
         self.assertTrue(result["applying"])
         self.assertEqual(popen_kwargs[0]["env"]["DOCKER_HOST"],
                          "tcp://docker-proxy:2375")
+
+    def test_demux_logs(self):
+        def frame(stream, data):
+            return bytes([stream]) + b"\x00\x00\x00" + len(data).to_bytes(4, "big") + data
+
+        body = frame(1, b"hello\n") + frame(2, b"err\n") + frame(1, b"world")
+        self.assertEqual(self.api._demux_logs(body), "hello\nerr\nworld")
+
+    def test_container_list_filters_by_project(self):
+        containers = [
+            {"Id": "a", "Names": ["/agentport-shell-1"], "State": "running",
+             "Status": "Up", "Labels": {
+                 "com.docker.compose.project": self.api.PROJECT,
+                 "com.docker.compose.service": "shell"}},
+            {"Id": "b", "Names": ["/other-caddy-1"], "State": "running",
+             "Status": "Up", "Labels": {
+                 "com.docker.compose.project": "other",
+                 "com.docker.compose.service": "caddy"}},
+        ]
+        with mock.patch.object(self.api, "docker_json", return_value=containers):
+            result = self.api.container_list()
+        self.assertEqual([c["service"] for c in result], ["shell"])
+        self.assertEqual(result[0]["name"], "agentport-shell-1")
+
+    def test_container_logs_not_found(self):
+        with mock.patch.object(self.api, "container_id", return_value=None):
+            self.assertIsNone(self.api.container_logs("missing"))

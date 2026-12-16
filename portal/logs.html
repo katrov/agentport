@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Логи — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--ghost{background:#3a3a42}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar select{
+    flex:1 1 260px;min-width:200px;padding:9px 11px;color:var(--ink);background:#232328;
+    border:3px solid var(--line);border-radius:4px;font: .92rem var(--font-body);outline:none;
+  }
+  .toolbar select:focus{border-color:var(--accent)}
+  .log-box{
+    background:#17171b;border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 rgba(0,0,0,.4);padding:14px 16px;min-height:340px;max-height:70vh;overflow:auto;
+  }
+  .log-box pre{
+    margin:0;font:12px/1.55 var(--mono);color:#d7dbe2;white-space:pre-wrap;word-break:break-all;
+  }
+  .log-box .empty{color:var(--muted);font-size:.9rem}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Логи контейнеров</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад к управлению</a>
+  </div>
+  <p class="sub">Выбери контейнер — подгрузятся последние строки логов. Кнопка «Обновить» перечитывает их.</p>
+</header>
+
+<div class="grass"></div>
+
+<main class="wrap">
+  <div class="toolbar">
+    <select id="container" aria-label="Контейнер"><option value="">Загрузка контейнеров…</option></select>
+    <button class="btn btn--accent" id="load" type="button">Подгрузить</button>
+    <button class="btn" id="refresh" type="button">Обновить</button>
+  </div>
+  <div class="log-box" id="log-box">
+    <pre id="log-text"><span class="empty">Выбери контейнер, чтобы посмотреть его логи.</span></pre>
+  </div>
+</main>
+<footer>Логи читаются через docker-socket-proxy (только чтение).</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const sel = $("container");
+  const text = $("log-text");
+  let containers = [];
+
+  function renderSelect(selected) {
+    sel.replaceChildren();
+    if (!containers.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "Контейнеры не найдены";
+      sel.appendChild(opt);
+      sel.disabled = true;
+      return;
+    }
+    containers.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.service;
+      opt.textContent = c.service + (c.name ? " · " + c.name : "") + " · " + (c.state || "?");
+      sel.appendChild(opt);
+    });
+    if (selected) sel.value = selected;
+  }
+
+  function setLogs(value, isError) {
+    text.innerHTML = "";
+    const span = document.createElement("span");
+    span.className = isError ? "" : "";
+    span.textContent = value || "(пусто)";
+    if (isError) span.style.color = "#ffb3b3";
+    text.appendChild(span);
+  }
+
+  async function loadContainers() {
+    try {
+      const res = await agentportApi("/api/power/containers", {cache: "no-store"});
+      const data = await res.json();
+      containers = data.containers || [];
+      renderSelect(sel.value);
+    } catch (e) {
+      containers = [];
+      renderSelect();
+      setLogs("Не удалось получить список контейнеров", true);
+    }
+  }
+
+  async function loadLogs() {
+    const service = sel.value;
+    if (!service) { setLogs("Выбери контейнер."); return; }
+    setLogs("Загрузка логов…");
+    try {
+      const res = await agentportApi("/api/power/logs?service=" + encodeURIComponent(service) + "&tail=300", {cache: "no-store"});
+      const data = await res.json();
+      if (!res.ok || data.ok === false) { setLogs(data.error || "Ошибка загрузки логов", true); return; }
+      setLogs(data.logs || "(логов нет)");
+    } catch (e) {
+      setLogs("Не удалось получить логи", true);
+    }
+  }
+
+  sel.addEventListener("change", loadLogs);
+  $("load").addEventListener("click", loadLogs);
+  $("refresh").addEventListener("click", async () => {
+    await loadContainers();
+    if (sel.value) loadLogs();
+  });
+
+  loadContainers();
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>
