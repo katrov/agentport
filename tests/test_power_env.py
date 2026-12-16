@@ -112,7 +112,8 @@ class PowerEnvTest(unittest.TestCase):
         self.assertEqual(self.api.read_global_env(), values)
         self.api.delete_global_env("OPENAI_API_KEY")
         self.assertNotIn("OPENAI_API_KEY", self.api.read_global_env())
-        self.assertEqual(oct(self.global_file.stat().st_mode & 0o777), "0o600")
+        if os.name == "posix":
+            self.assertEqual(oct(self.global_file.stat().st_mode & 0o777), "0o600")
 
     def test_global_env_validation(self):
         self.assertEqual(self.api.validate_global_env("FOO", "bar"), "")

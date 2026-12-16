@@ -2,6 +2,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 VPN_SETUP = ROOT / "scripts" / "vpn-setup.sh"
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX-only: fake bash/unix toolchain")
 class VpnSetupTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
