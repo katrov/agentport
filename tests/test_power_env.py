@@ -199,3 +199,30 @@ class PowerEnvTest(unittest.TestCase):
             "--force-recreate --no-deps caddy auth-proxy authelia browser-cdp",
             command,
         )
+
+    def test_apply_env_global_recreates_shell(self):
+        self.env_file.write_text("GUI=0\nHERMES=0\n", encoding="utf-8")
+        compose = pathlib.Path(self.tmp.name) / "compose.yaml"
+        compose.write_text("name: agentport\nservices: {}\n", encoding="utf-8")
+        popen_calls = []
+
+        def fake_run(*args, **kwargs):
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        def fake_popen(cmd, **kwargs):
+            popen_calls.append(cmd)
+            return mock.Mock()
+
+        try:
+            with mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
+                result = self.api.apply_env(recreate_agents=True)
+        finally:
+            compose.unlink(missing_ok=True)
+
+        self.assertTrue(result["applying"])
+        command = popen_calls[0][-1]
+        self.assertIn("shell", command)
+        self.assertIn("--force-recreate", command)
+        self.assertNotIn("--force-recreate --no-deps", command)

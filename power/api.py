@@ -288,7 +288,7 @@ def env_payload():
             "compose": os.path.isfile(COMPOSE_FILE)}
 
 
-def apply_env():
+def apply_env(recreate_agents=False):
     if not ENV_APPLY:
         return {"applying": False, "reason": "apply disabled"}
     if not os.path.isfile(ENV_FILE) or not os.path.isfile(COMPOSE_FILE):
@@ -315,6 +315,8 @@ def apply_env():
         services.extend(["desktop", "browser", "browser-cdp"])
     if hermes:
         services.append("hermes")
+    if recreate_agents:
+        services.append("shell")
     base = ["docker", "compose", "--project-directory", REPO,
             "--project-name", _project_name()]
     for compose_file in (values.get("COMPOSE_FILE") or "compose.yaml").split(":"):
@@ -328,13 +330,18 @@ def apply_env():
     if hermes:
         profiles += ["--profile", "hermes"]
     pull_cmd = base + profiles + ["pull", "--ignore-pull-failures"]
-    up_cmd = base + profiles + ["up", "-d", "--no-build", "--remove-orphans"] + services
-    force_recreate = ["caddy", "auth-proxy", "authelia"]
-    if gui:
-        force_recreate.append("browser-cdp")
-    steps = [shlex.join(pull_cmd), shlex.join(up_cmd),
-             shlex.join(base + profiles + ["up", "-d", "--force-recreate",
-                                           "--no-deps"] + force_recreate)]
+    if recreate_agents:
+        up_cmd = base + profiles + ["up", "-d", "--no-build", "--force-recreate",
+                                    "--remove-orphans"] + services
+        steps = [shlex.join(pull_cmd), shlex.join(up_cmd)]
+    else:
+        up_cmd = base + profiles + ["up", "-d", "--no-build", "--remove-orphans"] + services
+        force_recreate = ["caddy", "auth-proxy", "authelia"]
+        if gui:
+            force_recreate.append("browser-cdp")
+        steps = [shlex.join(pull_cmd), shlex.join(up_cmd),
+                 shlex.join(base + profiles + ["up", "-d", "--force-recreate",
+                                               "--no-deps"] + force_recreate)]
     if not gui:
         steps.append(shlex.join(base + ["--profile", "gui", "stop", "desktop",
                                         "browser-cdp", "browser"]))
@@ -603,7 +610,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             write_global_env(key, value)
             self._audit("env.global.set", "key=" + key)
-            result = apply_env()
+            result = apply_env(recreate_agents=True)
             self._send({"ok": True, **result, **env_payload()})
             return
         field = ENV_FIELDS.get(key)
@@ -636,7 +643,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             delete_global_env(key)
             self._audit("env.global.del", "key=" + key)
-            result = apply_env()
+            result = apply_env(recreate_agents=True)
             self._send({"ok": True, **result, **env_payload()})
             return
         if key not in ENV_FIELDS:
