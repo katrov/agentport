@@ -163,7 +163,7 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/brand/custom.css"]
       interval: 30s
       timeout: 6s
       retries: 3
@@ -174,7 +174,8 @@ services:
       - ./auth-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./authelia/assets:/srv/auth-assets:ro
     depends_on:
-      - authelia
+      authelia:
+        condition: service_healthy
     networks:
       - net_auth
   authelia:

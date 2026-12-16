@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- auth-proxy: nginx резолвит `authelia` на каждом запросе через Docker DNS
+  (не падает, если после пересоздания сетей сервис ещё не появился), healthcheck
+  проверяет локальный `/brand/custom.css`, а сам `auth-proxy` стартует только
+  после `authelia: service_healthy`. Это устраняет сбой запуска стека
+  `dependency failed to start: container ... auth-proxy is unhealthy`.
+
 - Переменные в UI: в `/env.html` можно добавить произвольную глобальную
   переменную; она хранится в `.env.global` и через `env_file` попадает в
   контейнеры `shell`, `desktop`, `browser`, `files`, `hermes`, `code`, `dsh`.
