@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Git/SSH: GitHub и GitLab теперь могут быть несколькими хостами, у каждого —
+  свой токен. На странице «Git · SSH» для каждого провайдера добавляются/удаляются
+  хосты (`/api/git/hosts`), токен вводится отдельно для хоста
+  (`gh/glab auth login --hostname`), GitHub-хосты поддерживают device-code.
+  Список хостов хранится в `~/.agentport/git-hosts.json`, значение из `.env`
+  (`GH_HOST`/`GLAB_HOST`) всегда остаётся хостом по умолчанию.
+
 - Workspace и браузер: `workspace` смонтирован единообразно как `/workspace`
   во всех пользовательских сервисах (`shell`, `desktop`, `browser`, `files`,
   `hermes`, `code`, `dsh`); VS Code (`code`) открывает `/workspace` по умолчанию,

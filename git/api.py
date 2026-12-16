@@ -5,15 +5,18 @@
 Работает внутри контейнера `shell` (там есть gh, glab, ssh-keygen и том
 agenthome с /root). Отдаёт порталу:
 
-GET  /                         -> статус: есть ли SSH-ключ, авторизованы ли gh/glab,
-                                  активные device-потоки.
+GET  /                         -> статус: SSH-ключ и список GitHub/GitLab хостов
+                                  с признаком авторизации и активным device-потоком.
 POST /ssh                      -> выпустить SSH-ключ ed25519 (или вернуть существующий).
                                   ?force=1 — перевыпустить.
-POST /auth/gh                  -> device-flow GitHub CLI (код и ссылка).
-POST /auth/glab                -> не поддерживается glab 1.53; используй токен.
-POST /auth/token?provider=gh|glab -> вход по готовому токену (gh --with-token / glab --stdin).
-POST /auth/cancel?provider=gh  -> отменить активный поток.
+POST /hosts?provider=gh|glab&host=…       -> добавить хост.
+POST /hosts/delete?provider=gh|glab&host=… -> удалить хост.
+POST /auth/gh?host=…           -> device-flow GitHub CLI.
+POST /auth/token?provider=gh|glab&host=…  -> вход по токену.
+POST /auth/cancel?provider=gh&host=…      -> отменить активный поток.
 
+Каждый хост авторизуется отдельно: `gh auth login --hostname <host>` /
+`glab auth login --hostname <host>` хранят свои токены в home gh/glab.
 Слушает только внутреннюю сеть compose, снаружи — Caddy + Authelia.
 Ничего секретного наружу не отдаёт: только публичный ключ и одноразовые коды.
 """
@@ -39,10 +42,13 @@ except ValueError:
 
 GH_HOST = os.environ.get("GH_HOST", "github.com")
 GLAB_HOST = os.environ.get("GLAB_HOST", "gitlab.com")
+GIT_HOSTS_FILE = os.environ.get("AGENTPORT_GIT_HOSTS", "/root/.agentport/git-hosts.json")
+
+HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
+PROVIDERS = ("gh", "glab")
 
 # ---------- device-flow: извлечение кода и ссылки из вывода ----------
 
-# "First copy your one-time code: DEDD-8283" и похожие формы.
 _CODE_RE_NAMED = re.compile(r"one[- ]time code[^\w]{0,20}([A-Z0-9]{4}-[A-Z0-9]{4})", re.I)
 _CODE_RE_BARE = re.compile(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b")
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
@@ -134,26 +140,74 @@ def generate_ssh(force=False):
     return ssh_state()
 
 
-def auth_status(provider):
-    """True, если CLI авторизован. False, если нет или CLI недоступен."""
+# ---------- список хостов ----------
+
+def default_hosts():
+    return {"gh": [GH_HOST], "glab": [GLAB_HOST]}
+
+
+def load_hosts():
+    """Возвращает {"gh": [...], "glab": [...]}, не теряя сконфигурированные хосты."""
+    defaults = default_hosts()
+    try:
+        with open(GIT_HOSTS_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return defaults
+    if not isinstance(data, dict):
+        return defaults
+    out = {}
+    for provider in PROVIDERS:
+        raw = data.get(provider)
+        hosts = [h for h in raw if isinstance(h, str) and HOST_RE.fullmatch(h)] if isinstance(raw, list) else []
+        # Значение из .env всегда считается настроенным хостом по умолчанию.
+        default = defaults[provider][0]
+        if default not in hosts:
+            hosts.insert(0, default)
+        out[provider] = hosts
+    return out
+
+
+def save_hosts(hosts):
+    try:
+        os.makedirs(os.path.dirname(GIT_HOSTS_FILE) or ".", exist_ok=True)
+        tmp = GIT_HOSTS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(hosts, fh)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, GIT_HOSTS_FILE)
+    except OSError:
+        pass
+
+
+def valid_host(host):
+    return bool(host) and bool(HOST_RE.fullmatch(host))
+
+
+# ---------- статусы/логин ----------
+
+def auth_status(provider, host):
+    """True, если CLI авторизован для хоста. False, если нет или CLI недоступен."""
     if provider == "gh":
-        cmd = ["gh", "auth", "status"]
+        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=15)
     else:
-        cmd = ["glab", "auth", "status"]
-    r = run(cmd, timeout=15)
+        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=15)
     return bool(r and r.returncode == 0)
 
 
-def auth_login(provider):
-    """Логин пользователя для UI, либо None."""
+def auth_login(provider, host):
     if provider == "gh":
-        r = run(["gh", "api", "user", "--jq", ".login"], timeout=15)
+        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=15)
     else:
-        r = run(["glab", "api", "user", "--jq", ".username"], timeout=15)
+        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=15)
     if r and r.returncode == 0:
         name = r.stdout.strip()
         return name or None
     return None
+
+
+def flow_key(provider, host):
+    return f"{provider}:{host}"
 
 
 # ---------- активные device-потоки ----------
@@ -162,9 +216,10 @@ _flows = {}
 _flows_lock = threading.Lock()
 
 
-def _start_flow(provider, argv, env=None, force=False):
+def _start_flow(provider, host, argv, env=None, force=False):
+    key = flow_key(provider, host)
     with _flows_lock:
-        existing = _flows.get(provider)
+        existing = _flows.get(key)
         if existing and existing["proc"].poll() is None:
             if not force:
                 return existing
@@ -186,6 +241,7 @@ def _start_flow(provider, argv, env=None, force=False):
     )
     state = {
         "provider": provider,
+        "host": host,
         "proc": proc,
         "lines": [],
         "code": None,
@@ -196,7 +252,7 @@ def _start_flow(provider, argv, env=None, force=False):
         "started_at": time.time(),
     }
     with _flows_lock:
-        _flows[provider] = state
+        _flows[key] = state
 
     def reader():
         try:
@@ -245,24 +301,25 @@ def _wait_for_code(state, timeout=8):
         time.sleep(0.15)
 
 
-def start_gh_flow(force=False):
-    if auth_status("gh") and not force:
+def start_gh_flow(host, force=False):
+    if auth_status("gh", host) and not force:
         return None, "already"
     argv = [
         "gh", "auth", "login",
-        "--hostname", GH_HOST,
+        "--hostname", host,
         "--git-protocol", "ssh",
         "--web",
         "--skip-ssh-key",
     ]
-    state = _start_flow("gh", argv, force=force)
+    state = _start_flow("gh", host, argv, force=force)
     _wait_for_code(state)
     return state, None
 
 
-def cancel_flow(provider):
+def cancel_flow(provider, host):
+    key = flow_key(provider, host)
     with _flows_lock:
-        state = _flows.get(provider)
+        state = _flows.get(key)
     if state and state["proc"].poll() is None:
         try:
             state["proc"].terminate()
@@ -272,16 +329,16 @@ def cancel_flow(provider):
         state["error"] = "cancelled by user"
 
 
-def token_login(provider, token):
-    """Логин по готовому токену: gh --with-token / glab --stdin."""
+def token_login(provider, host, token):
+    """Логин по готовому токену для конкретного хоста."""
     token = (token or "").strip()
     if not token or len(token) > 8192:
         return False, "пустой или слишком длинный токен"
     if provider == "gh":
-        r = run(["gh", "auth", "login", "--with-token", "--hostname", GH_HOST,
+        r = run(["gh", "auth", "login", "--with-token", "--hostname", host,
                  "--git-protocol", "ssh"], timeout=30, input=token + "\n")
     else:
-        r = run(["glab", "auth", "login", "--hostname", GLAB_HOST, "--stdin"],
+        r = run(["glab", "auth", "login", "--hostname", host, "--stdin"],
                 timeout=30, input=token + "\n")
     if r and r.returncode == 0:
         return True, ""
@@ -291,20 +348,45 @@ def token_login(provider, token):
     return False, (text[-600:] or "CLI не смог войти по токену")
 
 
+def add_host(provider, host):
+    if provider not in PROVIDERS or not valid_host(host):
+        return False, "bad host"
+    hosts = load_hosts()
+    if host not in hosts[provider]:
+        hosts[provider].append(host)
+        save_hosts(hosts)
+    return True, ""
+
+
+def remove_host(provider, host):
+    if provider not in PROVIDERS:
+        return False, "bad provider"
+    hosts = load_hosts()
+    default = default_hosts()[provider][0]
+    if host == default:
+        return False, "нельзя удалить хост по умолчанию из .env"
+    hosts[provider] = [h for h in hosts[provider] if h != host]
+    save_hosts(hosts)
+    return True, ""
+
+
 def full_status():
-    gh_flow = flow_snapshot(_flows.get("gh"))
-    glab_flow = flow_snapshot(_flows.get("glab"))
-    gh_authed = auth_status("gh")
-    glab_authed = auth_status("glab")
-    return {
-        "ssh": ssh_state(),
-        "gh": {"authed": gh_authed, "login": auth_login("gh") if gh_authed else None, "flow": gh_flow},
-        "glab": {"authed": glab_authed, "login": auth_login("glab") if glab_authed else None, "flow": glab_flow},
-    }
+    result = {"ssh": ssh_state()}
+    for provider in PROVIDERS:
+        provider_hosts = []
+        for host in load_hosts()[provider]:
+            authed = auth_status(provider, host)
+            provider_hosts.append({
+                "host": host,
+                "authed": authed,
+                "login": auth_login(provider, host) if authed else None,
+                "flow": flow_snapshot(_flows.get(flow_key(provider, host))),
+            })
+        result[provider] = {"default": default_hosts()[provider][0], "hosts": provider_hosts}
+    return result
 
 
 # ---------- HTTP ----------
-
 
 RATE_LIMIT = 60
 RATE_WINDOW = 60
@@ -378,6 +460,7 @@ class Handler(BaseHTTPRequestHandler):
             path = path[len("/api/git"):] or "/"
         q = parse_qs(url.query)
         provider = (q.get("provider") or [""])[0]
+        host = (q.get("host") or [""])[0].strip()
         force = (q.get("force") or ["0"])[0] in ("1", "true", "yes")
 
         if path == "/ssh":
@@ -387,17 +470,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({"ok": False, "error": str(exc)}, 500)
             return
 
-        if path == "/auth/cancel":
-            if provider not in ("gh", "glab"):
-                self._send({"ok": False, "error": "bad provider"}, 400)
+        if path == "/hosts":
+            ok, detail = add_host(provider, host)
+            if not ok:
+                self._send({"ok": False, "error": detail}, 400)
                 return
-            cancel_flow(provider)
+            self._send({"ok": True, **full_status()})
+            return
+
+        if path == "/hosts/delete":
+            ok, detail = remove_host(provider, host)
+            if not ok:
+                self._send({"ok": False, "error": detail}, 400)
+                return
+            self._send({"ok": True, **full_status()})
+            return
+
+        if path == "/auth/cancel":
+            if provider not in PROVIDERS or not valid_host(host):
+                self._send({"ok": False, "error": "bad provider/host"}, 400)
+                return
+            cancel_flow(provider, host)
             self._send(full_status())
             return
 
         if path == "/auth/token":
-            if provider not in ("gh", "glab"):
-                self._send({"ok": False, "error": "bad provider"}, 400)
+            if provider not in PROVIDERS or not valid_host(host):
+                self._send({"ok": False, "error": "bad provider/host"}, 400)
                 return
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -412,21 +511,19 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self._send({"ok": False, "error": "bad json"}, 400)
                 return
-            ok, detail = token_login(provider, token)
+            ok, detail = token_login(provider, host, token)
             if ok:
                 self._send({"ok": True, **full_status()})
             else:
                 self._send({"ok": False, "error": detail}, 400)
             return
 
-        if path in ("/auth/gh", "/auth/glab"):
-            kind = "gh" if path.endswith("gh") else "glab"
-            if kind == "glab":
-                self._send({"ok": False,
-                            "error": "glab 1.53 не поддерживает device-code — используй токен GitLab"}, 400)
+        if path == "/auth/gh":
+            if not valid_host(host):
+                self._send({"ok": False, "error": "bad host"}, 400)
                 return
             try:
-                _, already = start_gh_flow(force)
+                _, already = start_gh_flow(host, force)
             except FileNotFoundError:
                 self._send({"ok": False, "error": "CLI not installed"}, 500)
                 return

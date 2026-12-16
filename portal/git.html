@@ -92,6 +92,14 @@
   }
   .hint{color:var(--muted);font-size:.85rem}
 
+  .hosts{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+  .host{border:3px solid var(--line);border-radius:4px;padding:12px 14px;background:rgba(0,0,0,.18)}
+  .host__head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .host__name{font-family:var(--font);font-size:.95rem;letter-spacing:.3px}
+  .host__status{margin-left:auto;color:var(--muted);font-size:.85rem}
+  .host__status.is-on{color:var(--accent)}
+  .host__rm{padding:4px 9px;font-size:.8rem;line-height:1.2}
+
   .flow{border:3px solid var(--line);border-radius:4px;background:rgba(0,0,0,.22);padding:14px 16px;margin-top:14px}
   .flow[hidden]{display:none}
   .code{
@@ -130,7 +138,7 @@
     </div>
     <a class="btn btn--ghost" href="#" onclick="history.back();return false">← Назад</a>
   </div>
-  <p class="sub">SSH-ключ для git-операций и вход в GitHub / GitLab CLI. GitHub — device-code или токен; GitLab — personal access token.</p>
+  <p class="sub">SSH-ключ для git-операций и вход в GitHub / GitLab. У каждого хоста — свой токен; GitHub также поддерживает device-code.</p>
 </header>
 
 <div class="grass"></div>
@@ -157,26 +165,12 @@
       <div class="card__title"><span class="dot" id="gh-dot"></span>GitHub</div>
       <span class="status" id="gh-status"></span>
     </div>
+    <div class="hosts" id="gh-hosts"></div>
     <div class="actions">
-      <button class="btn btn--accent" id="gh-auth" type="button">Авторизоваться</button>
-    </div>
-    <div class="actions token-row">
-      <input class="token" id="gh-token" type="password" placeholder="или токен: ghp_… / github_pat_…" autocomplete="off" spellcheck="false">
-      <button class="btn" id="gh-token-btn" type="button">Войти по токену</button>
+      <input class="token" id="gh-add-host" placeholder="хост: github.example.com" autocomplete="off" spellcheck="false">
+      <button class="btn" id="gh-add-btn" type="button">Добавить хост</button>
     </div>
     <p class="hint">Токен GitHub: Settings → Developer settings → Personal access tokens. Для classic — scopes <code>repo</code>, <code>read:org</code>.</p>
-    <div class="flow" id="gh-flow" hidden>
-      <div>Код: <span class="code" id="gh-code"></span></div>
-      <div class="url" id="gh-url"></div>
-      <div class="actions">
-        <button class="btn" id="gh-copy" type="button">Скопировать код</button>
-        <button class="btn" id="gh-open" type="button">Открыть ссылку</button>
-        <button class="btn btn--ghost" id="gh-cancel" type="button">Отмена</button>
-      </div>
-      <p class="hint">Откройте ссылку, войдите и введите код. Страница обновится сама.</p>
-      <div class="error" id="gh-error" hidden></div>
-      <div class="transcript" id="gh-transcript"></div>
-    </div>
   </section>
 
   <section class="card" id="glab-card">
@@ -184,9 +178,10 @@
       <div class="card__title"><span class="dot" id="glab-dot"></span>GitLab</div>
       <span class="status" id="glab-status"></span>
     </div>
-    <div class="actions token-row">
-      <input class="token" id="glab-token" type="password" placeholder="токен GitLab: glpat-…" autocomplete="off" spellcheck="false">
-      <button class="btn btn--accent" id="glab-token-btn" type="button">Войти по токену</button>
+    <div class="hosts" id="glab-hosts"></div>
+    <div class="actions">
+      <input class="token" id="glab-add-host" placeholder="хост: gitlab.example.com" autocomplete="off" spellcheck="false">
+      <button class="btn" id="glab-add-btn" type="button">Добавить хост</button>
     </div>
     <p class="hint">GitLab CLI 1.53 не умеет device-code; нужен Personal Access Token со scopes <code>api</code>, <code>write_repository</code> (Settings → Access Tokens).</p>
   </section>
@@ -257,58 +252,134 @@
     }
   }
 
-  function renderAuth(provider, info) {
-    const p = provider; // "gh" | "glab"
-    const dot = $(p + "-dot");
-    const status = $(p + "-status");
-    const btn = $(p + "-auth");
-    const flow = $(p + "-flow");
-    const err = $(p + "-error");
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
 
-    const f = info.flow;
+  function buildFlow(provider, host, f) {
+    const flow = el("div", "flow host__flow");
     const active = !!(f && f.active);
-    const finished = !!(f && f.done);
 
-    setDot(dot, active ? "busy" : (info.authed ? "on" : "off"));
-    if (active) {
+    const codeRow = el("div");
+    codeRow.append(document.createTextNode("Код: "), el("span", "code", (f && f.code) || "…"));
+    flow.appendChild(codeRow);
+
+    const urlRow = el("div", "url", (f && f.url) || "");
+    flow.appendChild(urlRow);
+
+    const actions = el("div", "actions");
+    const copy = el("button", "btn", "Скопировать код");
+    copy.disabled = !(f && f.code);
+    copy.addEventListener("click", () => copyText((f && f.code) || "", copy));
+    const open = el("button", "btn", "Открыть ссылку");
+    open.hidden = !(f && f.url);
+    open.addEventListener("click", () => { if (f && f.url) window.open(f.url, "_blank", "noopener"); });
+    const cancel = el("button", "btn btn--ghost", "Отмена");
+    cancel.addEventListener("click", () => doAction("/auth/cancel?provider=" + provider + "&host=" + encodeURIComponent(host), cancel));
+    actions.append(copy, open, cancel);
+    flow.appendChild(actions);
+
+    const err = el("div", "error");
+    err.hidden = !(f && f.error);
+    if (f && f.error) err.textContent = "Ошибка: " + f.error;
+    flow.appendChild(err);
+
+    const transcript = el("textarea", "transcript");
+    transcript.readOnly = true;
+    transcript.value = (f && f.transcript) ? f.transcript.join("\n") : "";
+    flow.appendChild(transcript);
+
+    flow.hidden = !(active || (f && f.done && !host.authed));
+    return flow;
+  }
+
+  function buildHost(provider, info, host) {
+    const wrap = el("div", "host");
+
+    const head = el("div", "host__head");
+    const active = !!(host.flow && host.flow.active);
+    const dot = el("span", "dot");
+    setDot(dot, active ? "busy" : (host.authed ? "on" : "off"));
+    head.appendChild(dot);
+
+    head.appendChild(el("span", "host__name", host.host));
+
+    const status = el("span", "host__status");
+    if (active) status.textContent = "ожидание подтверждения…";
+    else if (host.authed) status.textContent = host.login || "авторизован";
+    else status.textContent = "не авторизован";
+    status.classList.toggle("is-on", host.authed);
+    head.appendChild(status);
+
+    if (host.host !== info.default) {
+      const rm = el("button", "btn btn--ghost host__rm", "✕");
+      rm.title = "Удалить хост";
+      rm.addEventListener("click", () => doAction("/hosts/delete?provider=" + provider + "&host=" + encodeURIComponent(host.host), rm));
+      head.appendChild(rm);
+    }
+    wrap.appendChild(head);
+
+    const actions = el("div", "actions token-row");
+    const input = el("input", "token");
+    input.type = "password";
+    input.placeholder = provider === "gh" ? "ghp_… / github_pat_…" : "glpat-…";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    actions.appendChild(input);
+
+    const tokBtn = el("button", "btn btn--accent", "Войти по токену");
+    tokBtn.addEventListener("click", () => tokenLogin(provider, host.host, input, tokBtn));
+    actions.appendChild(tokBtn);
+
+    if (provider === "gh") {
+      const authBtn = el("button", "btn", active ? "Перезапустить" : (host.authed ? "Переподключить" : "Авторизоваться"));
+      authBtn.addEventListener("click", () => doAction("/auth/gh?host=" + encodeURIComponent(host.host) + (host.authed || active ? "&force=1" : ""), authBtn));
+      actions.appendChild(authBtn);
+    }
+    wrap.appendChild(actions);
+
+    if (provider === "gh" && host.flow) {
+      wrap.appendChild(buildFlow(provider, host.host, host.flow));
+    }
+
+    return wrap;
+  }
+
+  function renderProvider(provider, info) {
+    info = info || {};
+    const container = $(provider + "-hosts");
+    container.textContent = "";
+
+    const dot = $(provider + "-dot");
+    const status = $(provider + "-status");
+    const hosts = info.hosts || [];
+    const anyBusy = hosts.some((h) => h.flow && h.flow.active);
+    const anyAuthed = hosts.some((h) => h.authed);
+    setDot(dot, anyBusy ? "busy" : (anyAuthed ? "on" : "off"));
+    if (anyBusy) {
       status.textContent = "ожидание подтверждения…";
       status.classList.remove("is-on");
-    } else if (info.authed) {
-      status.textContent = info.login ? ("вход: " + info.login) : "авторизован";
+    } else if (anyAuthed) {
+      status.textContent = hosts.filter((h) => h.authed).length + " хост(ов)";
       status.classList.add("is-on");
     } else {
       status.textContent = "не авторизован";
       status.classList.remove("is-on");
     }
-    if (btn) {
-      btn.textContent = active ? "Перезапустить" : (info.authed ? "Переподключить" : "Авторизоваться");
-    }
 
-    // Поток device-code есть только у GitHub; у GitLab — токен.
-    if (flow) {
-      flow.hidden = !(active || (finished && !info.authed));
-      if (active) {
-        $(p + "-code").textContent = f.code || "…";
-        $(p + "-url").textContent = f.url || "";
-        $(p + "-open").hidden = !f.url;
-        $(p + "-copy").disabled = !f.code;
-        $(p + "-transcript").textContent = (f.transcript || []).join("\n");
-      }
-    }
-    if (err) {
-      err.hidden = !(f && f.error);
-      if (f && f.error) err.textContent = "Ошибка: " + f.error;
-    }
+    hosts.forEach((h) => container.appendChild(buildHost(provider, info, h)));
   }
 
   function render(state) {
     lastState = state || {};
     renderSsh(state.ssh || {});
-    renderAuth("gh", state.gh || {});
-    renderAuth("glab", state.glab || {});
+    renderProvider("gh", state.gh || {});
+    renderProvider("glab", state.glab || {});
 
-    const busy = (state.gh && state.gh.flow && state.gh.flow.active) ||
-                 (state.glab && state.glab.flow && state.glab.flow.active);
+    const busy = [state.gh, state.glab].some((p) => p && (p.hosts || []).some((h) => h.flow && h.flow.active));
     if (busy) {
       if (!pollTimer) pollTimer = setInterval(refresh, 3000);
     } else if (pollTimer) {
@@ -342,28 +413,12 @@
     }
   }
 
-  $("ssh-gen").addEventListener("click", (e) => doAction("/ssh", e.currentTarget));
-  $("ssh-regen").addEventListener("click", (e) => {
-    if (confirm("Перевыпустить ключ? Старый ключ перестанет работать в GitHub/GitLab.")) {
-      doAction("/ssh?force=1", e.currentTarget);
-    }
-  });
-  $("ssh-copy").addEventListener("click", (e) => copyText($("ssh-pub").value, e.currentTarget));
-
-  function authClick(provider, btn) {
-    const info = lastState[provider] || {};
-    const active = !!(info.flow && info.flow.active);
-    const path = "/auth/" + provider + (info.authed || active ? "?force=1" : "");
-    doAction(path, btn);
-  }
-
-  async function tokenLogin(provider, btn) {
-    const input = $(provider + "-token");
+  async function tokenLogin(provider, host, input, btn) {
     const token = (input.value || "").trim();
     if (!token) { input.focus(); return; }
     btn.disabled = true;
     try {
-      const res = await agentportApi(API + "/auth/token?provider=" + provider, {
+      const res = await agentportApi(API + "/auth/token?provider=" + provider + "&host=" + encodeURIComponent(host), {
         method: "POST",
         cache: "no-store",
         headers: {"X-Agentport": "1", "Content-Type": "application/json"},
@@ -384,16 +439,36 @@
     }
   }
 
-  $("gh-auth").addEventListener("click", (e) => authClick("gh", e.currentTarget));
-  $("gh-token-btn").addEventListener("click", (e) => tokenLogin("gh", e.currentTarget));
-  $("glab-token-btn").addEventListener("click", (e) => tokenLogin("glab", e.currentTarget));
+  async function addHost(provider, input, btn) {
+    const host = (input.value || "").trim();
+    if (!host) { input.focus(); return; }
+    btn.disabled = true;
+    try {
+      const data = await request("/hosts?provider=" + provider + "&host=" + encodeURIComponent(host), {method: "POST"});
+      if (data.ok === false) {
+        if (data._httpOk) agentportSnackbar(data.error || "Не удалось добавить хост", true);
+      } else {
+        input.value = "";
+        render(data);
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      btn.disabled = false;
+      refresh();
+    }
+  }
 
-  $("gh-copy").addEventListener("click", (e) => copyText($("gh-code").textContent, e.currentTarget));
-  $("gh-open").addEventListener("click", () => {
-    const u = $("gh-url").textContent;
-    if (u) window.open(u, "_blank", "noopener");
+  $("ssh-gen").addEventListener("click", (e) => doAction("/ssh", e.currentTarget));
+  $("ssh-regen").addEventListener("click", (e) => {
+    if (confirm("Перевыпустить ключ? Старый ключ перестанет работать в GitHub/GitLab.")) {
+      doAction("/ssh?force=1", e.currentTarget);
+    }
   });
-  $("gh-cancel").addEventListener("click", () => doAction("/auth/cancel?provider=gh", $("gh-cancel")));
+  $("ssh-copy").addEventListener("click", (e) => copyText($("ssh-pub").value, e.currentTarget));
+
+  $("gh-add-btn").addEventListener("click", (e) => addHost("gh", $("gh-add-host"), e.currentTarget));
+  $("glab-add-btn").addEventListener("click", (e) => addHost("glab", $("glab-add-host"), e.currentTarget));
 
   refresh();
   document.addEventListener("visibilitychange", () => {

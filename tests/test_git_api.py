@@ -21,12 +21,13 @@ class GitApiTest(unittest.TestCase):
         os.environ["SSH_DIR"] = os.path.join(cls.tmp.name, "ssh")
         os.environ["SSH_SHARED_DIR"] = os.path.join(cls.tmp.name, "shared-ssh")
         os.environ["SSH_KEY_COMMENT"] = "test"
+        os.environ["AGENTPORT_GIT_HOSTS"] = os.path.join(cls.tmp.name, "git-hosts.json")
         cls.api = load_module("git_api", "git/api.py")
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
-        for key in ("SSH_DIR", "SSH_SHARED_DIR", "SSH_KEY_COMMENT"):
+        for key in ("SSH_DIR", "SSH_SHARED_DIR", "SSH_KEY_COMMENT", "AGENTPORT_GIT_HOSTS"):
             os.environ.pop(key, None)
 
     def test_parse_gh(self):
@@ -62,6 +63,31 @@ class GitApiTest(unittest.TestCase):
             self.assertEqual(fh.read().strip(), state["public_key"])
         again = self.api.generate_ssh()
         self.assertEqual(state["fingerprint"], again["fingerprint"])
+
+    def test_hosts_default_and_add_remove(self):
+        hosts = self.api.load_hosts()
+        self.assertEqual(hosts["gh"], [self.api.GH_HOST])
+        self.assertEqual(hosts["glab"], [self.api.GLAB_HOST])
+
+        ok, _ = self.api.add_host("gh", "github.enterprise.example.com")
+        self.assertTrue(ok)
+        hosts = self.api.load_hosts()
+        self.assertIn("github.enterprise.example.com", hosts["gh"])
+        self.assertEqual(hosts["glab"], [self.api.GLAB_HOST])
+
+        ok, _ = self.api.remove_host("gh", "github.enterprise.example.com")
+        self.assertTrue(ok)
+        self.assertNotIn("github.enterprise.example.com", self.api.load_hosts()["gh"])
+
+    def test_remove_default_host_rejected(self):
+        ok, detail = self.api.remove_host("gh", self.api.GH_HOST)
+        self.assertFalse(ok)
+        self.assertIn("по умолчанию", detail)
+
+    def test_valid_host(self):
+        self.assertTrue(self.api.valid_host("gitlab.corp.example.com"))
+        self.assertFalse(self.api.valid_host("https://gitlab.corp.example.com"))
+        self.assertFalse(self.api.valid_host(""))
 
 
 if __name__ == "__main__":

@@ -1009,6 +1009,11 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 - GitHub: device-code (`gh auth login --web`) или Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
 
+GitHub и GitLab могут быть несколькими хостами: на `/git.html` для каждого
+провайдера добавляются хосты, и токен вводится отдельно для каждого хоста
+(`--hostname`). Хост из `.env` (`GH_HOST`/`GLAB_HOST`) остаётся хостом по
+умолчанию; остальные хранятся в `~/.agentport/git-hosts.json`.
+
 ### GitLab за VPN
 
 Если ошибка выглядит как `ssh: connect to host gitlab.example.com port 22:
