@@ -975,7 +975,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   async function wsKillSession(session) {
-    if (!confirm("Завершить " + session + "?")) return;
+    if (!(await agentportConfirm("Завершить " + session + "?", {danger: true}))) return;
     try {
       const res = await agentportApi("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
       if (res.ok) wsToast("Сессия " + session + " завершена");

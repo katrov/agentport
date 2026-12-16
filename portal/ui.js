@@ -28,6 +28,57 @@
   }
   window.agentportSnackbar = snackbar;
 
+  // Модальное подтверждение вместо нативного window.confirm.
+  // resolve(true) при подтверждении, resolve(false) при отмене/Esc/клике по фону.
+  window.agentportConfirm = function (message, opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      const existing = document.getElementById("agentport-confirm");
+      if (existing) existing.remove();
+      const overlay = document.createElement("div");
+      overlay.id = "agentport-confirm";
+      overlay.className = "agentport-confirm";
+      overlay.setAttribute("role", "alertdialog");
+      overlay.setAttribute("aria-modal", "true");
+      const box = document.createElement("div");
+      box.className = "agentport-confirm__box";
+      const text = document.createElement("p");
+      text.className = "agentport-confirm__text";
+      text.textContent = message;
+      const row = document.createElement("div");
+      row.className = "agentport-confirm__actions";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "agentport-confirm__btn";
+      cancel.textContent = opts.cancelLabel || "Отмена";
+      const ok = document.createElement("button");
+      ok.type = "button";
+      ok.className = "agentport-confirm__btn agentport-confirm__btn--" +
+        (opts.danger ? "danger" : "accent");
+      ok.textContent = opts.confirmLabel || "Подтвердить";
+      row.append(cancel, ok);
+      box.append(text, row);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      function done(value) {
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve(value);
+      }
+      function onKey(event) {
+        if (event.key === "Escape") { event.preventDefault(); done(false); }
+        else if (event.key === "Enter") { event.preventDefault(); done(true); }
+      }
+      cancel.addEventListener("click", () => done(false));
+      ok.addEventListener("click", () => done(true));
+      overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) done(false);
+      });
+      document.addEventListener("keydown", onKey);
+      ok.focus();
+    });
+  };
+
   // fetch-обёртка: показывает снекбар при сетевой ошибке или ответе 4xx/5xx.
   // silent: true отключает снекбар для фонового polling.
   window.agentportApi = async function (input, init, opts) {

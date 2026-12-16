@@ -185,8 +185,8 @@
     del.type = "button";
     del.className = "btn btn--danger";
     del.textContent = "Удалить";
-    del.addEventListener("click", function () {
-      if (!confirm("Удалить проект " + p.slug + " со всеми файлами?")) return;
+    del.addEventListener("click", async function () {
+      if (!(await agentportConfirm("Удалить проект " + p.slug + " со всеми файлами?", {danger: true}))) return;
       api("DELETE", "/api/projects?slug=" + encodeURIComponent(p.slug))
         .then(function () { toast("Удалён: " + p.slug); load(); })
         .catch(function () { /* снекбар уже показан */ });

@@ -460,8 +460,8 @@
   }
 
   $("ssh-gen").addEventListener("click", (e) => doAction("/ssh", e.currentTarget));
-  $("ssh-regen").addEventListener("click", (e) => {
-    if (confirm("Перевыпустить ключ? Старый ключ перестанет работать в GitHub/GitLab.")) {
+  $("ssh-regen").addEventListener("click", async (e) => {
+    if (await agentportConfirm("Перевыпустить ключ? Старый ключ перестанет работать в GitHub/GitLab.", {danger: true})) {
       doAction("/ssh?force=1", e.currentTarget);
     }
   });
