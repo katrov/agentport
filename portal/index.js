@@ -519,7 +519,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   let wsBuilt = false;
   let wsPanesBuilt = false;
-  let wsStatus = { sessions: [], available: null, services: {}, serviceHealth: {}, statuses: {}, projects: [], sessionProjects: {} };
+  let wsStatus = { sessions: [], available: null, services: {}, serviceHealth: {}, statuses: {}, projects: [], sessionProjects: {}, requirements: {} };
   let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
   if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
   let wsColPct = Number(localStorage.getItem(WS_COL_KEY) || 50);
@@ -1174,7 +1174,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       serviceHealth: data.serviceHealth || {},
       statuses: data.statuses || {},
       projects: Array.isArray(data.projects) ? data.projects : [],
-      sessionProjects: data.session_projects || {}
+      sessionProjects: data.session_projects || {},
+      requirements: data.requirements || {}
     };
     handleServiceNotifications(data.serviceHealth);
     wsReconcilePowerPending();
@@ -1189,7 +1190,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         const info = tool.kind === "cli" ? wsStatus.statuses[tool.id] : null;
         const state = info ? info.state : "";
         dot.dataset.state = state;
-        dot.title = STATUS_LABEL[state] || "";
+        const req = tool.kind === "cli" ? wsMissingHardReqs(tool) : null;
+        dot.classList.toggle("is-creds", !!req);
+        dot.title = req ? "Нужны креды: " + req.map((m) => m.label).join(", ") : (STATUS_LABEL[state] || "");
       }
     });
     renderInstances();
@@ -1227,6 +1230,50 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     try { localStorage.setItem(WS_ORDER_KEY, JSON.stringify({cli: cliOrder, app: appOrder})); } catch (e) { /* ignore */ }
   }
   loadOrder();
+
+  function wsMissingHardReqs(tool) {
+    if (!tool || tool.kind !== "cli") return null;
+    const req = wsStatus.requirements && wsStatus.requirements[tool.id];
+    if (!req || !req.hard || !req.missing || !req.missing.length) return null;
+    return req.missing;
+  }
+
+  function wsShowRequirements(tool, missing) {
+    let modal = document.getElementById("ws-req-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "ws-req-modal";
+      modal.className = "ws-modal";
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="ws-modal__box ws-project-box">' +
+        '<button class="ws-project-close" type="button" title="Закрыть">×</button>' +
+        '<div class="ws-project-head"><div class="ws-project-icon"></div>' +
+        '<div class="ws-project-heading"><h3></h3><p class="ws-project-hint"></p></div></div>' +
+        '<ul class="ws-req-list"></ul>' +
+        '<div class="ws-project-foot"><span class="ws-project-note">Добавь переменные в «Управление → Переменные окружения».</span>' +
+        '<a class="ws-btn" href="/env.html">Настроить</a>' +
+        '<button class="ws-btn" type="button">Закрыть</button></div>' +
+        '</div>';
+      modal.querySelector(".ws-project-close").addEventListener("click", () => { modal.hidden = true; });
+      modal.querySelectorAll(".ws-project-foot .ws-btn").forEach((btn) => {
+        btn.addEventListener("click", () => { modal.hidden = true; });
+      });
+      modal.addEventListener("click", (event) => { if (event.target === modal) modal.hidden = true; });
+      document.body.appendChild(modal);
+    }
+    modal.querySelector(".ws-project-icon").innerHTML = iconSvg(tool.id);
+    modal.querySelector(".ws-project-heading h3").textContent = "Не хватает для запуска " + tool.name;
+    modal.querySelector(".ws-project-hint").textContent = "Без этих кредов инструмент сразу завершится:";
+    const list = modal.querySelector(".ws-req-list");
+    list.replaceChildren();
+    missing.forEach((m) => {
+      const li = document.createElement("li");
+      li.textContent = m.label + (m.var ? " (" + m.var + ")" : "");
+      list.appendChild(li);
+    });
+    modal.hidden = false;
+  }
 
   function enableGroupReordering(groupEl, kind) {
     groupEl.querySelectorAll(".ws-tool").forEach((row) => {
@@ -1324,8 +1371,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
           '<span class="ws-item__label">' + tool.name + '</span>' +
           '<span class="ws-dot"></span>';
         b.addEventListener("click", () => {
-          if (tool.kind === "cli") wsPickProject(tool, (project) => wsNewSession(tool, project));
-          else wsOpenTool(key);
+          if (tool.kind === "cli") {
+            const missing = wsMissingHardReqs(tool);
+            if (missing) { wsShowRequirements(tool, missing); return; }
+            wsPickProject(tool, (project) => wsNewSession(tool, project));
+          } else {
+            wsOpenTool(key);
+          }
         });
         row.appendChild(b);
         if (tool.kind === "cli" && tool.id !== "shell") {
@@ -1336,6 +1388,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
           add.title = "Новый экземпляр " + tool.name;
           add.addEventListener("click", (event) => {
             event.stopPropagation();
+            const missing = wsMissingHardReqs(tool);
+            if (missing) { wsShowRequirements(tool, missing); return; }
             wsPickProject(tool, (project) => wsNewSession(tool, project));
           });
           row.appendChild(add);

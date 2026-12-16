@@ -227,6 +227,27 @@ def available_tools():
     return found
 
 
+# Что нужно инструменту для старта. hard=True — без кредов инструмент не
+# запустится (сразу завершится); иначе показываем как подсказку.
+TOOL_REQUIREMENTS = {
+    "gigachat": ([("GIGACHAT_CREDENTIALS", "GigaChat Authorization Key")], True),
+    "glm": ([("GLM_API_KEY", "Z.ai API key")], False),
+}
+
+
+def missing_credentials():
+    """Каких обязательных кредов не хватает каждому инструменту."""
+    out = {}
+    for tool, (vars_, hard) in TOOL_REQUIREMENTS.items():
+        missing = []
+        for var, label in vars_:
+            if not os.environ.get(var):
+                missing.append({"var": var, "label": label})
+        if missing:
+            out[tool] = {"hard": hard, "missing": missing}
+    return out
+
+
 def running_sessions():
     res = tmux("list-sessions", "-F", "#{session_name}")
     if res is None or res.returncode != 0:
@@ -307,6 +328,7 @@ def status_payload():
         "activity": session_activity(),
         "projects": project_list(),
         "session_projects": session_projects(),
+        "requirements": missing_credentials(),
     }
 
 

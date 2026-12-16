@@ -45,18 +45,19 @@ if [ -n "$EXTRA_NPM" ]; then
 fi
 
 if [ "$(get cursor-agent)" = "1" ]; then
-  if ! curl -fsSL https://cursor.com/install | bash; then
-    case "$ARCH" in
-      arm64) A=arm64 ;;
-      *)     A=x64 ;;
-    esac
-    V="${CURSOR_VERSION:-2026.04.08-a41fba1}"
-    mkdir -p /opt/cursor-agent
-    curl -fsSL "https://downloads.cursor.com/lab/${V}/linux/${A}/agent-cli-package.tar.gz" \
-      | tar xzf - -C /opt/cursor-agent --strip-components=1
-    chmod +x /opt/cursor-agent/cursor-agent
-    ln -sf /opt/cursor-agent/cursor-agent /usr/local/bin/cursor-agent
+  case "$ARCH" in
+    arm64) A=arm64 ;;
+    *)     A=x64 ;;
+  esac
+  V="${CURSOR_VERSION:-2026.04.08-a41fba1}"
+  mkdir -p /opt/cursor-agent
+  # Ставим напрямую в /opt, а не в /root: в рантайме /root перекрывается
+  # volume agenthome, и установленные туда бинарники пропадают.
+  if ! curl -fsSL "https://downloads.cursor.com/lab/${V}/linux/${A}/agent-cli-package.tar.gz" \
+      | tar xzf - -C /opt/cursor-agent --strip-components=1; then
+    echo "WARN: cursor-agent download failed" >&2
   fi
+  chmod +x /opt/cursor-agent/cursor-agent 2>/dev/null || true
 fi
 
 if [ "$(get devin)" = "1" ]; then
@@ -75,9 +76,17 @@ if [ "$(get gigachat)" = "1" ]; then
   fi
   UV_BIN="$(command -v uv 2>/dev/null || echo /root/.local/bin/uv)"
   if [ -x "$UV_BIN" ]; then
+    # Инструменты uv кладём в /opt (не в /root): volume agenthome перекрывает
+    # /root в рантайме, и shim с путём в /root/.local/share перестаёт работать.
+    export UV_TOOL_DIR=/opt/uv-tools
+    export UV_TOOL_BIN_DIR=/opt/uv-tools/bin
+    mkdir -p "$UV_TOOL_BIN_DIR"
     "$UV_BIN" python install 3.13 || echo "WARN: uv python 3.13 install failed" >&2
     "$UV_BIN" tool install --force --python 3.13 gigachat-cli \
       || echo "WARN: gigachat-cli install failed" >&2
+    if [ -x "$UV_TOOL_BIN_DIR/gigachat" ]; then
+      ln -sf "$UV_TOOL_BIN_DIR/gigachat" /usr/local/bin/gigachat
+    fi
   else
     echo "WARN: uv not found — GigaChat CLI skipped" >&2
   fi

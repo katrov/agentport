@@ -346,6 +346,7 @@
     border-radius: 50%; background: #6b6b75;
   }
   .ws-dot.is-on { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
+  .ws-dot.is-creds { background: #f0a35e; box-shadow: 0 0 0 2px rgba(240,163,94,.25); }
   .ws-dot[data-state="working"] { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
   .ws-dot[data-state="waiting"] { background: #f0a35e; box-shadow: 0 0 0 2px rgba(240,163,94,.25); }
   .ws-dot[data-state="done"] { background: #5a5a64; }
@@ -700,6 +701,7 @@
   .ws-project-icon svg { width: 22px; height: 22px; image-rendering: pixelated; }
   .ws-project-heading h3 { margin: 0; font-size: 1.05rem; letter-spacing: .3px; }
   .ws-project-hint { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
+  .ws-req-list { margin: 0 0 14px; padding-left: 18px; color: var(--ink); font-size: .85rem; line-height: 1.6; }
   .ws-project-list {
     display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
     max-height: 46vh; overflow-y: auto; padding-right: 2px;
