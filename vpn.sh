@@ -5,6 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+case "${1:-apply}" in
+  -h|--help)
+    sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+esac
+
 [ -f .env ] || { echo "Нет .env — сначала ./install.sh" >&2; exit 1; }
 
 case "${1:-apply}" in
@@ -23,9 +30,6 @@ case "${1:-apply}" in
       : > .agentport-vpn.needs-down
     fi
     ./update.sh
-    ;;
-  -h|--help)
-    sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     echo "Использование: ./vpn.sh [--apply|--off]" >&2
