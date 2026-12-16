@@ -43,7 +43,7 @@ _warn() { printf '%s!%s %s\n' "$_Y" "$_R" "$*" >&2; }
 _err()  { printf '%s✗%s %s\n' "$_E" "$_R" "$*" >&2; }
 
 _STEP=0
-_STEPS=7
+_STEPS=8
 _section() {
   _STEP=$((_STEP + 1))
   printf '\n  %s▸ %d/%d%s  %s%s%s\n' "$_A" "$_STEP" "$_STEPS" "$_R" "$_C$_B" "$1" "$_R"
@@ -228,6 +228,8 @@ wizard_write_tools_conf() {
     echo "# hermes весит ~2.8 ГБ и добавляет ~15 минут к сборке."
     echo
     for a in "${AGENT_ORDER[@]}"; do echo "$a=${AGENTS[$a]:-0}"; done
+    echo "# Глобальные npm-пакеты (доступны агентам и терминалу)."
+    echo "npm_packages=${NPM_PACKAGES:-}"
   } > tools.conf
 }
 
@@ -343,6 +345,17 @@ run_wizard() {
     *)          _set_agents_std ;;
   esac
 
+  # 8. глобальные npm-пакеты (доступны приложениям и терминалу)
+  _section "Глобальные npm-пакеты"
+  NPM_PACKAGES="${NPM_PACKAGES:-revdeck @alibaba-group/open-code-review}"
+  if _ask_yn "Установить npm-пакеты (revdeck, open-code-review) глобально?" y; then
+    local npm_extra
+    npm_extra=$(_ask "Дополнительные npm-пакеты (через пробел, необязательно)" "")
+    if [ -n "$npm_extra" ]; then NPM_PACKAGES="$NPM_PACKAGES $npm_extra"; fi
+  else
+    NPM_PACKAGES=""
+  fi
+
   if [ "${WIZARD_APPLY:-0}" = 1 ]; then
     wizard_write_tools_conf
   fi
@@ -386,6 +399,7 @@ wizard_summary() {
     _say "    ${_D}GUI${_R}        ${_V}нет${_R}"
   fi
   _say "    ${_D}Агенты${_R}     ${_P}$(_agents_label)${_R}"
+  _say "    ${_D}npm${_R}        ${_P}${NPM_PACKAGES:-нет}${_R}"
   _say "    ${_D}Ресурсы${_R}    ${_O}shell ${SHELL_MEM:-—}/${SHELL_CPUS:-—} CPU, стол ${DESKTOP_MEM:-—}/${DESKTOP_CPUS:-—} CPU${_R}"
   _say "    ${_D}SSH${_R}        ${_L}${SSH_PORT:-2222}${_R}"
   if [ "${LOCAL_HTTP:-0}" = 1 ]; then
@@ -409,6 +423,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export LOCAL=0 LOCAL_HTTP=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
   export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222"
   export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2" TWO_FACTOR="1"
+  export NPM_PACKAGES="revdeck @alibaba-group/open-code-review"
   run_wizard
   wizard_summary
   _say ""

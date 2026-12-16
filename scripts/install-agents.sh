@@ -12,6 +12,11 @@ get() {
   if [ -n "$v" ]; then printf '%s' "$v"; else printf '1'; fi
 }
 
+# Глобальные npm-пакеты (доступны агентам и терминалу) — список через пробел.
+get_npm_packages() {
+  sed -n 's/^[[:space:]]*npm_packages[[:space:]]*=[[:space:]]*//p' "$CONF" 2>/dev/null | tail -1
+}
+
 NPM=""
 add_npm() {
   if [ "$(get "$1")" = "1" ]; then
@@ -29,6 +34,14 @@ add_npm opencode "opencode-ai"
 if [ -n "$NPM" ]; then
   # shellcheck disable=SC2086
   npm i -g --no-fund --no-audit $NPM
+fi
+
+# Дополнительные глобальные npm-пакеты из tools.conf (revdeck, open-code-review,
+# пользовательские). Ставятся в образ shell → доступны агентам и терминалу.
+EXTRA_NPM="$(get_npm_packages)"
+if [ -n "$EXTRA_NPM" ]; then
+  # shellcheck disable=SC2086
+  npm i -g --no-fund --no-audit $EXTRA_NPM || echo "WARN: npm packages install failed" >&2
 fi
 
 if [ "$(get cursor-agent)" = "1" ]; then

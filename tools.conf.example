@@ -18,3 +18,6 @@ hermes=0
 # oh-my-pi: ~317 МБ бинарник
 gigachat=1
 omp=1
+
+# Глобальные npm-пакеты (доступны агентам и терминалу), список через пробел.
+npm_packages=revdeck @alibaba-group/open-code-review
