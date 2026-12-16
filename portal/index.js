@@ -232,6 +232,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       ".....#..",
       "...##...",
       "........"
+    ],
+    "projects": [
+      "........",
+      ".##..##.",
+      ".##..##.",
+      "........",
+      ".##..##.",
+      ".##..##.",
+      "........",
+      "........"
     ]
   };
 
@@ -285,7 +295,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     "shell": ["#c3c7d1", "#f6f7f9"],
     "dsh": ["#4f8cff", "#a9c7ff"],
     "desktop": ["#8b93a7", "#d4d9e3"],
-    "git": ["#6ea8fe", "#b9d2ff"]
+    "git": ["#6ea8fe", "#b9d2ff"],
+    "projects": ["#7fb238", "#a9d16b"]
   };
 
   function iconSvg(id) {
