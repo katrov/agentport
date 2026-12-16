@@ -1206,13 +1206,99 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     });
   }
 
+  const WS_ORDER_KEY = "agentport:ws-order";
+  let cliOrder = cliTools.map((t) => t[0]);
+  let appOrder = guiAppsAll.map((a) => a[0]);
+
+  function loadOrder() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WS_ORDER_KEY) || "null");
+      if (saved && Array.isArray(saved.cli)) {
+        cliOrder = saved.cli.filter((id) => cliTools.some((t) => t[0] === id));
+      }
+      if (saved && Array.isArray(saved.app)) {
+        appOrder = saved.app.filter((id) => guiAppsAll.some((a) => a[0] === id));
+      }
+    } catch (e) { /* ignore */ }
+    cliTools.forEach((t) => { if (!cliOrder.includes(t[0])) cliOrder.push(t[0]); });
+    guiAppsAll.forEach((a) => { if (!appOrder.includes(a[0])) appOrder.push(a[0]); });
+  }
+  function saveOrder() {
+    try { localStorage.setItem(WS_ORDER_KEY, JSON.stringify({cli: cliOrder, app: appOrder})); } catch (e) { /* ignore */ }
+  }
+  loadOrder();
+
+  function enableGroupReordering(groupEl, kind) {
+    groupEl.querySelectorAll(".ws-tool").forEach((row) => {
+      const grip = document.createElement("span");
+      grip.className = "ws-drag";
+      grip.textContent = "⠿";
+      grip.title = "Перетащи, чтобы отсортировать";
+      row.insertBefore(grip, row.firstChild);
+
+      grip.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        let dragging = false;
+        let placeholder = null;
+
+        const onMove = (e) => {
+          if (!dragging) {
+            if (Math.abs(e.clientX - startX) < 6 && Math.abs(e.clientY - startY) < 6) return;
+            dragging = true;
+            row.classList.add("is-dragging");
+            placeholder = document.createElement("div");
+            placeholder.className = "ws-drag-placeholder";
+            placeholder.style.height = row.offsetHeight + "px";
+            row.style.display = "none";
+            groupEl.insertBefore(placeholder, row.nextSibling);
+            try { grip.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
+          }
+          for (const item of groupEl.querySelectorAll(".ws-tool")) {
+            if (item === row) continue;
+            const rect = item.getBoundingClientRect();
+            if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+              const before = e.clientY < (rect.top + rect.height / 2);
+              if (before) groupEl.insertBefore(placeholder, item);
+              else groupEl.insertBefore(placeholder, item.nextSibling);
+              break;
+            }
+          }
+        };
+
+        const onUp = () => {
+          document.removeEventListener("pointermove", onMove);
+          document.removeEventListener("pointerup", onUp);
+          document.removeEventListener("pointercancel", onUp);
+          if (dragging && placeholder) {
+            placeholder.replaceWith(row);
+            row.style.display = "";
+            row.classList.remove("is-dragging");
+            const ids = Array.from(groupEl.querySelectorAll(".ws-tool")).map((r) =>
+              r.dataset.tool.replace(/^cli:/, "").replace(/^app:/, ""));
+            if (kind === "cli") cliOrder = ids; else appOrder = ids;
+            saveOrder();
+          }
+        };
+
+        document.addEventListener("pointermove", onMove);
+        document.addEventListener("pointerup", onUp);
+        document.addEventListener("pointercancel", onUp);
+      });
+    });
+  }
+
   function buildWorkspace() {
     if (wsBuilt) return;
     wsBuilt = true;
     const nav = document.getElementById("ws-nav");
+    const cliKeys = cliOrder.filter((id) => cliTools.some((t) => t[0] === id)).map((id) => "cli:" + id);
+    const appKeys = appOrder.filter((id) => guiApps.some((t) => t[0] === id)).map((id) => "app:" + id);
     const groups = [
-      ["ТЕРМИНАЛ", cliTools.map((t) => "cli:" + t[0])],
-      ["ПРИЛОЖЕНИЯ", guiApps.map((t) => "app:" + t[0])],
+      ["ТЕРМИНАЛ", cliKeys],
+      ["ПРИЛОЖЕНИЯ", appKeys],
       ["УПРАВЛЕНИЕ", ["app:controls", "app:projects"]],
       ["НАСТРОЙКИ", ["app:git"]]
     ];
@@ -1261,6 +1347,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         wrap.appendChild(row);
       });
       nav.appendChild(wrap);
+      if (title === "ТЕРМИНАЛ") enableGroupReordering(wrap, "cli");
+      else if (title === "ПРИЛОЖЕНИЯ") enableGroupReordering(wrap, "app");
     });
   }
 

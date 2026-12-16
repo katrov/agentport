@@ -359,6 +359,18 @@
   .ws-new:hover { background: var(--panel); color: var(--ink); opacity: 1; }
   .ws-new:disabled { opacity: .25; cursor: not-allowed; }
   .ws-new:disabled:hover { background: transparent; color: var(--muted); }
+  .ws-drag {
+    flex: 0 0 16px; width: 16px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #6b6b75; cursor: grab; font-size: .68rem; line-height: 1;
+    touch-action: none; user-select: none; opacity: .6;
+  }
+  .ws-drag:hover { color: var(--muted); opacity: 1; }
+  .ws-tool.is-dragging { opacity: .4; }
+  .ws-drag-placeholder {
+    flex: 0 0 100%; border: 1px dashed #4a4a53; border-radius: 4px;
+  }
+  body.ws-collapsed .ws-drag { display: none; }
   .ws-instances {
     display: flex; flex-wrap: wrap; gap: 2px; width: 100%;
     padding: 0 8px 6px 8px;
