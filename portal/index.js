@@ -316,6 +316,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   const STATUS_LABEL = { working: "работает", waiting: "ждёт", done: "готово" };
   let lastStatuses = null;
+  let lastServiceHealth = {};
 
   let faviconLink = null;
   let lastBadge = -1;
@@ -373,6 +374,22 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       }
     });
     lastStatuses = Object.assign({}, statuses);
+  }
+
+  const SERVICE_LABEL = { desktop: "Рабочий стол", browser: "Браузер", dsh: "DeepSeek Harness", hermes: "Hermes", code: "VS Code", files: "Файлы" };
+  function handleServiceNotifications(health) {
+    if (!health) return;
+    Object.keys(health).forEach((name) => {
+      const prev = lastServiceHealth[name];
+      const cur = health[name];
+      if (prev === cur) return;
+      if (cur === "starting") wsToast((SERVICE_LABEL[name] || name) + " запускается…");
+      else if (cur === "unhealthy") wsToast((SERVICE_LABEL[name] || name) + " недоступен — перезапускается");
+      else if (cur === "healthy" && (prev === "starting" || prev === "unhealthy")) {
+        wsToast((SERVICE_LABEL[name] || name) + " готов");
+      }
+    });
+    lastServiceHealth = Object.assign({}, health);
   }
 
   async function refreshSessions() {
@@ -524,12 +541,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return !!wsStatus.services[tool.service];
   }
 
+  function wsServiceHealth(tool) {
+    if (!tool || !tool.service) return "";
+    return (wsStatus.serviceHealth && wsStatus.serviceHealth[tool.service]) || "";
+  }
+
   function wsIsReady(tool) {
     if (!tool) return false;
     if (tool.kind === "cli" || !tool.service) return true;
     if (!wsIsOn(tool)) return false;
-    const health = wsStatus.serviceHealth && wsStatus.serviceHealth[tool.service];
-    return health !== "starting";
+    const health = wsServiceHealth(tool);
+    return health !== "starting" && health !== "unhealthy";
   }
 
   function wsPendingKey(tool, session) {
@@ -607,10 +629,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     });
   }
 
-  function wsSetPaneLoading(el, on, label) {
+  function wsSetPaneLoading(el, on, label, retry) {
     if (!el || !el.loading) return;
     el.loading.hidden = !on;
     if (on && el.loadingText) el.loadingText.textContent = label || "Загрузка…";
+    if (el.loadingRetry) el.loadingRetry.hidden = !retry;
     if (el.body) el.body.setAttribute("aria-busy", on ? "true" : "false");
   }
 
@@ -664,12 +687,24 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     spinner.setAttribute("aria-hidden", "true");
     const loadingText = document.createElement("span");
     loadingText.textContent = "Загрузка…";
-    loading.append(spinner, loadingText);
+    const loadingRetry = document.createElement("button");
+    loadingRetry.type = "button";
+    loadingRetry.className = "ws-pane__retry";
+    loadingRetry.textContent = "↻ Перезагрузить";
+    loadingRetry.hidden = true;
+    loadingRetry.addEventListener("click", () => {
+      const slot = wsPanes[i];
+      const pane = wsPaneEls[i];
+      if (!slot || !pane) return;
+      if (pane.iframe) { pane.iframe.remove(); pane.iframe = null; }
+      wsSyncPanes();
+    });
+    loading.append(spinner, loadingText, loadingRetry);
     body.appendChild(loading);
     pane.append(head, body);
     pane.addEventListener("mousedown", () => wsActivatePane(i));
     box.appendChild(pane);
-    wsPaneEls[i] = { pane, head, name, close, body, empty, loading, loadingText, iframe: null };
+    wsPaneEls[i] = { pane, head, name, close, body, empty, loading, loadingText, loadingRetry, iframe: null };
   }
 
   function wsCreateSplitters() {
@@ -800,7 +835,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (tool.service && !wsIsReady(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
         el.empty.hidden = true;
-        wsSetPaneLoading(el, true, "Запуск " + tool.name + "…");
+        const health = wsServiceHealth(tool);
+        wsSetPaneLoading(el, true,
+          health === "unhealthy" ? "Перезапуск " + tool.name + "…" : "Запуск " + tool.name + "…",
+          health === "unhealthy");
         continue;
       }
       el.empty.hidden = true;
@@ -1139,6 +1177,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       projects: Array.isArray(data.projects) ? data.projects : [],
       sessionProjects: data.session_projects || {}
     };
+    handleServiceNotifications(data.serviceHealth);
     wsReconcilePowerPending();
     document.querySelectorAll(".ws-item").forEach((el) => {
       const tool = wsTools.get(el.dataset.key);

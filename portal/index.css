@@ -541,6 +541,15 @@
     animation: ws-pane-spin .75s linear infinite;
   }
   @keyframes ws-pane-spin { to { transform: rotate(360deg); } }
+  .ws-pane__retry {
+    margin-top: 2px;
+    font-family: var(--font); font-size: .64rem; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--ink);
+    background: var(--panel); border: 2px solid var(--line); border-radius: 4px;
+    padding: 6px 10px; cursor: pointer;
+  }
+  .ws-pane__retry:hover { background: var(--panel-hover); }
+  .ws-pane__retry[hidden] { display: none; }
   .ws-pane__empty {
     position: absolute; inset: 0;
     display: flex; align-items: center; justify-content: center;
