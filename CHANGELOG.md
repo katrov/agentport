@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- macOS/портируемость: проверка занятости портов в `install.sh` и
+  `scripts/ports.sh` больше не зависит от `ss` — добавлен fallback через
+  `lsof`. Исправлены `agentport_uid_home` (принимает и имя, и uid на macOS)
+  и `agentport_nss_trust` (убран GNU `xargs -r`), проверка DNS через
+  `agentport_host_ip`, а `df -Pk` заменён на портируемый `df -k`.
+
 - power: Compose-проект определяется по метке собственного контейнера
   (`com.docker.compose.project`), а не только по `COMPOSE_PROJECT` — кнопки
   питания снова находят контейнеры, даже если стек запущен с другим

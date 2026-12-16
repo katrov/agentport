@@ -85,8 +85,8 @@ agentport_nss_trust() {
   command -v certutil >/dev/null 2>&1 || return 0
   case "$(agentport_os)" in
     linux|wsl) db="${HOME}/.pki/nssdb" ;;
-    macos) db="$(find "$HOME/Library/Application Support/Firefox/Profiles" -name cert9.db -print -quit 2>/dev/null | xargs -r dirname)"; db="${db:-$HOME/.pki/nssdb}" ;;
-    windows) db="$(find "${APPDATA:-$HOME/AppData/Roaming}/Mozilla/Firefox/Profiles" -name cert9.db -print -quit 2>/dev/null | xargs -r dirname)"; db="${db:-$HOME/.pki/nssdb}" ;;
+    macos) db="$(find "$HOME/Library/Application Support/Firefox/Profiles" -name cert9.db -print -quit 2>/dev/null)"; [ -n "$db" ] && db="$(dirname "$db")"; db="${db:-$HOME/.pki/nssdb}" ;;
+    windows) db="$(find "${APPDATA:-$HOME/AppData/Roaming}/Mozilla/Firefox/Profiles" -name cert9.db -print -quit 2>/dev/null)"; [ -n "$db" ] && db="$(dirname "$db")"; db="${db:-$HOME/.pki/nssdb}" ;;
     *) return 0 ;;
   esac
   [ -d "$db" ] || return 0
@@ -131,9 +131,28 @@ agentport_uid_home() {
   if command -v getent >/dev/null 2>&1; then
     getent passwd "$1" | cut -d: -f6
   else
-    local name
-    name="$(dscl . -list /Users UniqueID 2>/dev/null | awk -v uid="$1" '$2 == uid {print $1; exit}')"
-    [ -n "$name" ] && dscl . -read "/Users/$name" NFSHomeDirectory 2>/dev/null | awk '{print $2}'
+    local home name
+    home="$(dscl . -read "/Users/$1" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+    if [ -z "$home" ]; then
+      name="$(dscl . -list /Users UniqueID 2>/dev/null | awk -v uid="$1" '$2 == uid {print $1; exit}')"
+      [ -n "$name" ] && home="$(dscl . -read "/Users/$name" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+    fi
+    printf '%s\n' "$home"
+  fi
+}
+
+agentport_can_check_ports() {
+  command -v ss >/dev/null 2>&1 || command -v lsof >/dev/null 2>&1
+}
+
+agentport_port_in_use() {
+  local port="${1:?port}"
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]${port}\$"
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1
+  else
+    return 1
   fi
 }
 

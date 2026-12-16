@@ -214,15 +214,12 @@ if [ "$LOCAL_HTTP" = 1 ]; then
     exit 1
   fi
 
-  port_busy() {
-    ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"
-  }
-  if [ "$LOCAL_PORTS_CUSTOM" = 0 ] && command -v ss >/dev/null 2>&1; then
+  if [ "$LOCAL_PORTS_CUSTOM" = 0 ] && agentport_can_check_ports; then
     _base=8080
     while [ "$_base" -le 65000 ]; do
       _busy=0
       for _offset in 0 1 2 3 4 5 6; do
-        if port_busy "$((_base + _offset))"; then _busy=1; break; fi
+        if agentport_port_in_use "$((_base + _offset))"; then _busy=1; break; fi
       done
       [ "$_busy" = 0 ] && break
       _base=$((_base + 10))
@@ -300,24 +297,27 @@ preflight() {
     echo "Предупреждение: ${mem_mb} МБ RAM. Для GUI рекомендуется 8 ГБ."
   fi
 
-  disk_gb=$(df -Pk . | awk 'NR==2 {print int($4/1024/1024)}')
+  disk_gb=$(df -k . | awk 'NR==2 {print int($4/1024/1024)}')
   if [ "$disk_gb" -lt 25 ]; then
     echo "Предупреждение: свободно ${disk_gb} ГБ. Для сборки образов нужно ~25 ГБ."
   fi
 
   if [ "$LOCAL_HTTP" = 1 ]; then
-    if command -v ss >/dev/null 2>&1; then
+    if agentport_can_check_ports; then
       for _port in "$APP_PORT" "$CLI_PORT" "$GUI_PORT" "$DSH_PORT" "$FILES_PORT" "$CODE_PORT" "$HERMES_PORT"; do
-        if port_busy "$_port"; then
+        if agentport_port_in_use "$_port"; then
           echo "Порт $_port на 127.0.0.1 уже занят. Задай свободные APP_PORT, CLI_PORT, GUI_PORT,"
           echo "DSH_PORT, FILES_PORT, CODE_PORT, HERMES_PORT (например, через окружение) и повтори."
           exit 1
         fi
       done
     fi
-  elif command -v ss >/dev/null 2>&1; then
-    ports=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ':(80|443)$' | tr '\n' ' ' || true)
-    if [ -n "$ports" ]; then
+  elif agentport_can_check_ports; then
+    ports_busy=0
+    for _port in 80 443; do
+      agentport_port_in_use "$_port" && ports_busy=1
+    done
+    if [ "$ports_busy" = 1 ]; then
       if [ "${FORCE:-0}" = 1 ]; then
         bash scripts/ports.sh --stop-agentport || exit 1
       elif [ "${INTERACTIVE:-0}" = 1 ] && [ -t 0 ]; then
@@ -341,8 +341,8 @@ preflight() {
     fi
   fi
 
-  if [ "$LOCAL" != 1 ] && [ "$LOCAL_HTTP" != 1 ] && command -v getent >/dev/null 2>&1; then
-    if ! timeout 5 getent ahostsv4 "$DOMAIN" >/dev/null 2>&1; then
+  if [ "$LOCAL" != 1 ] && [ "$LOCAL_HTTP" != 1 ]; then
+    if [ -z "$(agentport_host_ip "$DOMAIN")" ]; then
       echo "Предупреждение: $DOMAIN пока не резолвится — Caddy не выпустит сертификат до появления DNS."
     fi
   fi

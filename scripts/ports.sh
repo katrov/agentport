@@ -3,6 +3,7 @@
 #   ./scripts/ports.sh                   # показать владельцев (exit 1, если заняты)
 #   ./scripts/ports.sh --stop-agentport  # остановить старый agentport (для install FORCE=1)
 #   ./scripts/ports.sh --stop-containers # остановить ВСЕ контейнеры на 80/443 (интерактивно)
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/platform.sh"
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -25,7 +26,13 @@ else
   R=''; D=''; G=''; Y=''; E=''; B=''
 fi
 
-listeners="$(ss -ltnp 2>/dev/null | grep -E ':(80|443)[[:space:]]' || true)"
+if command -v ss >/dev/null 2>&1; then
+  listeners="$(ss -ltnp 2>/dev/null | grep -E ':(80|443)[[:space:]]' || true)"
+elif command -v lsof >/dev/null 2>&1; then
+  listeners="$(lsof -nP -iTCP:80 -sTCP:LISTEN 2>/dev/null; lsof -nP -iTCP:443 -sTCP:LISTEN 2>/dev/null)"
+else
+  listeners=""
+fi
 containers="$(docker ps --format $'{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | grep -E ':(80|443)->' || true)"
 
 if [ -z "$listeners" ] && [ -z "$containers" ]; then
@@ -77,7 +84,7 @@ if [ "$STOP_AGENTPORT" = 1 ] || [ "$STOP_ALL" = 1 ]; then
     docker stop "$name" >/dev/null 2>&1 || true
   done <<< "$names"
   sleep 1
-  if ss -ltn 2>/dev/null | grep -qE ':(80|443)[[:space:]]'; then
+  if agentport_port_in_use 80 || agentport_port_in_use 443; then
     printf '%s\n' "${E}Порты всё ещё заняты — остался чужой сервис.${R}"
     exit 1
   fi
