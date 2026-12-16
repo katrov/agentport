@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- power: Compose-проект определяется по метке собственного контейнера
+  (`com.docker.compose.project`), а не только по `COMPOSE_PROJECT` — кнопки
+  питания снова находят контейнеры, даже если стек запущен с другим
+  project name. Ошибки разделены: «Docker API недоступен» (docker-proxy) и
+  «container <service> not found (project ...)».
+
 - VPN: автоматическое определение и применение VPN-режима убрано из
   `install.sh`, `scripts/migrate.sh` и `update.sh`. Установка и обычные
   обновления больше не зависят от VPN и не подхватывают унаследованный

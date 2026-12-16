@@ -4,6 +4,7 @@ import pathlib
 import tempfile
 import unittest
 from unittest import mock
+from unittest import mock
 
 
 def load_module(name, path):
@@ -51,6 +52,14 @@ class PowerEnvTest(unittest.TestCase):
 
     def test_apply_disabled(self):
         self.assertFalse(self.api.apply_env()["applying"])
+
+    def test_project_from_own_container_label(self):
+        items = [{"Id": "abcdef1234567890",
+                  "Labels": {"com.docker.compose.project": "custom-project"}}]
+        with mock.patch.object(self.api.socket, "gethostname", return_value="abcdef123456"):
+            self.assertEqual(self.api._project_from_items(items), "custom-project")
+        with mock.patch.object(self.api.socket, "gethostname", return_value="unrelated"):
+            self.assertEqual(self.api._project_from_items(items), self.api.PROJECT)
 
     def test_services_status(self):
         containers = [

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shlex
+import socket
 import subprocess
 import threading
 import time
@@ -315,7 +316,7 @@ def apply_env():
     if hermes:
         services.append("hermes")
     base = ["docker", "compose", "--project-directory", REPO,
-            "--project-name", PROJECT]
+            "--project-name", _project_name()]
     for compose_file in (values.get("COMPOSE_FILE") or "compose.yaml").split(":"):
         if not compose_file:
             continue
@@ -392,12 +393,37 @@ def docker_post(path):
     return 0 < status < 300
 
 
+def _project_from_items(items):
+    """Compose-проект берём из меток собственного контейнера power.
+
+    Это надёжнее переменной окружения: проект мог быть запущен с другим
+    именем через COMPOSE_PROJECT_NAME/-p, а метка у контейнера всегда верная.
+    """
+    host = socket.gethostname()
+    for item in items or ():
+        if (item.get("Id") or "").startswith(host):
+            labels = item.get("Labels") or {}
+            project = labels.get("com.docker.compose.project")
+            if project:
+                return project
+    return PROJECT
+
+
+def _project_name(items=None):
+    if items is None:
+        items = docker_json("/containers/json?all=1") or []
+    return _project_from_items(items)
+
+
 def container_id(service):
-    items = docker_json("/containers/json?all=1") or []
+    items = docker_json("/containers/json?all=1")
+    if not isinstance(items, list):
+        return None
+    project = _project_from_items(items)
     for item in items:
         labels = item.get("Labels") or {}
         if (labels.get("com.docker.compose.service") == service
-                and labels.get("com.docker.compose.project") == PROJECT):
+                and labels.get("com.docker.compose.project") == project):
             return item.get("Id")
     return None
 
@@ -413,9 +439,10 @@ def services_state():
     health = {}
     running = {}
     items = docker_json("/containers/json?all=1") or []
+    project = _project_from_items(items)
     for item in items:
         labels = item.get("Labels") or {}
-        if labels.get("com.docker.compose.project") != PROJECT:
+        if labels.get("com.docker.compose.project") != project:
             continue
         service = labels.get("com.docker.compose.service")
         if service in status and item.get("State") == "running":
@@ -653,8 +680,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "error": "bad request"}, 400)
             return
 
-        if container_id(service) is None:
-            self._send({"ok": False, "error": "container not found"}, 404)
+        items = docker_json("/containers/json?all=1")
+        if items is None:
+            self._send({"ok": False, "error": "Docker API недоступен"}, 503)
+            return
+        service_id = None
+        project = _project_from_items(items)
+        for item in items:
+            labels = item.get("Labels") or {}
+            if (labels.get("com.docker.compose.service") == service
+                    and labels.get("com.docker.compose.project") == project):
+                service_id = item.get("Id")
+                break
+        if service_id is None:
+            self._send({"ok": False,
+                        "error": f"container {service} not found (project {project})"}, 404)
             return
 
         self._audit("power", f"service={service} action={action}")
