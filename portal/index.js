@@ -939,6 +939,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     updateActiveChrome();
     wsSavePanes();
     document.body.classList.remove("ws-mobile-open");
+    // Свежий статус сервиса: если инструмент как раз перезапускается после смены
+    // env, панель сразу покажет «запуск/перезапуск», а не белый экран ошибки.
+    refreshSessions();
   }
 
   function wsNewSession(tool, project) {
@@ -1691,7 +1694,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   refreshSessions();
-  setInterval(refreshSessions, 8000);
+  setInterval(refreshSessions, 3000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refreshSessions();
   });
