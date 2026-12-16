@@ -1,6 +1,6 @@
 DOMAIN ?= $(shell sed -n 's/^DOMAIN=//p' .env 2>/dev/null | tail -1)
 
-.PHONY: start up gui fix-perms doctor down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth check-cert reset-2fa recover-2fa uninstall purge initial
+.PHONY: start up gui fix-perms doctor down logs ps backup update upgrade audit test 2fa-code check-env trust-ca check-tls ports check-auth check-cert reset-2fa recover-2fa uninstall purge initial vpn vpn-off
 
 ENV_GUARD = @test -f .env || { echo "Нет .env — запусти ./install.sh"; exit 1; }
 
@@ -34,6 +34,14 @@ update:
 
 upgrade:
 	./scripts/upgrade.sh
+
+vpn:
+	$(ENV_GUARD)
+	./vpn.sh
+
+vpn-off:
+	$(ENV_GUARD)
+	./vpn.sh --off
 
 audit:
 	./scripts/audit-secrets.sh

@@ -18,7 +18,7 @@ class VpnSetupTest(unittest.TestCase):
         (self.tmp / "scripts").mkdir()
         shutil.copy2(VPN_SETUP, self.tmp / "scripts" / "vpn-setup.sh")
         (self.tmp / "compose.yaml").write_text("name: agentport\nservices: {}\n")
-        (self.tmp / ".env").write_text("AGENTPORT_VPN_AUTO=1\n")
+        (self.tmp / ".env").write_text("# vpn\n")
 
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
@@ -91,19 +91,19 @@ default            198.51.100.1       UGSc           en0
         self.networks.write_text("\n".join(mapping) + "\n")
         self.netmap.write_text("".join(f"{name} {subnet}\n" for name, subnet in mapping.items()))
 
-    def run_script(self, extra_env=None):
+    def run_script(self, extra_env=None, args=None, check=True):
         env = os.environ.copy()
         env["PATH"] = str(self.bin) + os.pathsep + env["PATH"]
         env.pop("COMPOSE_PROJECT_NAME", None)
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
-            ["bash", str(self.tmp / "scripts" / "vpn-setup.sh")],
+            ["bash", str(self.tmp / "scripts" / "vpn-setup.sh"), *(args or [])],
             cwd=self.tmp,
             env=env,
             text=True,
             capture_output=True,
-            check=True,
+            check=check,
         )
 
     def generated(self):
@@ -179,13 +179,11 @@ default            198.51.100.1       UGSc           en0
         self.assertIn("  shell:", text)
         self.assertIn("        - subnet: 198.18.1.0/24", text)
 
-    def test_disable_removes_generated_files(self):
-        self.run_script()
-        self.assertTrue((self.tmp / "compose.vpn.yaml").exists())
-        (self.tmp / ".env").write_text("AGENTPORT_VPN_AUTO=0\n")
-        self.run_script()
-        self.assertFalse((self.tmp / "compose.vpn.yaml").exists())
-        self.assertFalse((self.tmp / ".agentport-vpn.needs-down").exists())
+    def test_require_vpn_errors_when_absent(self):
+        self.set_scutil("DNS configuration\nresolver #1\n  nameserver[0] : 198.51.100.1\n")
+        result = self.run_script(args=["--require-vpn"], check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("VPN DNS не обнаружен", result.stderr)
 
     def test_linux_detection(self):
         self._write("uname", "#!/bin/sh\necho Linux\n")

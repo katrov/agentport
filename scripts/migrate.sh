@@ -27,6 +27,14 @@ if [ ! -f .env.global ]; then
   printf '# Пользовательские глобальные переменные (управляются через /env.html).\n' > .env.global
 fi
 chmod 600 .env.global
+# VPN-режим включается только вручную через ./vpn.sh (маркер .agentport-vpn.enabled).
+# Унаследованный автоматический override от предыдущих версий убираем.
+if [ ! -f .agentport-vpn.enabled ] && [ -f compose.vpn.yaml ]; then
+  rm -f compose.vpn.yaml .agentport-vpn.needs-down
+fi
+if grep -q '^AGENTPORT_VPN_AUTO=' "$ENV_FILE"; then
+  agentport_sed_i '/^AGENTPORT_VPN_AUTO=/d' "$ENV_FILE"
+fi
 # Удалённый сервис не должен оставаться в списке автосна.
 _sleep_services="$(get SLEEP_SERVICES)"
 if [ -n "$_sleep_services" ]; then
@@ -140,8 +148,6 @@ DSH_PORT="$(get DSH_PORT)"; DSH_PORT="${DSH_PORT:-8083}"
 FILES_PORT="$(get FILES_PORT)"; FILES_PORT="${FILES_PORT:-8084}"
 CODE_PORT="$(get CODE_PORT)"; CODE_PORT="${CODE_PORT:-8085}"
 HERMES_PORT="$(get HERMES_PORT)"; HERMES_PORT="${HERMES_PORT:-8086}"
-
-bash scripts/vpn-setup.sh
 
 OLD_COMPOSE_FILE="$(strip_vpn_compose "$(get COMPOSE_FILE)")"
 COMPOSE_EXTRA="$(compose_extras "$OLD_COMPOSE_FILE")"

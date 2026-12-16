@@ -442,7 +442,6 @@ DSH_PUBLIC_URL=$DSH_URL
 DSH_TRUSTED_HOST=$DSH_TRUSTED_HOST
 HERMES_PUBLIC_URL=$HERMES_URL
 HERMES_WEB_PASSWORD=$HERMES_WEB_PASSWORD
-AGENTPORT_VPN_AUTO=1
 GIGACHAT_CREDENTIALS=${GIGACHAT_CREDENTIALS:-}
 GIGACHAT_SCOPE=${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
 GIGACHAT_MODEL=${GIGACHAT_MODEL:-GigaChat-2}
@@ -453,39 +452,14 @@ if [ ! -f .env.global ]; then
 fi
 chmod 600 .env.global
 
-# Если на хосте уже поднят VPN, сразу включаем VPN-режим.
-bash scripts/vpn-setup.sh
-if [ -f compose.vpn.yaml ]; then
-  case ":$COMPOSE_FILE:" in
-    *:compose.vpn.yaml:*) ;;
-    *) COMPOSE_FILE="$COMPOSE_FILE:compose.vpn.yaml" ;;
-  esac
-  _env_tmp="$(mktemp)"
-  awk -v cf="$COMPOSE_FILE" '
-    /^COMPOSE_FILE=/ {
-      if (!done) {
-        print "COMPOSE_FILE=" cf
-        done = 1
-      }
-      next
-    }
-    { print }
-    END { if (!done) print "COMPOSE_FILE=" cf }
-  ' .env > "$_env_tmp"
-  cat "$_env_tmp" > .env
-  rm -f "$_env_tmp"
-fi
+# VPN-режим применяется отдельно, после установки: ./vpn.sh.
+# Установка не должна зависеть от VPN и не подхватывает старый override.
+rm -f compose.vpn.yaml .agentport-vpn.needs-down .agentport-vpn.enabled
 
 chmod 600 .env
 # Если install.sh запущен через sudo, сгенерированные файлы должны принадлежать пользователю.
 if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
   chown "$SUDO_UID:$SUDO_GID" .env 2>/dev/null || true
-  if [ -f compose.vpn.yaml ]; then
-    chown "$SUDO_UID:$SUDO_GID" compose.vpn.yaml 2>/dev/null || true
-  fi
-  if [ -f .agentport-vpn.needs-down ]; then
-    chown "$SUDO_UID:$SUDO_GID" .agentport-vpn.needs-down 2>/dev/null || true
-  fi
 fi
 bash scripts/check-env.sh
 

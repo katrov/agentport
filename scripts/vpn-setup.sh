@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Автоматическая настройка доступа контейнеров к ресурсам VPN на macOS и Linux.
+# Настройка доступа контейнеров к ресурсам VPN на macOS и Linux.
 #
-# При включённом VPN (Cisco Secure Client, WireGuard, OpenVPN и т.п.) скрипт
+# Запускается вручную через ./vpn.sh после подключения VPN. При включённом VPN (Cisco Secure Client, WireGuard, OpenVPN и т.п.) скрипт
 # находит DNS-серверы, маршрут к которым идёт через VPN-интерфейс (utun/ppp/…),
 # и генерирует compose.vpn.yaml:
 #   - агентские контейнеры получают DNS VPN (первым) и публичный fallback;
@@ -9,10 +9,19 @@
 #     чтобы Docker-мост не перехватывал трафик к внутренним адресам.
 #
 # Файл compose.vpn.yaml генерируется локально, в git не попадает.
-# Отключается через AGENTPORT_VPN_AUTO=0 в .env.
 set -eo pipefail
 
 cd "$(dirname "$0")/.."
+
+REQUIRE_VPN=0
+case "${1:-}" in
+  --require-vpn) REQUIRE_VPN=1 ;;
+  --help|-h)
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0 ;;
+  "") ;;
+  *) echo "Неизвестный аргумент: $1" >&2; exit 1 ;;
+esac
 
 AUTO_FILE=compose.vpn.yaml
 MARKER=.agentport-vpn.needs-down
@@ -56,12 +65,6 @@ sanitize_vpn_services() {
   mv "$tmp" "$AUTO_FILE"
 }
 
-AUTO="$(get_env AGENTPORT_VPN_AUTO)"
-AUTO="${AUTO:-1}"
-if [ "$AUTO" = "0" ]; then
-  rm -f "$AUTO_FILE" "$MARKER"
-  exit 0
-fi
 sanitize_vpn_services
 
 OS="$(uname -s 2>/dev/null || true)"
@@ -176,6 +179,10 @@ case "$OS" in
     }
     ;;
   *)
+    if [ "$REQUIRE_VPN" = 1 ]; then
+      echo "VPN-режим поддерживается только на macOS и Linux." >&2
+      exit 1
+    fi
     exit 0
     ;;
 esac
@@ -198,6 +205,10 @@ $nameservers
 EOF
 
 if [ "${#vpn_ns[@]}" -eq 0 ]; then
+  if [ "$REQUIRE_VPN" = 1 ]; then
+    echo "VPN DNS не обнаружен — подключи VPN и повтори ./vpn.sh." >&2
+    exit 1
+  fi
   # VPN не подключён. Ранее сгенерированную конфигурацию не трогаем: в ней
   # остаётся публичный fallback, а при следующем включённом VPN она обновится.
   exit 0
