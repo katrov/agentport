@@ -46,42 +46,7 @@
   }
   body.collapsed .sidebar { width: 76px; flex-basis: 76px; }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 18px 16px 14px;
-    border-bottom: 2px solid var(--line);
-    white-space: nowrap;
-  }
-  .brand__logo { width: 28px; height: 28px; image-rendering: pixelated; flex: 0 0 28px; }
-  .brand__name { font-family: var(--pixel); font-size: 1.35rem; letter-spacing: .04em; }
-  body.collapsed .brand { justify-content: center; padding-left: 8px; padding-right: 8px; }
-  body.collapsed .brand__name { display: none; }
-
-  .search {
-    margin: 12px 12px 6px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: #232328;
-    border: 2px solid var(--line);
-    border-radius: 4px;
-    padding: 7px 9px;
-    color: var(--muted);
-    font-size: .82rem;
-  }
-  body.collapsed .search { display: none; }
-  .search kbd {
-    margin-left: auto;
-    font: 10px var(--mono);
-    color: #8b93a7;
-    border: 1px solid #4a4a53;
-    border-radius: 3px;
-    padding: 1px 4px;
-  }
-
-  .nav { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
+  .nav { flex: 1; overflow-y: auto; padding: 10px 8px 8px; }
   .nav::-webkit-scrollbar { width: 8px; }
   .nav::-webkit-scrollbar-thumb { background: #4a4a53; border-radius: 4px; }
 
@@ -102,6 +67,15 @@
     overflow: hidden;
     color: transparent;
   }
+
+  .row { display: flex; align-items: center; }
+  .drag {
+    flex: 0 0 16px; width: 16px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #6b6b75; font-size: .68rem; line-height: 1; opacity: .6;
+    cursor: grab; user-select: none;
+  }
+  body.collapsed .drag { display: none; }
 
   .item {
     display: flex;
@@ -141,28 +115,10 @@
     flex: 0 0 7px;
   }
   .item__dot.is-on { background: var(--accent); box-shadow: 0 0 0 2px rgba(147,200,79,.2); }
+  .item__dot.is-creds { background: #f0a35e; box-shadow: 0 0 0 2px rgba(240,163,94,.25); }
   body.collapsed .item { justify-content: center; padding: 10px 0; }
   body.collapsed .item__label, body.collapsed .item__dot { display: none; }
   body.collapsed .item.is-active::before { left: -8px; }
-
-  .sidebar__bottom { border-top: 2px solid var(--line); padding: 8px; }
-  .user {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    color: var(--muted);
-    font-size: .82rem;
-    white-space: nowrap;
-  }
-  .user__avatar {
-    width: 22px; height: 22px; flex: 0 0 22px;
-    background: var(--accent);
-    border: 2px solid var(--line);
-    border-radius: 3px;
-  }
-  body.collapsed .user { justify-content: center; padding: 8px 0; }
-  body.collapsed .user__name { display: none; }
 
   /* ---------- main ---------- */
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -188,8 +144,10 @@
     cursor: pointer;
     box-shadow: 2px 2px 0 var(--line);
     font-size: 15px;
+    transition: transform .18s ease;
   }
   .iconbtn:hover { background: var(--hover); }
+  .iconbtn.is-flipped { transform: rotate(180deg); }
   .crumbs { display: flex; flex-direction: column; min-width: 0; }
   .crumbs__title { font-family: var(--pixel); font-size: 1.05rem; letter-spacing: .04em; line-height: 1.1; }
   .crumbs__sub { font-size: .74rem; color: var(--muted); margin-top: 2px; }
@@ -229,14 +187,18 @@
   .btn--accent:hover { background: #a4d95d; }
 
   .workspace { flex: 1; min-height: 0; padding: 14px; }
-  .frame {
+  .panes {
     height: 100%;
+    display: grid;
+    gap: 3px;
+    background: var(--line);
+  }
+  .panes--1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .panes--4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .frame {
     display: flex;
     flex-direction: column;
-    border: 3px solid var(--line);
-    border-radius: 4px;
     background: #1d1d22;
-    box-shadow: 6px 6px 0 rgba(0,0,0,.35);
     overflow: hidden;
   }
   .frame__head {
@@ -285,23 +247,12 @@
 <body>
 <div class="layout">
   <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <img class="brand__logo" src="../assets/logo.png" alt="">
-      <span class="brand__name">agentport</span>
-    </div>
-    <div class="search">Поиск <kbd>⌘K</kbd></div>
     <nav class="nav" id="nav"></nav>
-    <div class="sidebar__bottom">
-      <div class="user">
-        <span class="user__avatar"></span>
-        <span class="user__name">admin · локально</span>
-      </div>
-    </div>
   </aside>
 
   <section class="main">
     <header class="topbar">
-      <button class="iconbtn" id="toggle" title="Свернуть сайдбар">☰</button>
+      <button class="iconbtn" id="toggle" title="Свернуть сайдбар" aria-expanded="true">«</button>
       <div class="crumbs">
         <span class="crumbs__title">Claude Code</span>
         <span class="crumbs__sub">tmux-сессия · /workspace</span>
@@ -314,27 +265,7 @@
       </div>
     </header>
 
-    <div class="workspace">
-      <div class="frame">
-        <div class="frame__head">
-          <span class="lights"><i></i><i></i><i></i></span>
-          <span class="frame__title">agentport / claude · tmux</span>
-        </div>
-        <div class="terminal">
-          <p class="t-dim">Claude Code v2.1 · сессия восстановлена · /workspace</p>
-          <p><span class="prompt">❯</span> объясни, как устроен проект</p>
-          <p class="t-dim">● Планирую…</p>
-          <p>Сначала посмотрю структуру и точки входа.</p>
-          <p><span class="t-blue">read</span>  README.md</p>
-          <p><span class="t-blue">read</span>  compose.yaml</p>
-          <p><span class="t-blue">grep</span>  "reverse_proxy" Caddyfile</p>
-          <p class="t-dim">… 4 файла, 1.2k токенов</p>
-          <p>Это монорепозиторий из четырёх слоёв: Caddy + Authelia, shell с tmux, GUI-контейнер и веб-сервисы. Портал — статика, собирается установщиком.</p>
-          <p><span class="t-green">✓</span> Готово. Хочешь, разберу поток авторизации?</p>
-          <p><span class="prompt">❯</span> <span class="cursor"></span></p>
-        </div>
-      </div>
-    </div>
+    <div class="workspace" id="workspace"></div>
   </section>
 </div>
 
@@ -342,7 +273,11 @@
   const ICONS = {
     claude: ["...##...","...##...",".#.##.#.","..####..","..####..",".#.##.#.","...##...","...##..."],
     codex: ["#.....#.",".#...#..","..#.#...","...#....","..#.#...",".#...#..","#.....#.","........"],
+    qwen: ["..###...",".#...#..",".#...#..",".#...#..",".#.#.#..",".#..#...","..##..#.","........"],
+    cursor: ["##......","###.....","####....","#####...","######..","###.....","#.#.....","........"],
     kimi: [".#...#..",".#..#...",".#.#....",".##.....",".#.#....",".#..#...",".#...#..","........"],
+    glm: ["..###...",".#...#..",".#......",".#.####.",".#...#..",".#...#..","..###...","........"],
+    gigachat: ["..####..",".#....#.",".#......",".#..##..",".#....#.",".#....#.","..####..","........"],
     omp: ["...##...","..####..",".######.","########",".######.","..####..","...##...","........"],
     opencode: ["..###...",".#...#..",".#...#..",".#...#..",".#...#..",".#...#..","..###...","........"],
     shell: ["##......",".##.....","..##....","...##...","..##....",".##.....",".....###","........"],
@@ -350,15 +285,18 @@
     hermes: [".#...#..",".#...#..",".#...#..",".#####..",".#...#..",".#...#..",".#...#..","........"],
     browser: ["..####..",".#....#.","#..##..#","#.####.#","#.####.#","#..##..#",".#....#.","..####.."],
     files: [".###....","#...#...","#...####","#......#","#......#","#......#","########","........"],
-    desktop: ["########","#......#","#......#","#......#","########","...##...","..####..","........"]
+    desktop: ["########","#......#","#......#","#......#","########","...##...","..####..","........"],
+    code: ["##....##","##....##",".######.","..#..#..","..#..#..",".######.","##....##","##....##"]
   };
   const COLORS = {
     claude: ["#d97757","#f0a58f"], codex: ["#c3c7d1","#f6f7f9"],
-    kimi: ["#a78bfa","#ddd6fe"], omp: ["#f59e42","#ffd8a8"],
+    qwen: ["#6ea8fe","#b9d2ff"], cursor: ["#c3c7d1","#93c84f"],
+    kimi: ["#a78bfa","#ddd6fe"], glm: ["#5eead4","#bcfff2"],
+    gigachat: ["#7fb238","#c8e6a0"], omp: ["#f59e42","#ffd8a8"],
     opencode: ["#e6e9ef","#93c84f"], shell: ["#c3c7d1","#f6f7f9"],
     dsh: ["#4f8cff","#a9c7ff"], hermes: ["#c084fc","#e9d5ff"],
     browser: ["#4fc3f7","#b3e5fc"], files: ["#d9a441","#f0c464"],
-    desktop: ["#8b93a7","#d4d9e3"]
+    desktop: ["#8b93a7","#d4d9e3"], code: ["#23a8f2","#9ad8ff"]
   };
   function icon(id) {
     const map = ICONS[id] || ICONS.shell;
@@ -375,17 +313,25 @@
     { title: "ТЕРМИНАЛ", items: [
       { id: "claude", label: "Claude Code", on: true, active: true },
       { id: "codex", label: "Codex" },
+      { id: "qwen", label: "Qwen Code" },
+      { id: "cursor", label: "Cursor Agent" },
       { id: "kimi", label: "Kimi Code" },
-      { id: "omp", label: "oh-my-pi" },
+      { id: "glm", label: "GLM" },
+      { id: "gigachat", label: "GigaChat", creds: true },
       { id: "opencode", label: "OpenCode" },
       { id: "shell", label: "Shell" }
     ]},
     { title: "ПРИЛОЖЕНИЯ", items: [
       { id: "dsh", label: "DeepSeek Harness" },
       { id: "hermes", label: "Hermes Desktop" },
+      { id: "code", label: "VS Code" },
       { id: "browser", label: "Браузер" },
       { id: "files", label: "Файлы" },
       { id: "desktop", label: "Рабочий стол", on: true }
+    ]},
+    { title: "УПРАВЛЕНИЕ", items: [
+      { id: "shell", label: "Управление" },
+      { id: "shell", label: "Проекты" }
     ]}
   ];
 
@@ -395,23 +341,103 @@
     wrap.className = "group";
     wrap.innerHTML = `<div class="group__title">${g.title}</div>`;
     g.items.forEach((it) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const grip = document.createElement("span");
+      grip.className = "drag";
+      grip.textContent = "⠿";
+      grip.title = "Перетащи, чтобы отсортировать";
       const b = document.createElement("button");
       b.className = "item" + (it.active ? " is-active" : "");
       b.title = it.label;
       b.innerHTML = icon(it.id) + `<span class="item__label">${it.label}</span>` +
-        `<span class="item__dot${it.on ? " is-on" : ""}"></span>`;
-      wrap.appendChild(b);
+        `<span class="item__dot${it.on ? " is-on" : ""}${it.creds ? " is-creds" : ""}"></span>`;
+      row.append(grip, b);
+      wrap.appendChild(row);
     });
     nav.appendChild(wrap);
   });
 
-  document.getElementById("toggle").addEventListener("click", () => {
-    document.body.classList.toggle("collapsed");
-  });
+  const panes = new URLSearchParams(location.search).get("panes") || "1";
+  const workspace = document.getElementById("workspace");
+  if (panes === "4") {
+    workspace.innerHTML = `<div class="panes panes--4">
+      ${frame("claude", "agentport / claude · tmux", claudeBody())}
+      ${frame("dsh", "dsh · DeepSeek Harness", dshBody())}
+      ${frame("files", "files · файловый менеджер", filesBody())}
+      ${frame("code", "code · VS Code", codeBody())}
+    </div>`;
+  } else {
+    workspace.innerHTML = `<div class="panes panes--1">
+      ${frame("claude", "agentport / claude · tmux", claudeBody())}
+    </div>`;
+  }
 
+  function frame(icon, title, body) {
+    return `<div class="frame">
+      <div class="frame__head">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span class="frame__title">${title}</span>
+      </div>
+      <div class="terminal">${body}</div>
+    </div>`;
+  }
+
+  function claudeBody() {
+    return `<p class="t-dim">Claude Code v2.1 · сессия восстановлена · /workspace</p>
+      <p><span class="prompt">❯</span> объясни, как устроен проект</p>
+      <p class="t-dim">● Планирую…</p>
+      <p>Сначала посмотрю структуру и точки входа.</p>
+      <p><span class="t-blue">read</span>  README.md</p>
+      <p><span class="t-blue">read</span>  compose.yaml</p>
+      <p class="t-dim">… 4 файла, 1.2k токенов</p>
+      <p>Это монорепозиторий из четырёх слоёв: Caddy + Authelia, shell с tmux, GUI-контейнер и веб-сервисы.</p>
+      <p><span class="t-green">✓</span> Готово. Хочешь, разберу поток авторизации?</p>
+      <p><span class="prompt">❯</span> <span class="cursor"></span></p>`;
+  }
+
+  function dshBody() {
+    return `<p class="t-dim">DeepSeek Harness · web-интерфейс агента</p>
+      <p><span class="t-blue">сессия</span> agentport-${"claude"}</p>
+      <p class="t-dim">модель: deepseek-chat · 128k</p>
+      <p><span class="prompt">❯</span> <span class="cursor"></span></p>`;
+  }
+
+  function filesBody() {
+    return `<p class="t-dim">/workspace</p>
+      <p class="t-blue">projects/</p>
+      <p class="t-blue">agentport/</p>
+      <p class="t-blue">README.md</p>
+      <p class="t-blue">compose.yaml</p>
+      <p class="t-dim">+ создать папку · загрузить файл</p>`;
+  }
+
+  function codeBody() {
+    return `<p class="t-dim">Visual Studio Code · /workspace</p>
+      <p class="t-blue">EXPLORER</p>
+      <p>  ▾ AGENTPORT</p>
+      <p>    portal/</p>
+      <p>    sessions/</p>
+      <p>    power/</p>`;
+  }
+
+  const toggle = document.getElementById("toggle");
+  function sync() {
+    toggle.classList.toggle("is-flipped", document.body.classList.contains("collapsed"));
+    toggle.setAttribute("aria-expanded", document.body.classList.contains("collapsed") ? "false" : "true");
+  }
+  toggle.addEventListener("click", () => {
+    document.body.classList.toggle("collapsed");
+    sync();
+  });
   if (new URLSearchParams(location.search).get("collapsed") === "1") {
     document.body.classList.add("collapsed");
+    sync();
   }
+  if (new URLSearchParams(location.search).get("mobile") === "1") {
+    document.body.classList.add("mobile-open");
+  }
+  sync();
 </script>
 </body>
 </html>
