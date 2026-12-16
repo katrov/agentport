@@ -369,6 +369,13 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # /workspace делят root-инструменты и uid 1000; чтобы файловый менеджер мог
+    # создавать/удалять файлы независимо от владельца, нужен обход прав (иначе
+    # создание папки падает с HTTP 500).
+    cap_add:
+      - DAC_OVERRIDE
+      - CHOWN
+      - FOWNER
     networks:
       - net_front
   hermes:
