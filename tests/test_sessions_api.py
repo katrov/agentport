@@ -112,11 +112,16 @@ class SessionsApiTest(unittest.TestCase):
 
     def test_missing_credentials(self):
         with mock.patch.dict(self.api.os.environ,
-                             {"GIGACHAT_CREDENTIALS": "", "GLM_API_KEY": ""}):
+                             {"GIGACHAT_CREDENTIALS": "", "GLM_API_KEY": "",
+                              "ANTHROPIC_API_KEY": "", "CURSOR_API_KEY": ""}):
             result = self.api.missing_credentials()
         self.assertIn("gigachat", result)
         self.assertTrue(result["gigachat"]["hard"])
         self.assertEqual(result["gigachat"]["missing"][0]["var"], "GIGACHAT_CREDENTIALS")
+        self.assertIn("claude", result)
+        self.assertFalse(result["claude"]["hard"])
+        self.assertIn("cursor-agent", result)
+        self.assertFalse(result["cursor-agent"]["hard"])
 
     def test_credentials_present(self):
         with mock.patch.dict(self.api.os.environ,

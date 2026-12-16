@@ -1190,9 +1190,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         const info = tool.kind === "cli" ? wsStatus.statuses[tool.id] : null;
         const state = info ? info.state : "";
         dot.dataset.state = state;
-        const req = tool.kind === "cli" ? wsMissingHardReqs(tool) : null;
+        const req = tool.kind === "cli" ? wsMissingReqs(tool) : null;
         dot.classList.toggle("is-creds", !!req);
-        dot.title = req ? "Нужны креды: " + req.map((m) => m.label).join(", ") : (STATUS_LABEL[state] || "");
+        dot.title = req
+          ? (req.hard ? "Нужны креды: " : "Рекомендуется: ") + req.missing.map((m) => m.label).join(", ")
+          : (STATUS_LABEL[state] || "");
       }
     });
     renderInstances();
@@ -1231,11 +1233,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
   loadOrder();
 
-  function wsMissingHardReqs(tool) {
+  function wsMissingReqs(tool) {
     if (!tool || tool.kind !== "cli") return null;
     const req = wsStatus.requirements && wsStatus.requirements[tool.id];
-    if (!req || !req.hard || !req.missing || !req.missing.length) return null;
-    return req.missing;
+    if (!req || !req.missing || !req.missing.length) return null;
+    return req;
+  }
+
+  function wsMissingHardReqs(tool) {
+    const req = wsMissingReqs(tool);
+    return req && req.hard ? req.missing : null;
   }
 
   function wsShowRequirements(tool, missing) {

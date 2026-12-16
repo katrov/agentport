@@ -232,6 +232,8 @@ def available_tools():
 TOOL_REQUIREMENTS = {
     "gigachat": ([("GIGACHAT_CREDENTIALS", "GigaChat Authorization Key")], True),
     "glm": ([("GLM_API_KEY", "Z.ai API key")], False),
+    "claude": ([("ANTHROPIC_API_KEY", "API-ключ Anthropic (или вход через claude /login)")], False),
+    "cursor-agent": ([("CURSOR_API_KEY", "CURSOR_API_KEY (или вход через agent login)")], False),
 }
 
 
