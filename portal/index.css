@@ -423,9 +423,12 @@
   }
   .ws-iconbtn:hover { background: var(--panel-hover); }
   .ws-iconbtn.is-flipped { transform: rotate(180deg); }
-  .ws-title { display: flex; flex-direction: column; min-width: 0; }
-  .ws-title h2 { font-family: var(--font); font-size: 1rem; letter-spacing: .04em; margin: 0; line-height: 1.1; }
-  .ws-title span { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+  .ws-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .ws-title h2 { font-family: var(--font); font-size: 1rem; letter-spacing: .04em; margin: 0; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-title span { font-size: .72rem; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 900px) {
+    .ws-title span { display: none; }
+  }
   .ws-badge {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: .7rem; color: var(--accent);
