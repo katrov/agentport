@@ -4,6 +4,16 @@ set -e
 # Каталог проектов должен существовать при первом старте (volume пустой).
 mkdir -p /workspace/projects
 
+# Общие инструкции для агентов в корне workspace (не перезаписываем свои).
+if [ -f /etc/agentport/shell/workspace-AGENTS.md ] && [ ! -e /workspace/AGENTS.md ]; then
+  cp /etc/agentport/shell/workspace-AGENTS.md /workspace/AGENTS.md
+  chmod 644 /workspace/AGENTS.md
+fi
+if [ -f /etc/agentport/shell/workspace-CLAUDE.md ] && [ ! -e /workspace/CLAUDE.md ]; then
+  cp /etc/agentport/shell/workspace-CLAUDE.md /workspace/CLAUDE.md
+  chmod 644 /workspace/CLAUDE.md
+fi
+
 # Cursor CLI ставится в /root (volume agenthome), а symlink в образе может
 # указывать на новую версию, которой в volume ещё нет. Находим последнюю
 # реально установленную версию и чиним только битые/отсутствующие ссылки.

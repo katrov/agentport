@@ -361,9 +361,9 @@ services:
         max-file: "3"
     mem_limit: 1g
     cpus: "1"
-    command: ["/srv", "-A", "-b", "0.0.0.0", "-p", "5000"]
+    command: ["/workspace", "-A", "-b", "0.0.0.0", "-p", "5000"]
     volumes:
-      - workspace:/srv
+      - workspace:/workspace
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -413,6 +413,7 @@ services:
     restart: unless-stopped
     user: "1000:1000"
     command: ["--host", "0.0.0.0", "--port", "3000", "--without-connection-token", "--disable-telemetry"]
+    working_dir: /workspace
     logging:
       driver: json-file
       options:
@@ -432,7 +433,7 @@ services:
       TZ: ${TZ:-Europe/Moscow}
       BROWSER_CDP_URL: http://browser:9223
     volumes:
-      - workspace:/home/workspace
+      - workspace:/workspace
       - codehome:/home/openvscode-server
       - sshkeys:/home/openvscode-server/.ssh
     security_opt:
@@ -447,11 +448,11 @@ services:
 
   code-init:
     image: alpine:3.20
-    command: ["sh", "-c", "chown -R 1000:1000 /home/workspace /home/openvscode-server"]
+    command: ["sh", "-c", "chown -R 1000:1000 /workspace /home/openvscode-server"]
     user: "0:0"
     network_mode: none
     volumes:
-      - workspace:/home/workspace
+      - workspace:/workspace
       - codehome:/home/openvscode-server
     security_opt:
       - no-new-privileges:true

@@ -111,6 +111,12 @@ printf '# my-app\n\nПравила: ...\n' > AGENTS.md
 printf '@AGENTS.md\n' > CLAUDE.md
 ```
 
+В корне `/workspace` при старте shell автоматически создаются `AGENTS.md` и
+`CLAUDE.md` (`@AGENTS.md`) с общими подсказками: общая папка `/workspace`,
+общий браузер (`open-url`, адрес CDP в `BROWSER_CDP_URL`) и Git/SSH. Эти файлы
+видят все агентские контейнеры (`shell`, `dsh`, `hermes`), VS Code и GUI,
+поэтому базовые правила не нужно дублировать в каждом проекте.
+
 ### Страница «Проекты»
 
 `/projects.html` (сайдбар → «Проекты») — список каталогов и «＋ Новый проект»:

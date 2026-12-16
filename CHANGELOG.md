@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Workspace и браузер: `workspace` смонтирован единообразно как `/workspace`
+  во всех пользовательских сервисах (`shell`, `desktop`, `browser`, `files`,
+  `hermes`, `code`, `dsh`); VS Code (`code`) открывает `/workspace` по умолчанию,
+  файловый менеджер dufs тоже отдаёт `/workspace`. В корне `/workspace` при
+  старте shell создаются `AGENTS.md` и `CLAUDE.md` (`@AGENTS.md`) с подсказками
+  об общей папке и общем браузере (`open-url`, `BROWSER_CDP_URL`).
+
 - macOS/портируемость: проверка занятости портов в `install.sh` и
   `scripts/ports.sh` больше не зависит от `ss` — добавлен fallback через
   `lsof`. Исправлены `agentport_uid_home` (принимает и имя, и uid на macOS)
