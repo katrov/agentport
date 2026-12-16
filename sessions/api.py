@@ -544,6 +544,10 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/api/sessions", "/api/sessions/"):
             self._send(status_payload())
             return
+        if path == "/api/whoami":
+            # Пользователь, которым вошёл в портал (Remote-User от auth-proxy).
+            self._send({"user": self.headers.get("Remote-User") or "admin"})
+            return
         if path == "/api/clipboard":
             self._send({"text": _read_clipboard()})
             return

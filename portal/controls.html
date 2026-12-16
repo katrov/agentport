@@ -31,6 +31,10 @@
 </header>
 <main class="wrap">
   <div class="grid">
+    <div class="card card--action" style="cursor:default">
+      <span class="card__icon">👤</span>
+      <span class="card__body"><span class="card__name" id="whoami-user">…</span><span class="card__hint">текущий пользователь портала</span></span>
+    </div>
     <button class="card card--action" id="notify" type="button">
       <span class="card__icon">🔔</span>
       <span class="card__body"><span class="card__name">Уведомления</span><span class="card__hint">push о waiting/done</span></span>
@@ -173,6 +177,14 @@
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  const whoamiEl = document.getElementById("whoami-user");
+  if (whoamiEl) {
+    agentportApi("/api/whoami", {cache: "no-store"}, {silent: true})
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => { if (data && data.user) whoamiEl.textContent = data.user; })
+      .catch(() => {});
   }
 </script>
 </body>
