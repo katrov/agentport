@@ -46,6 +46,9 @@ http://:{$APP_PORT} {
 	handle /api/status* {
 		reverse_proxy shell:8092
 	}
+	handle /api/whoami* {
+		reverse_proxy shell:8092
+	}
 	handle {
 		encode zstd gzip
 		header Cache-Control "no-cache"

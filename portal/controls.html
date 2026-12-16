@@ -188,7 +188,7 @@
     agentportApi("/api/whoami", {cache: "no-store"}, {silent: true})
       .then((res) => res.ok ? res.json() : null)
       .then((data) => { if (data && data.user) whoamiEl.textContent = data.user; })
-      .catch(() => {});
+      .catch(() => { whoamiEl.textContent = "admin"; });
   }
 </script>
 </body>
