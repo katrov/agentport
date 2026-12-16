@@ -37,7 +37,7 @@ copy_ca_from_volume() {
   [ -s "$dest" ]
 }
 
-# macOS/Windows: системное хранилище, NSS и hosts через адаптеры.
+# macOS: системное хранилище, NSS и hosts через адаптеры.
 if [ "$(agentport_os)" != linux ] && [ "$(agentport_os)" != wsl ]; then
   if [ -z "$CA_IN" ]; then
     CA_IN="$(mktemp)"
@@ -49,9 +49,7 @@ if [ "$(agentport_os)" != linux ] && [ "$(agentport_os)" != wsl ]; then
   agentport_nss_trust "$CA" || true
   agentport_hosts_add "$DOMAIN" || echo "WARN: hosts не обновлён." >&2
   echo "CA установлен ($(agentport_os)). Перезапусти браузер."
-  if [ "$(agentport_os)" != windows ]; then
   bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true
-fi
   exit 0
 fi
 
@@ -319,7 +317,3 @@ fi
 echo "CA установлен частично: system=$SYSTEM_OK nss=$NSS_OK" >&2
 echo "Закрой Chrome/Firefox и повтори: ./scripts/trust-local-ca.sh $DOMAIN" >&2
 exit 1
-
-if [ "$(agentport_os)" != windows ]; then
-  bash "$(dirname "$0")/fix-perms.sh" >/dev/null 2>&1 || true
-fi

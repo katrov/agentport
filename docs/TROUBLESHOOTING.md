@@ -9,7 +9,7 @@ make doctor
 - **502 на CLI/API** — `docker compose ps`; `docker compose logs shell power
   --tail=50`; проверь, что shell/power здоровы.
 - **CA не доверен** — `make check-cert`; `./scripts/trust-local-ca.sh DOMAIN`;
-  на macOS — Keychain, Windows — Root store (см. `platform.sh`).
+  на macOS — Keychain (см. `platform.sh`).
 - **`git pull`: Permission denied** — `make fix-perms`; не запускай git/редактор
   под sudo.
 - **`docker compose pull` — no such service** — тяни сервис (`shell`), а не образ.

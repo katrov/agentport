@@ -10,7 +10,7 @@ python3 -m unittest tests.test_portal_js -v
 - Shell: shellcheck, `bash -n`; общие хелперы — `scripts/lib/platform.sh`.
 - Портал: `portal/index.css`, `portal/index.js` — без inline JS/CSS.
 - CI: `.github/workflows/checks.yml` (ruff, JS, actionlint, hadolint, compose),
-  `compat` (macOS/Windows), `images` (GHCR).
+  `compat` (macOS), `images` (GHCR).
 - Коммиты: короткий императив, обновляй `CHANGELOG.md` и README при
   пользовательских изменениях.
 - Доки: `docs/ARCHITECTURE.md`, `docs/TROUBLESHOOTING.md`.

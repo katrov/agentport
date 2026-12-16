@@ -2,7 +2,7 @@
 
 Слои (снизу вверх):
 
-1. **Host-адаптер** — `scripts/lib/platform.sh`: Linux/WSL/macOS/Windows
+1. **Host-адаптер** — `scripts/lib/platform.sh`: Linux/WSL/macOS
    (Docker Desktop), CA, hosts, sudo, open.
 2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, authelia, shell,
    power, dsh, files, hermes, desktop, browser, browser-cdp; volume'ы `agenthome`,
@@ -29,9 +29,9 @@
 
 - Linux — первый класс.
 - WSL2 — Linux-путь, Docker Desktop.
-- macOS/Windows — Docker Desktop; CA в Keychain/Root store, hosts через
-  PowerShell, URL через `open`/`start`. Linux-десктоп остаётся Linux-only;
-  на macOS/Windows — нативные VS Code + SSH или `code-server`.
+- macOS — Docker Desktop; CA в Keychain, hosts и URL через адаптеры.
+  Linux-десктоп остаётся Linux-only; на macOS — нативные VS Code + SSH или
+  `code-server`.
 
 ## Fail-safe
 

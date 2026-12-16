@@ -40,16 +40,15 @@ Self-hosted браузерное рабочее место для AI-агент�
 - **WSL2** — Linux-путь внутри Windows, Docker Desktop.
 - **macOS**: нужен **bash 4+** (`brew install bash`; системный 3.2 не подходит) —
   запускай `/opt/homebrew/bin/bash ./start.sh`. `./start.sh` сам подскажет.
-- **macOS / Windows** — через Docker Desktop: контейнеры те же, но host-адаптеры
-  (`scripts/lib/platform.sh`) ставят CA в Keychain (macOS) или Root store
-  (`certutil`, Windows), правят hosts через `powershell`, открывают URL нативно.
+- **macOS** — через Docker Desktop: контейнеры те же, host-адаптеры
+  (`scripts/lib/platform.sh`) ставят CA в Keychain, правят hosts и открывают URL нативно.
 - **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
   multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64,
   база webtop — multi-arch.
 - **Статус macOS: beta.** Проверено статически (адаптеры, CA/hosts, doctor,
   multi-arch, CI shellcheck); полный install/стек на реальном Mac ещё не
   прогонялся. GNU-утилиты заменены портативными обёртками в `platform.sh`.
-- **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS/Windows
+- **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS
   используйте нативные VS Code и SSH, либо `code-server` в браузере.
 - `install.sh --doctor` / `make doctor` — проверка Docker/Compose, `.env`,
   контейнеров, портов, hosts, CA.
@@ -63,7 +62,7 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
   (`sessions`/`power`/`git`/`projects`), **ruff**, **28 unittest**, **проверка JS**
   портала/страниц и service worker, actionlint, whitespace, hadolint для всех
-  Dockerfile, buildx; `compat` — macOS/Windows; `e2e` — на PR (portal/compose/
+  Dockerfile, buildx; `compat` — macOS; `e2e` — на PR (portal/compose/
   Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
   (защита API без входа, логин, `/api/sessions`, CSRF 403/200, `/api/projects`).
 - `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.

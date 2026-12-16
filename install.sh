@@ -757,6 +757,4 @@ if [ "$GUI" != 1 ]; then
 fi
 
 # Файлы репозитория — пользователю, иначе следующий git pull упадёт на root-файлах.
-if [ "$(agentport_os)" != windows ]; then
-  bash "$(dirname "$0")/scripts/fix-perms.sh" >/dev/null 2>&1 || true
-fi
+bash "$(dirname "$0")/scripts/fix-perms.sh" >/dev/null 2>&1 || true

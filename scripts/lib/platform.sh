@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Кроссплатформенные адаптеры agentport: Linux, WSL, macOS, Windows (Git Bash/MSYS).
+# Кроссплатформенные адаптеры agentport: Linux, WSL, macOS.
 # Подключается из install/update/trust-ca/doctor: . scripts/lib/platform.sh
 set -euo pipefail
 
@@ -7,7 +7,6 @@ agentport_os() {
   case "$(uname -s 2>/dev/null || echo unknown)" in
     Linux) if grep -qi microsoft /proc/version 2>/dev/null; then echo wsl; else echo linux; fi ;;
     Darwin) echo macos ;;
-    MINGW*|MSYS*|CYGWIN*) echo windows ;;
     *) echo unknown ;;
   esac
 }
@@ -17,16 +16,12 @@ agentport_is_docker_desktop() {
 }
 
 agentport_sudo() {
-  if [ "$(agentport_os)" = windows ]; then return 1; fi
   if [ "$(id -u)" -eq 0 ]; then "$@"; return; fi
   command -v sudo >/dev/null 2>&1 && sudo "$@"
 }
 
 agentport_hosts_file() {
-  case "$(agentport_os)" in
-    windows) printf '%s\n' "${SystemRoot:-/c/Windows}/System32/drivers/etc/hosts" ;;
-    *) printf '%s\n' /etc/hosts ;;
-  esac
+  printf '%s\n' /etc/hosts
 }
 
 agentport_hosts_add() {
@@ -34,27 +29,13 @@ agentport_hosts_add() {
   hosts="$(agentport_hosts_file)"
   line="127.0.0.1 ${domain} *.${domain} # agentport-${domain}"
   grep -q "agentport-${domain}" "$hosts" 2>/dev/null && return 0
-  case "$(agentport_os)" in
-    windows)
-      powershell.exe -NoProfile -Command "Add-Content -Path '$(cygpath -w "$hosts" 2>/dev/null || echo "$hosts")' -Value '${line}'" >/dev/null 2>&1 || return 1
-      ;;
-    *)
-      agentport_sudo sh -c "printf '\n%s\n' '$line' >> '$hosts'" || return 1
-      ;;
-  esac
+  agentport_sudo sh -c "printf '\n%s\n' '$line' >> '$hosts'" || return 1
 }
 
 agentport_hosts_remove() {
   local domain="${1:?domain}" hosts
   hosts="$(agentport_hosts_file)"
-  case "$(agentport_os)" in
-    windows)
-      powershell.exe -NoProfile -Command "\$p='$(cygpath -w "$hosts" 2>/dev/null || echo "$hosts")'; (Get-Content \$p) | Where-Object { \$_ -notmatch 'agentport-${domain}' } | Set-Content \$p" >/dev/null 2>&1 || true
-      ;;
-    *)
-      agentport_sudo sh -c "grep -v 'agentport-${domain}' '$hosts' > '$hosts.agentport.tmp' && mv '$hosts.agentport.tmp' '$hosts'" 2>/dev/null || true
-      ;;
-  esac
+  agentport_sudo sh -c "grep -v 'agentport-${domain}' '$hosts' > '$hosts.agentport.tmp' && mv '$hosts.agentport.tmp' '$hosts'" 2>/dev/null || true
 }
 
 agentport_trust_ca() {
@@ -73,9 +54,6 @@ agentport_trust_ca() {
     macos)
       agentport_sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$ca"
       ;;
-    windows)
-      certutil.exe -addstore -f Root "$(cygpath -w "$ca" 2>/dev/null || echo "$ca")" >/dev/null 2>&1 || return 1
-      ;;
     *) return 1 ;;
   esac
 }
@@ -86,7 +64,6 @@ agentport_nss_trust() {
   case "$(agentport_os)" in
     linux|wsl) db="${HOME}/.pki/nssdb" ;;
     macos) db="$(find "$HOME/Library/Application Support/Firefox/Profiles" -name cert9.db -print -quit 2>/dev/null)"; [ -n "$db" ] && db="$(dirname "$db")"; db="${db:-$HOME/.pki/nssdb}" ;;
-    windows) db="$(find "${APPDATA:-$HOME/AppData/Roaming}/Mozilla/Firefox/Profiles" -name cert9.db -print -quit 2>/dev/null)"; [ -n "$db" ] && db="$(dirname "$db")"; db="${db:-$HOME/.pki/nssdb}" ;;
     *) return 0 ;;
   esac
   [ -d "$db" ] || return 0
@@ -97,7 +74,6 @@ agentport_nss_trust() {
 agentport_ca_bundle() {
   case "$(agentport_os)" in
     macos) printf '%s\n' /etc/ssl/cert.pem ;;
-    windows) printf '%s\n' "${ProgramData:-/c/ProgramData}/Git/mingw64/ssl/certs/ca-bundle.crt" ;;
     *) printf '%s\n' /etc/ssl/certs/ca-certificates.crt ;;
   esac
 }
@@ -105,7 +81,6 @@ agentport_ca_bundle() {
 agentport_open() {
   case "$(agentport_os)" in
     macos) open "$@" ;;
-    windows) cmd.exe /c start "" "$@" ;;
     *) command -v xdg-open >/dev/null 2>&1 && xdg-open "$@" ;;
   esac
 }
