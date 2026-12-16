@@ -519,7 +519,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   let wsBuilt = false;
   let wsPanesBuilt = false;
-  let wsQuery = "";
   let wsStatus = { sessions: [], available: null, services: {}, serviceHealth: {}, statuses: {}, projects: [], sessionProjects: {} };
   let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
   if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
@@ -1200,13 +1199,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   function filterWorkspace() {
-    const q = wsQuery.trim().toLowerCase();
     document.querySelectorAll(".ws-tool").forEach((row) => {
-      const tool = wsTools.get(row.dataset.tool);
       const item = row.querySelector(".ws-item");
-      const text = tool ? (tool.name + " " + tool.hint).toLowerCase() : "";
       const missing = item && item.dataset.missing === "1";
-      row.hidden = !!missing || (!!q && !text.includes(q));
+      row.hidden = !!missing;
     });
   }
 
@@ -1533,11 +1529,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (event.target === projectModal) projectModal.hidden = true;
     });
   }
-  document.getElementById("ws-search").addEventListener("input", (event) => {
-    wsQuery = event.target.value;
-    filterWorkspace();
-  });
-
   buildWorkspace();
   wsLayoutButtons();
   setCollapsed(localStorage.getItem(WS_COLLAPSE_KEY) === "1");
