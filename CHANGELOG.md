@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Git/SSH: общий SSH-ключ теперь доступен не только в CLI, VS Code и GUI,
+  но и в контейнерах `dsh`, `hermes` и `browser` — общий volume `sshkeys`
+  смонтирован в их домашние каталоги.
+
 - Env: применение переменных из `/env.html` снова работает — для docker
   CLI/Compose `DOCKER_HOST` из `http://docker-proxy:2375` переводится в
   `tcp://docker-proxy:2375` (раньше `docker compose` падал с

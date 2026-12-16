@@ -14,7 +14,9 @@
   в `.gitignore`.
 - **Заголовки**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; для CLI/DSH
   `X-Frame-Options`/CSP снимаются ради iframe.
-- **SSH**: ключ в volume `agenthome`; `ssh/authorized_keys` не коммитится.
+- **SSH**: ключ хранится в volume `agenthome` и раздаётся всем агентским
+  контейнерам и приложениям (`shell`, `dsh`, `hermes`, VS Code, GUI, браузер)
+  через общий volume `sshkeys`; `ssh/authorized_keys` не коммитится.
 - **API-лимиты**: тела запросов ограничены на Caddy (25MB); env apply пишет `600`.
 - **Бэкапы**: `umask 077`, каталоги 700, архивы 600; `.env` внутри config-архива.
 - **Обновления**: `pre-commit`, dependabot, CI (ruff/shellcheck/hadolint/compose).

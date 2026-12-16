@@ -1004,7 +1004,8 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 Отдельный экран `/git.html`:
 
 - выпускает ed25519-ключ в `~/.ssh` (agenthome) и показывает публичный для копирования;
-- тот же ключ доступен в `~/.ssh` контейнеров VS Code и GUI (общий том),
+- тот же ключ доступен в `~/.ssh` всех агентских контейнеров и приложений
+  (`shell`, `dsh`, `hermes`, VS Code, GUI, браузер) через общий том `sshkeys`,
   а для `github.com`/`gitlab.com` заранее включён `StrictHostKeyChecking=accept-new`;
 - GitHub: device-code (`gh auth login --web`) или Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
