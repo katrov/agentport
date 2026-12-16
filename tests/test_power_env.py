@@ -226,3 +226,30 @@ class PowerEnvTest(unittest.TestCase):
         self.assertIn("shell", command)
         self.assertIn("--force-recreate", command)
         self.assertNotIn("--force-recreate --no-deps", command)
+
+    def test_apply_env_passes_tcp_docker_host_to_compose(self):
+        self.env_file.write_text("GUI=0\nHERMES=0\n", encoding="utf-8")
+        compose = pathlib.Path(self.tmp.name) / "compose.yaml"
+        compose.write_text("name: agentport\nservices: {}\n", encoding="utf-8")
+        popen_kwargs = []
+
+        def fake_run(*args, **kwargs):
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        def fake_popen(cmd, **kwargs):
+            popen_kwargs.append(kwargs)
+            return mock.Mock()
+
+        try:
+            with mock.patch.dict(os.environ,
+                                 {"DOCKER_HOST": "http://docker-proxy:2375"}), \
+                    mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
+                result = self.api.apply_env(recreate_agents=True)
+        finally:
+            compose.unlink(missing_ok=True)
+
+        self.assertTrue(result["applying"])
+        self.assertEqual(popen_kwargs[0]["env"]["DOCKER_HOST"],
+                         "tcp://docker-proxy:2375")

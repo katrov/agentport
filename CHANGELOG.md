@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Env: применение переменных из `/env.html` снова работает — для docker
+  CLI/Compose `DOCKER_HOST` из `http://docker-proxy:2375` переводится в
+  `tcp://docker-proxy:2375` (раньше `docker compose` падал с
+  `invalid bind address format`).
+
 - Env: глобальная переменная, добавленная в «Переменные окружения»,
   теперь применяется во все контейнеры, включая `shell` (агенты), — сервисы
   пересоздаются с `--force-recreate`, tmux-сессии восстанавливаются автоматически.

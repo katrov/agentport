@@ -39,6 +39,24 @@ GLOBAL_ENV_FILE = os.path.join(REPO, ".env.global")
 COMPOSE_FILE = os.path.join(REPO, "compose.yaml")
 ENV_APPLY = os.environ.get("AGENTPORT_ENV_APPLY", "1") != "0"
 
+
+def compose_env():
+    """Окружение для docker CLI/Compose.
+
+    Python-API ходит в Docker по HTTP, поэтому в power DOCKER_HOST задан как
+    http://docker-proxy:2375. Docker CLI такой схемы не понимает и падает с
+    «invalid bind address format» — для CLI нужен tcp://.
+    """
+    env = os.environ.copy()
+    host = env.get("DOCKER_HOST", "").rstrip("/")
+    if host.startswith("http://"):
+        env["DOCKER_HOST"] = "tcp://" + host[len("http://"):]
+    elif host.startswith("https://"):
+        env["DOCKER_HOST"] = "tcp://" + host[len("https://"):]
+        env.setdefault("DOCKER_TLS_VERIFY", "1")
+    return env
+
+
 ENV_FIELDS = {
     "DOMAIN": ("Домен", False, r"^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$"),
     "ACME_EMAIL": ("Email", False, r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
@@ -295,6 +313,7 @@ def apply_env(recreate_agents=False):
         return {"applying": False, "reason": "нет .env или compose.yaml (проверь AGENTPORT_REPO_PATH)"}
     try:
         check = subprocess.run(["bash", "scripts/check-env.sh"], cwd=REPO,
+                               env=compose_env(),
                                capture_output=True, text=True, timeout=60)
     except Exception as exc:  # noqa: BLE001
         return {"applying": False, "reason": str(exc)}
@@ -302,6 +321,7 @@ def apply_env(recreate_agents=False):
         return {"applying": False, "reason": (check.stderr or check.stdout or "check-env failed")[-600:]}
     try:
         migrate = subprocess.run(["bash", "scripts/migrate.sh"], cwd=REPO,
+                                 env=compose_env(),
                                  capture_output=True, text=True, timeout=120)
     except Exception as exc:  # noqa: BLE001
         return {"applying": False, "reason": str(exc)}
@@ -352,7 +372,8 @@ def apply_env(recreate_agents=False):
         with open(log_path, "ab") as log:
             log.write(f"\n== apply {datetime.datetime.now().isoformat()} ==\n".encode())
             subprocess.Popen(["/bin/sh", "-c", " ; ".join(steps)],
-                             cwd=REPO, stdout=log, stderr=log, start_new_session=True)
+                             cwd=REPO, env=compose_env(),
+                             stdout=log, stderr=log, start_new_session=True)
     except OSError as exc:
         return {"applying": False, "reason": str(exc)}
     return {"applying": True, "reason": "применяется"}
