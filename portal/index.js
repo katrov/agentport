@@ -1252,7 +1252,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         '<div class="ws-project-heading"><h3></h3><p class="ws-project-hint"></p></div></div>' +
         '<ul class="ws-req-list"></ul>' +
         '<div class="ws-project-foot"><span class="ws-project-note">Добавь переменные в «Управление → Переменные окружения».</span>' +
-        '<a class="ws-btn" href="/env.html">Настроить</a>' +
         '<button class="ws-btn" type="button">Закрыть</button></div>' +
         '</div>';
       modal.querySelector(".ws-project-close").addEventListener("click", () => { modal.hidden = true; });
