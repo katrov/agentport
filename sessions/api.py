@@ -156,7 +156,7 @@ def _save_subs(subs):
 
 def _send_push(subscription, payload, vapid):
     if not os.path.isfile(PUSH_SENDER):
-        return 0
+        return 1
     message = json.dumps({
         "subscription": subscription,
         "payload": payload,
@@ -171,6 +171,47 @@ def _send_push(subscription, payload, vapid):
         return proc.returncode
     except Exception:
         return 1
+
+
+def push_status():
+    """Диагностика Web Push: VAPID, подписки и наличие отправителя."""
+    return {
+        "vapid": bool(_load_vapid()),
+        "subscriptions": len(_load_subs()),
+        "sender": os.path.isfile(PUSH_SENDER),
+    }
+
+
+def push_test():
+    """Отправляет тестовое push-уведомление всем подписчикам."""
+    vapid = _load_vapid()
+    subs = _load_subs()
+    if not vapid:
+        return {"ok": False, "sent": 0, "total": len(subs),
+                "error": "VAPID-ключи не созданы"}
+    if not os.path.isfile(PUSH_SENDER):
+        return {"ok": False, "sent": 0, "total": len(subs),
+                "error": "push-sender не найден"}
+    if not subs:
+        return {"ok": False, "sent": 0, "total": 0,
+                "error": "Нет подписок — включи уведомления в браузере"}
+    payload = {"title": "agentport", "body": "Тестовое уведомление",
+               "tag": "agentport-test", "url": "/"}
+    sent = 0
+    alive = []
+    for sub in subs:
+        rc = _send_push(sub, payload, vapid)
+        if rc == 0:
+            sent += 1
+            alive.append(sub)
+        elif rc == 2:
+            continue  # подписка мертва (410/404)
+        else:
+            alive.append(sub)
+    if len(alive) != len(subs):
+        _save_subs(alive)
+    return {"ok": sent > 0, "sent": sent, "total": len(subs),
+            "dead_removed": len(subs) - len(alive)}
 
 
 def push_notify(name, state):
@@ -596,6 +637,9 @@ class Handler(BaseHTTPRequestHandler):
             vapid = _load_vapid()
             self._send({"key": vapid["publicKey"] if vapid else None})
             return
+        if path == "/api/push/status":
+            self._send(push_status())
+            return
         if path == "/api/sys":
             self._send({"sys": system_info(), "sessions": len(running_sessions())})
             return
@@ -686,6 +730,10 @@ class Handler(BaseHTTPRequestHandler):
                 subs.append(body)
             _save_subs(subs)
             self._send({"status": "ok", "count": len(subs)})
+            return
+
+        if path == "/api/push/test":
+            self._send(push_test())
             return
 
         if path == "/restore":

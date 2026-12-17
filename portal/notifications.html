@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Уведомления — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--ghost{background:#3a3a42}
+  .btn--danger{background:#6e2f2f}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar__state{color:var(--muted);font-size:.82rem;margin-left:auto}
+  .status-list{display:flex;flex-direction:column;gap:8px}
+  .status-row{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    background:#2b2b31;border:3px solid var(--line);border-radius:4px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:10px 13px;
+  }
+  .status-row__dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#6b6b75}
+  .status-row[data-state="ok"] .status-row__dot{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .status-row[data-state="warn"] .status-row__dot{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+  .status-row[data-state="error"] .status-row__dot{background:var(--red);box-shadow:0 0 6px var(--red)}
+  .status-row__label{font-family:var(--font);font-size:.9rem;min-width:180px}
+  .status-row__detail{color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .result{background:#2b2b31;border:3px solid var(--line);border-radius:4px;padding:12px 14px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);margin-top:14px;font-size:.85rem;color:var(--muted)}
+  .result[hidden]{display:none}
+  .result strong{color:var(--ink)}
+  .note{color:var(--muted);font-size:.8rem;line-height:1.55;margin-top:16px}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Уведомления</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Диагностика браузерных уведомлений и Web Push: разрешение, подписка, VAPID и тестовая отправка.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <button class="btn btn--accent" id="enable" type="button">Разрешить и подписаться</button>
+    <button class="btn" id="test" type="button">Тест Web Push</button>
+    <button class="btn" id="local-test" type="button">Локальный тест</button>
+    <button class="btn btn--danger" id="disable" type="button">Отписаться</button>
+    <span class="toolbar__state" id="state"></span>
+  </div>
+  <div class="status-list" id="status"></div>
+  <div class="result" id="result" hidden></div>
+  <p class="note">
+    Браузерное уведомление приходит при открытой вкладке портала; Web Push — даже когда вкладка закрыта.
+    На iPhone уведомления работают только у установленного PWA.
+  </p>
+</main>
+<footer>agentport · обслуживание</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let serverStatus = { vapid: false, subscriptions: 0, sender: false };
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+  }
+
+  async function swRegistration() {
+    if (!("serviceWorker" in navigator)) return null;
+    try {
+      return await navigator.serviceWorker.ready;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function currentPushSubscription() {
+    if (!("PushManager" in window)) return null;
+    const reg = await swRegistration();
+    if (!reg) return null;
+    try {
+      return await reg.pushManager.getSubscription();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function addRow(label, state, detail) {
+    const row = document.createElement("div");
+    row.className = "status-row";
+    row.dataset.state = state;
+    const dot = document.createElement("span");
+    dot.className = "status-row__dot";
+    const l = document.createElement("span");
+    l.className = "status-row__label";
+    l.textContent = label;
+    const d = document.createElement("span");
+    d.className = "status-row__detail";
+    d.textContent = detail;
+    row.append(dot, l, d);
+    $("status").appendChild(row);
+  }
+
+  async function render() {
+    const list = $("status");
+    list.replaceChildren();
+    const permission = ("Notification" in window) ? Notification.permission : "unsupported";
+    const permissionLabel = { granted: "разрешено", denied: "запрещено",
+      "default": "не запрошено", unsupported: "не поддерживается" }[permission] || permission;
+    addRow("Разрешение браузера", permission === "granted" ? "ok" :
+      (permission === "denied" ? "error" : "warn"), permissionLabel);
+    addRow("Push API / service worker",
+      ("PushManager" in window) && ("serviceWorker" in navigator) ? "ok" : "error",
+      ("PushManager" in window) ? (("serviceWorker" in navigator) ? "поддерживается" : "service worker недоступен")
+        : "браузер не поддерживает Push");
+    const sub = await currentPushSubscription();
+    addRow("Подписка этого браузера", sub ? "ok" : "warn", sub ? "активна" : "нет подписки");
+    addRow("VAPID-ключи на сервере", serverStatus.vapid ? "ok" : "error",
+      serverStatus.vapid ? "созданы" : "не созданы");
+    addRow("Подписок на сервере", serverStatus.subscriptions > 0 ? "ok" : "warn",
+      String(serverStatus.subscriptions || 0));
+    addRow("Отправитель push на сервере", serverStatus.sender ? "ok" : "error",
+      serverStatus.sender ? "найден" : "не найден");
+    $("disable").disabled = !sub;
+    $("state").textContent = permission === "granted" && sub ? "готово к уведомлениям" : "настройка не завершена";
+  }
+
+  async function refreshStatus() {
+    try {
+      const res = await agentportApi("/api/push/status", { cache: "no-store" }, { silent: true });
+      if (res.ok) serverStatus = await res.json();
+    } catch (e) {
+      /* оставляем прошлый статус */
+    }
+    await render();
+  }
+
+  async function subscribePush() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+    const reg = await swRegistration();
+    if (!reg) return false;
+    const keyRes = await agentportApi("/api/push/key", { cache: "no-store" });
+    if (!keyRes.ok) return false;
+    const data = await keyRes.json();
+    const publicKey = data.publicKey || data.key;
+    if (!publicKey) return false;
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    });
+    const save = await agentportApi("/api/push/subscribe", {
+      method: "POST",
+      headers: { "X-Agentport": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(sub),
+    });
+    return save.ok;
+  }
+
+  async function enable() {
+    if (!("Notification" in window)) {
+      agentportSnackbar("Браузер не поддерживает уведомления", true);
+      return;
+    }
+    const permission = Notification.permission === "granted"
+      ? "granted" : await Notification.requestPermission();
+    if (permission !== "granted") {
+      agentportSnackbar("Уведомления запрещены в браузере", true);
+      await refreshStatus();
+      return;
+    }
+    const ok = await subscribePush().catch(() => false);
+    agentportSnackbar(ok ? "Web Push включён" : "Уведомления разрешены (push недоступен)", !ok);
+    await refreshStatus();
+  }
+
+  async function disable() {
+    const sub = await currentPushSubscription();
+    if (!sub) return;
+    const endpoint = sub.endpoint;
+    try {
+      await sub.unsubscribe();
+    } catch (e) { /* ignore */ }
+    try {
+      await agentportApi("/api/push/unsubscribe", {
+        method: "POST",
+        headers: { "X-Agentport": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint }),
+      });
+    } catch (e) { /* ignore */ }
+    agentportSnackbar("Подписка удалена");
+    await refreshStatus();
+  }
+
+  function showResult(html) {
+    const box = $("result");
+    box.replaceChildren();
+    box.appendChild(html);
+    box.hidden = false;
+  }
+
+  async function testPush() {
+    try {
+      const res = await agentportApi("/api/push/test", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json();
+      const box = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = data.ok ? "Тест отправлен" : "Тест не отправлен";
+      const detail = document.createElement("span");
+      detail.textContent = " · отправлено: " + (data.sent || 0) + " из " + (data.total || 0) +
+        (data.dead_removed ? " · удалено мёртвых подписок: " + data.dead_removed : "") +
+        (data.error ? " · " + data.error : "");
+      box.append(strong, detail);
+      showResult(box);
+      agentportSnackbar(data.ok ? "Тестовое push отправлено" : (data.error || "Push недоступен"), !data.ok);
+    } catch (e) {
+      /* снекбар уже показан */
+    }
+    await refreshStatus();
+  }
+
+  async function localTest() {
+    if (!("Notification" in window)) {
+      agentportSnackbar("Браузер не поддерживает уведомления", true);
+      return;
+    }
+    let permission = Notification.permission;
+    if (permission !== "granted") permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      agentportSnackbar("Уведомления запрещены в браузере", true);
+      return;
+    }
+    try {
+      new Notification("agentport", { body: "Локальный тест уведомления", icon: "/icon-192.png" });
+      agentportSnackbar("Локальное уведомление показано");
+    } catch (e) {
+      agentportSnackbar("Не удалось показать уведомление", true);
+    }
+    await refreshStatus();
+  }
+
+  $("enable").addEventListener("click", enable);
+  $("disable").addEventListener("click", disable);
+  $("test").addEventListener("click", testPush);
+  $("local-test").addEventListener("click", localTest);
+  refreshStatus();
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>

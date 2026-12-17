@@ -35,10 +35,10 @@
       <span class="card__icon">👤</span>
       <span class="card__body"><span class="card__name" id="whoami-user">…</span><span class="card__hint">текущий пользователь портала</span></span>
     </div>
-    <button class="card card--action" id="notify" type="button">
+    <a class="card card--action" href="/notifications.html">
       <span class="card__icon">🔔</span>
-      <span class="card__body"><span class="card__name">Уведомления</span><span class="card__hint">push о waiting/done</span></span>
-    </button>
+      <span class="card__body"><span class="card__name">Уведомления</span><span class="card__hint">включить, тест и диагностика push</span></span>
+    </a>
     <button class="card card--action" id="install" type="button" hidden>
       <span class="card__icon">📲</span>
       <span class="card__body"><span class="card__name">Установить приложение</span><span class="card__hint">PWA в отдельном окне</span></span>
@@ -111,51 +111,6 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
   }
-
-  function urlBase64ToUint8Array(base64String) {
-    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-    const raw = atob(base64);
-    return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-  }
-
-  async function subscribePush() {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
-    const reg = await navigator.serviceWorker.ready;
-    const res = await agentportApi("/api/push/key");
-    if (!res.ok) return false;
-    const data = await res.json();
-    const publicKey = data.publicKey || data.key;
-    if (!publicKey) return false;
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
-    });
-    const save = await agentportApi("/api/push/subscribe", {
-      method: "POST",
-      headers: {"X-Agentport": "1", "Content-Type": "application/json"},
-      body: JSON.stringify(sub),
-    });
-    return save.ok;
-  }
-
-  const notifyBtn = document.getElementById("notify");
-  function renderNotifyBtn() {
-    if (!("Notification" in window)) { notifyBtn.hidden = true; return; }
-    const granted = Notification.permission === "granted";
-    notifyBtn.querySelector(".card__name").textContent = granted ? "Уведомления включены" : "Уведомления";
-  }
-  notifyBtn.addEventListener("click", async () => {
-    if (!("Notification" in window)) return;
-    const permission = Notification.permission === "granted"
-      ? "granted"
-      : await Notification.requestPermission();
-    if (permission !== "granted") { toast("Уведомления запрещены в браузере"); return; }
-    const ok = await subscribePush().catch(() => false);
-    toast(ok ? "Web Push включён" : "Уведомления разрешены (push недоступен)");
-    renderNotifyBtn();
-  });
-  renderNotifyBtn();
 
   let deferredInstall = null;
   const installBtn = document.getElementById("install");

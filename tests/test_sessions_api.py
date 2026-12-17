@@ -151,6 +151,36 @@ class SessionsApiTest(unittest.TestCase):
         self.assertIn(
             ("new-session", "-d", "-s", "claude-2", "bash -lc 'claude'"), calls)
 
+    def test_push_status_and_test(self):
+        vapid = {"publicKey": "pub", "privateKey": "priv"}
+        subs = [{"endpoint": "a"}, {"endpoint": "b"}]
+
+        def fake_send(sub, payload, v):
+            return 0 if sub["endpoint"] == "a" else 2
+
+        with mock.patch.object(self.api, "_load_vapid", return_value=vapid), \
+                mock.patch.object(self.api, "_load_subs", return_value=subs), \
+                mock.patch.object(self.api.os.path, "isfile", return_value=True), \
+                mock.patch.object(self.api, "_send_push", side_effect=fake_send), \
+                mock.patch.object(self.api, "_save_subs") as save:
+            status = self.api.push_status()
+            result = self.api.push_test()
+        self.assertTrue(status["vapid"])
+        self.assertEqual(status["subscriptions"], 2)
+        self.assertTrue(status["sender"])
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(result["dead_removed"], 1)
+        save.assert_called_once()
+
+    def test_push_test_requires_vapid(self):
+        with mock.patch.object(self.api, "_load_vapid", return_value=None), \
+                mock.patch.object(self.api, "_load_subs", return_value=[]), \
+                mock.patch.object(self.api.os.path, "isfile", return_value=True):
+            result = self.api.push_test()
+        self.assertFalse(result["ok"])
+        self.assertIn("VAPID", result["error"])
+
     def test_session_ok_multiple_instances(self):
         self.assertTrue(self.api.session_ok("claude"))
         self.assertTrue(self.api.session_ok("claude-2"))
