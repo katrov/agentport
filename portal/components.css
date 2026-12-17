@@ -36,6 +36,7 @@ main.wrap{padding:22px 24px 80px}
 .grid .card{margin-top:0}
 .card--action{display:flex;align-items:flex-start;gap:10px;text-align:left;font:inherit;color:var(--ink);text-decoration:none;cursor:pointer;transition:background .12s,border-color .12s}
 .card--action:hover{background:var(--panel-hover);border-color:var(--accent)}
+.card--info{display:flex;align-items:flex-start;gap:10px;text-align:left;color:var(--ink);cursor:default}
 .card__icon{font-size:1.3rem;line-height:1;flex:0 0 auto}
 .card__body{display:flex;flex-direction:column;gap:2px;min-width:0}
 .card__name{font-weight:600}
