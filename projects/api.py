@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 PORT = int(os.environ.get("AGENTPORT_PROJECTS_PORT", "8095"))
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
 MAX_BODY = 1024 * 1024
 CLONE_TIMEOUT = 600
 
@@ -40,7 +40,7 @@ class ProjectError(Exception):
 def safe_slug(value):
     value = (value or "").strip().lower()
     if not SLUG_RE.fullmatch(value):
-        raise ProjectError("slug: только a-z, 0-9 и дефис, до 40 символов", 400)
+        raise ProjectError("slug: только a-z, 0-9, точка и дефис, до 40 символов", 400)
     return value
 
 
@@ -115,7 +115,7 @@ def clone_project(url, slug, branch=""):
     path = os.path.join(PROJECTS_DIR, slug)
     if os.path.exists(path):
         raise ProjectError("проект уже существует", 409)
-    cmd = ["git", "clone", "--depth", "1"]
+    cmd = ["git", "clone"]
     if branch:
         if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch):
             raise ProjectError("некорректная ветка", 400)

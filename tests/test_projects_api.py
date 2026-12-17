@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import pathlib
 import tempfile
 import unittest
@@ -21,6 +22,7 @@ class ProjectsApiTest(unittest.TestCase):
 
     def test_safe_slug(self):
         self.assertEqual(self.api.safe_slug("my-app"), "my-app")
+        self.assertEqual(self.api.safe_slug("katrov.dev"), "katrov.dev")
         with self.assertRaises(self.api.ProjectError):
             self.api.safe_slug("../etc")
         with self.assertRaises(self.api.ProjectError):
@@ -40,6 +42,21 @@ class ProjectsApiTest(unittest.TestCase):
     def test_clone_rejects_bad_url(self):
         with self.assertRaises(self.api.ProjectError):
             self.api.clone_project("file:///etc", "x")
+
+    def test_clone_is_full_and_allows_dotted_slug(self):
+        with tempfile.TemporaryDirectory() as d:
+            def fake_run(cmd, **kwargs):
+                os.makedirs(cmd[-1], exist_ok=True)
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(self.api, "PROJECTS_DIR", d), \
+                    mock.patch.object(self.api.subprocess, "run", side_effect=fake_run) as run:
+                project = self.api.clone_project("https://github.com/katrov/katrov.dev", "")
+            self.assertEqual(project["slug"], "katrov.dev")
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd[:2], ["git", "clone"])
+            self.assertNotIn("--depth", cmd)
+            self.assertNotIn("--single-branch", cmd)
+            self.assertNotIn("--no-single-branch", cmd)
 
 
 if __name__ == "__main__":

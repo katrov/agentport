@@ -127,8 +127,9 @@ printf '@AGENTS.md\n' > CLAUDE.md
 
 `/projects.html` (сайдбар → «Проекты») — список каталогов и «＋ Новый проект»:
 
-- **Клонировать репозиторий** — URL (`git@`/`https://`/`ssh://`), slug (из имени репо),
-  ветка; credentialed-доступ — через страницу Git (SSH-ключ/gh/glab);
+- **Клонировать репозиторий** — URL (`git@`/`https://`/`ssh://`), slug (из имени репо;
+  допускаются точка и дефис), ветка; клон полный — все ветки и история;
+  credentialed-доступ — через страницу Git (SSH-ключ/gh/glab);
 - **Пустой проект** — имя/slug, шаблон `AGENTS.md`/`CLAUDE.md`, опционально `git init`;
 - папки, уже лежащие в `/workspace/projects`, появляются автоматически.
 
@@ -1298,7 +1299,7 @@ agentport watch                                 # SSE-поток статусо�
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.
 - **PWA не предлагает установку** — нужен HTTPS (Caddy) и Chrome/Edge/Android; на iOS — вручную через «Поделиться → На экран «Домой»».
 - **портал не отвечает** — `docker compose ps`, `docker compose logs --tail=40 caddy`.
-- **клон проекта не работает** — проверь SSH/`gh`/`glab` на странице Git; `docker compose logs shell | grep projects`; URL `git@`/`https`/`ssh`, slug `[a-z0-9-]`.
+- **клон проекта не работает** — проверь SSH/`gh`/`glab` на странице Git; `docker compose logs shell | grep projects`; URL `git@`/`https`/`ssh`, slug `[a-z0-9.-]`.
 - **проект не появился** — каталог должен быть в `/workspace/projects`: `docker compose exec shell ls /workspace/projects`; `curl -s .../api/projects`.
 
 ## Ограничения
