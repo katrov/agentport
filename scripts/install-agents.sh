@@ -84,6 +84,9 @@ if [ "$(get gigachat)" = "1" ]; then
     # /root в рантайме, и shim с путём в /root/.local/share перестаёт работать.
     export UV_TOOL_DIR=/opt/uv-tools
     export UV_TOOL_BIN_DIR=/opt/uv-tools/bin
+    # Python для инструмента тоже в /opt: /root в рантайме перекрывается томом
+    # agenthome, и shebang venv с путём в /root/.local/share перестаёт работать.
+    export UV_PYTHON_INSTALL_DIR=/opt/uv-python
     mkdir -p "$UV_TOOL_BIN_DIR"
     "$UV_BIN" python install 3.13 || echo "WARN: uv python 3.13 install failed" >&2
     "$UV_BIN" tool install --force --python 3.13 gigachat-cli \
