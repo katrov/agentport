@@ -358,17 +358,30 @@
   @media (min-width: 761px) and (hover: hover) {
     body.ws-hidden .ws-side:hover .ws-side-foot { visibility: visible; opacity: 1; }
   }
-  .ws-hide-list { display: flex; flex-direction: column; gap: 2px; max-height: 52vh; overflow-y: auto; margin-bottom: 12px; }
+  .ws-hide-list {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px;
+    max-height: 52vh; overflow-y: auto; margin-bottom: 12px; padding-right: 2px;
+  }
   .ws-hide-group {
+    grid-column: 1 / -1;
     font-family: var(--font); font-size: .7rem; letter-spacing: .1em;
     color: var(--muted); margin: 10px 0 4px;
   }
   .ws-hide-item {
-    display: flex; align-items: center; gap: 8px; padding: 5px 6px;
-    border-radius: 3px; cursor: pointer; font-size: .84rem;
+    display: flex; align-items: center; gap: 8px; min-width: 0;
+    padding: 6px 8px; border: 2px solid transparent; border-radius: 4px;
+    cursor: pointer; font-size: .84rem;
   }
   .ws-hide-item:hover { background: var(--panel); }
-  .ws-hide-item input { accent-color: var(--accent); }
+  .ws-hide-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-hide-item input[type="checkbox"] {
+    flex: 0 0 16px; width: 16px; height: 16px; min-width: 0;
+    padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent;
+    accent-color: var(--accent); cursor: pointer;
+  }
+  @media (max-width: 640px) {
+    .ws-hide-list { grid-template-columns: 1fr; }
+  }
   .ws-group { margin: 8px 0 4px; }
   .ws-group__title {
     font-family: var(--font); font-size: .66rem; letter-spacing: .12em;
