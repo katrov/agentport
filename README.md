@@ -947,21 +947,26 @@ make purge            # то же + удалить каталог репозит
   подключаются к приложениям и CLI; как и другие env, видны в `docker inspect`;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
 - сети: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
-  `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
-  агенты не видят Authelia/files/desktop напрямую;
+  `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power+docker-proxy);
+  агенты не видят Authelia/files/desktop/power напрямую;
 - общий `localhost`: shell, DSH, Hermes, VS Code, браузер и CDP-мост подключены
   к `agent-net`; веб-страницы браузера поэтому могут обращаться к внутренним
   портам пода (DSH, Hermes, VS Code, dev-серверы). Не размещай в поде сервисы,
   которые нельзя показывать браузеру;
 - `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
-  containers/start/stop/images/networks/volumes; без exec/build/swarm/system);
-  монтирует только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro) и
-  `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
+  containers/images/networks/volumes + POST; без exec/build/swarm/system/auth/
+  secrets). Это нужно для env apply и backup, поэтому RCE в power всё ещё даёт
+  разрешённые Docker-операции — остаточный риск описан в [SECURITY.md](SECURITY.md);
+  код и скрипты в репозитории смонтированы ro, rw оставлен для `.env`,
+  `.env.global`, `.env-apply.log`, `tools.conf`, `authelia/`, `portal/` и
+  `backups/`; API закрыт Authelia;
 - VS Code работает от root в общем `HOME` и с `--without-connection-token`
   (вход даёт Caddy/Authelia); его настройки лежат в `codehome`, а `/workspace`
   доступен и GUI/uid 1000 через ACL;
-- мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
-  требуют заголовок `X-Agentport: 1` (CSRF); cookie Authelia — `SameSite=Lax`;
+- Caddy удаляет входящие `Remote-*` до `forward_auth`; мутирующие API
+  (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+  требуют `X-Agentport: 1` (CSRF) и проверяют `Origin`/`Sec-Fetch-Site`;
+  cookie Authelia — `SameSite=Lax`;
   rate limit 60/мин (power/git/projects) и 300/мин (sessions) на пользователя/IP,
   HTTP-таймаут 15s, превышение — 429;
   аудит действий — `/var/log/agentport-audit.log` (`docker compose exec power cat …`);
