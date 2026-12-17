@@ -561,13 +561,29 @@ def rate_ok(key):
         return True
 
 
+def same_origin(headers):
+    """Проверяет Origin/Sec-Fetch-Site для браузерных мутаций."""
+    origin = headers.get("Origin")
+    if not origin:
+        return True
+    site = (headers.get("Sec-Fetch-Site") or "").lower()
+    if site and site not in ("same-origin", "none"):
+        return False
+    try:
+        parsed = urlparse(origin)
+    except ValueError:
+        return False
+    host = headers.get("Host") or ""
+    return parsed.scheme in ("http", "https") and bool(host) and parsed.netloc.lower() == host.lower()
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
     protocol_version = "HTTP/1.1"
 
     def _csrf(self):
-        if self.headers.get("X-Agentport") == "1":
+        if self.headers.get("X-Agentport") == "1" and same_origin(self.headers):
             return True
         self._send({"status": "error", "message": "csrf"}, 403)
         return False
