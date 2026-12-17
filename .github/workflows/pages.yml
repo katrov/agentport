@@ -32,6 +32,43 @@ jobs:
         with:
           path: docs
           name: github-pages-${{ github.run_attempt }}
+      # deploy-pages ищет артефакт через ListArtifacts сразу после upload, а
+      # сервис артефактов успевает показать свежий upload только через 0.5–46 s
+      # (actions/deploy-pages#451). Ждём ту же выборку, которую читает
+      # deploy-pages, и только потом деплоим — повторный deploy небезопасен,
+      # а повторный upload создаёт второй артефакт с тем же именем.
+      - name: Wait for Pages artifact to be listed
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+        with:
+          script: |
+            const token = process.env.ACTIONS_RUNTIME_TOKEN;
+            const artifactName = process.env.ARTIFACT_NAME;
+            const scope = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+              .scp.split(' ').find(s => s.startsWith('Actions.Results:'));
+            if (!scope) throw new Error('ACTIONS_RUNTIME_TOKEN has no Actions.Results scope');
+            const [, runId, jobId] = scope.split(':');
+            const url = new URL('/twirp/github.actions.results.api.v1.ArtifactService/ListArtifacts',
+              process.env.ACTIONS_RESULTS_URL).href;
+            const deadline = Date.now() + 120_000;
+            for (;;) {
+              const res = await fetch(url, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  workflow_run_backend_id: runId,
+                  workflow_job_run_backend_id: jobId,
+                }),
+              });
+              const listed = res.ok ? ((await res.json()).artifacts || []) : [];
+              const count = listed.filter(a => a.name === artifactName).length;
+              if (count === 1) { core.info(`${artifactName} artifact is listed`); break; }
+              if (count > 1) { core.setFailed(`${count} artifacts named ${artifactName} in this run`); break; }
+              if (Date.now() > deadline) { core.setFailed(`${artifactName} artifact still not listed after 120 s`); break; }
+              core.info(`artifact ${artifactName} not listed yet (HTTP ${res.status}), checking again in 3 s`);
+              await new Promise(r => setTimeout(r, 3000));
+            }
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
