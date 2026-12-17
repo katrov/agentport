@@ -63,7 +63,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
     apt-get update && apt-get install -y --no-install-recommends \
-      build-essential pkg-config vim wget tree htop zip fzf sqlite3 git-lfs
+      build-essential pkg-config cmake ninja-build vim wget tree htop zip fzf sqlite3 git-lfs
 
 # ble.sh — подсветка/автодополнение/история для bash
 ARG BLE_VERSION=0.4.0-devel3
