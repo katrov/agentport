@@ -581,16 +581,16 @@ else
   fi
 fi
 
-# Caddyfile/authelia/browser-cdp-конфиги — bind-mount: compose up их не
+# Caddyfile/authelia/cli-proxy/browser-cdp-конфиги — bind-mount: compose up их не
 # перечитывает. browser-cdp заодно переподключается к новому namespace browser.
-FORCE_RECREATE=(caddy auth-proxy authelia)
+FORCE_RECREATE=(caddy auth-proxy cli-proxy authelia)
 if [ "$GUI" = 1 ]; then
   FORCE_RECREATE+=(browser-cdp)
 fi
 if [ "$GUI" = 1 ]; then
-  echo "Перезапускаю Caddy, auth-proxy, Authelia и CDP-мост браузера..."
+  echo "Перезапускаю Caddy, auth-proxy, cli-proxy, Authelia и CDP-мост браузера..."
 else
-  echo "Перезапускаю Caddy, auth-proxy и Authelia..."
+  echo "Перезапускаю Caddy, auth-proxy, cli-proxy и Authelia..."
 fi
 docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps "${FORCE_RECREATE[@]}"
 

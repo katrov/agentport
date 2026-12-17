@@ -141,6 +141,8 @@ services:
         condition: service_healthy
       auth-proxy:
         condition: service_healthy
+      cli-proxy:
+        condition: service_healthy
       shell:
         condition: service_healthy
     networks:
@@ -173,6 +175,33 @@ services:
         condition: service_healthy
     networks:
       - net_auth
+
+  cli-proxy:
+    image: nginx:1.31.10-alpine3.24
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/token"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
+    mem_limit: 64m
+    cpus: "0.5"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./cli-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      shell:
+        condition: service_healthy
+    networks:
+      - net_edge
+
   authelia:
     image: authelia/authelia:4.39.28
     restart: unless-stopped

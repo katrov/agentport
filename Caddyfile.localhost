@@ -62,7 +62,7 @@ http://:{$CLI_PORT} {
 	import secure
 	header -X-Frame-Options
 	header -Content-Security-Policy
-	reverse_proxy shell:7681
+	reverse_proxy cli-proxy:80
 }
 
 # DSH web: шлюз входа по токену, дальше — сам интерфейс

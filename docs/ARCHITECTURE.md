@@ -4,15 +4,17 @@
 
 1. **Host-адаптер** — `scripts/lib/platform.sh`: Linux/WSL/macOS
    (Docker Desktop), CA, hosts, sudo, open.
-2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, authelia, shell,
-   power, dsh, files, hermes, desktop, browser, browser-cdp; volume'ы `agenthome`,
+2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, cli-proxy, authelia,
+   shell, power, dsh, files, hermes, desktop, browser, browser-cdp; volume'ы `agenthome`,
    `workspace`, `caddy_data`, `dshhome`, `hermeshome`, `desktop_home`,
    `browserhome`.
 3. **Вход** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
-   Сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser,
+   Сети: `net_edge` (caddy+shell+cli-proxy), `net_front` (caddy+files/code/hermes/dsh/desktop/browser,
    `browser-cdp` делит network namespace с `browser`),
    `net_auth` (internal), `net_power` (internal).
-4. **Shell** — ttyd → agent-launcher → tmux (claude/codex/...); API `/api/sessions`.
+4. **Shell** — cli-proxy → ttyd → agent-launcher → tmux (claude/codex/...); API `/api/sessions`.
+   cli-proxy вставляет в страницу ttyd скрипт, который отключает системное
+   контекстное меню браузера в терминале.
    ttyd `?arg=<tool>&arg=<session>&arg=<project>`; tmux-сессии `<tool>`/`<tool>-N`;
    sessions API валидирует имена и проекты, умеет start/kill/send по каждой.
    Проект — каталог `/workspace/projects/<slug>`; агент стартует в нём и читает

@@ -884,7 +884,7 @@ make purge            # то же + удалить каталог репозит
 - глобальные переменные из `.env.global` (права `600`, в git не входят)
   подключаются к приложениям и CLI; как и другие env, видны в `docker inspect`;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
-- сети: `net_edge` (caddy+shell), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
+- сети: `net_edge` (caddy+shell+cli-proxy), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
   агенты не видят Authelia/files/code напрямую;
 - `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
@@ -1213,6 +1213,7 @@ portal/                портал (PWA), workspace, projects.html, env/2fa/sta
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
 browser-cdp/           nginx-мост CDP (browser:9223 → loopback Chrome 9222)
+cli-proxy/             nginx перед ttyd: отключает системное контекстное меню браузера
 desktop/               webtop + Chromium + xdg-open/launcher
 sessions/              API статуса и управления tmux (+ проекты сессий)
 projects/              API проектов: список/создание/клон/удаление
