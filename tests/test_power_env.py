@@ -356,6 +356,30 @@ class PowerEnvTest(unittest.TestCase):
         self.assertEqual(svc["restarts"], 2)
         self.assertTrue(svc["managed"])
 
+    def test_network_payload(self):
+        sites = [{"id": "app", "label": "Портал", "host": "app.example.com",
+                  "port": "", "url": "https://app.example.com"}]
+        with mock.patch.object(self.api, "read_env",
+                               return_value={"LOCAL_HTTP": "0", "DOMAIN": "example.com"}), \
+                mock.patch.object(self.api, "_site_list", return_value=(False, sites)), \
+                mock.patch.object(self.api, "_tls_certificate",
+                                  return_value={"host": "app.example.com", "days_left": 30}), \
+                mock.patch.object(self.api, "_ca_info", return_value={"exists": False}), \
+                mock.patch.object(self.api, "_docker_networks", return_value=[]), \
+                mock.patch.object(self.api, "vpn_status",
+                                  return_value={"enabled": False, "needs_down": False,
+                                                "config": False, "services": [], "dns": []}):
+            payload = self.api.network_payload()
+        self.assertFalse(payload["local_http"])
+        self.assertEqual(payload["certificates"][0]["host"], "app.example.com")
+        self.assertEqual(payload["sites"][0]["url"], "https://app.example.com")
+
+    def test_parse_openssl_date(self):
+        days, expires = self.api._parse_openssl_date("Dec 17 12:00:00 2027 GMT")
+        self.assertIsNotNone(days)
+        self.assertGreater(days, 0)
+        self.assertIn("2027-12-17", expires)
+
     def test_demux_logs(self):
         def frame(stream, data):
             return bytes([stream]) + b"\x00\x00\x00" + len(data).to_bytes(4, "big") + data

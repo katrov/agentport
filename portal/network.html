@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Сеть и сертификаты — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--ghost{background:#3a3a42}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar__state{color:var(--muted);font-size:.82rem;margin-left:auto}
+  h2{font-family:var(--font);font-size:.95rem;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);margin:28px 0 12px;display:flex;align-items:center;gap:10px}
+  h2::after{content:"";flex:1;height:3px;background:var(--line)}
+  .card{
+    background:#2b2b31;border:3px solid var(--line);border-radius:4px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;margin-bottom:10px;
+  }
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .row__dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#6b6b75}
+  .row[data-state="ok"] .row__dot{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .row[data-state="warn"] .row__dot{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+  .row[data-state="error"] .row__dot{background:var(--red);box-shadow:0 0 6px var(--red)}
+  .row__label{font-family:var(--font);font-size:.92rem}
+  .row__detail{color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}
+  .row__detail code{font-family:var(--mono);font-size:.72rem;color:#b9c0cc}
+  .empty{color:var(--muted);font-size:.86rem}
+  .note{color:var(--muted);font-size:.8rem;line-height:1.55;margin-top:16px}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Сеть и сертификаты</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Домены портала, сертификаты, локальный CA, сети Docker и состояние VPN-режима.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <button class="btn" id="refresh" type="button">Обновить</button>
+    <span class="toolbar__state" id="state">Загрузка…</span>
+  </div>
+
+  <h2>Домены и адреса</h2>
+  <div id="sites"></div>
+
+  <h2>Сертификаты</h2>
+  <div id="certs"></div>
+
+  <h2>Локальный CA</h2>
+  <div id="ca"></div>
+
+  <h2>Сети Docker</h2>
+  <div id="networks"></div>
+
+  <h2>VPN-режим</h2>
+  <div id="vpn"></div>
+
+  <p class="note" id="note" hidden></p>
+</main>
+<footer>agentport · обслуживание</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function row(state, label, detail) {
+    const el = document.createElement("div");
+    el.className = "card row";
+    el.dataset.state = state || "";
+    const dot = document.createElement("span");
+    dot.className = "row__dot";
+    const l = document.createElement("span");
+    l.className = "row__label";
+    l.textContent = label;
+    const d = document.createElement("span");
+    d.className = "row__detail";
+    d.textContent = detail || "";
+    el.append(dot, l, d);
+    return el;
+  }
+
+  function empty(text) {
+    const el = document.createElement("div");
+    el.className = "card empty";
+    el.textContent = text;
+    return el;
+  }
+
+  function daysState(days) {
+    if (days == null) return "warn";
+    if (days < 0) return "error";
+    if (days < 14) return "warn";
+    return "ok";
+  }
+
+  function render(data) {
+    const sitesEl = $("sites");
+    sitesEl.replaceChildren();
+    (data.sites || []).forEach((site) => {
+      const detail = site.url + (site.port ? " · :" + site.port : "");
+      sitesEl.appendChild(row("", site.label + " · " + site.host, detail));
+    });
+    if (!(data.sites || []).length) sitesEl.appendChild(empty("Домены не настроены."));
+
+    const certsEl = $("certs");
+    certsEl.replaceChildren();
+    if (data.local_http) {
+      certsEl.appendChild(empty("Локальный HTTP-режим: сертификаты не используются."));
+    } else if (!(data.certificates || []).length) {
+      certsEl.appendChild(empty("Сертификаты не получены."));
+    } else {
+      (data.certificates || []).forEach((cert) => {
+        if (cert.error) {
+          certsEl.appendChild(row("error", cert.host, "ошибка: " + cert.error));
+          return;
+        }
+        const days = cert.days_left;
+        const state = daysState(days);
+        let detail = (cert.issuer ? "issuer: " + cert.issuer + " · " : "") +
+          (cert.not_after ? "до " + new Date(cert.not_after).toLocaleDateString("ru-RU") : "") +
+          (days == null ? "" : " · осталось " + days + " дн.");
+        certsEl.appendChild(row(state, cert.host, detail.trim()));
+      });
+    }
+
+    const caEl = $("ca");
+    caEl.replaceChildren();
+    const ca = data.ca || {};
+    if (!ca.exists) {
+      caEl.appendChild(row("warn", "caddy-root.crt", "файл не найден в репозитории"));
+    } else if (ca.error) {
+      caEl.appendChild(row("error", "caddy-root.crt", ca.error));
+    } else {
+      const days = ca.days_left;
+      let detail = (ca.subject ? ca.subject + " · " : "") +
+        (ca.fingerprint ? ca.fingerprint : "") +
+        (days == null ? "" : " · осталось " + days + " дн.");
+      caEl.appendChild(row(daysState(days), "caddy-root.crt", detail));
+    }
+
+    const netEl = $("networks");
+    netEl.replaceChildren();
+    (data.networks || []).forEach((n) => {
+      const detail = (n.subnet || "—") + " · " + (n.driver || "") +
+        (n.internal ? " · internal" : "");
+      netEl.appendChild(row("", n.name, detail));
+    });
+    if (!(data.networks || []).length) netEl.appendChild(empty("Сети не найдены."));
+
+    const vpnEl = $("vpn");
+    vpnEl.replaceChildren();
+    const vpn = data.vpn || {};
+    if (!vpn.enabled && !vpn.config) {
+      vpnEl.appendChild(row("", "VPN-режим", "выключен"));
+    } else {
+      const state = vpn.needs_down ? "warn" : "ok";
+      const detail = (vpn.enabled ? "включён" : "конфиг есть") +
+        (vpn.needs_down ? " · нужно пересоздать сети (запусти ./vpn.sh)" : "") +
+        (vpn.services && vpn.services.length ? " · сервисы: " + vpn.services.join(", ") : "");
+      vpnEl.appendChild(row(state, "VPN-режим", detail));
+      if (vpn.dns && vpn.dns.length) {
+        vpnEl.appendChild(row("", "DNS VPN", vpn.dns.join(", ")));
+      }
+    }
+
+    const note = $("note");
+    note.hidden = !data.note;
+    note.textContent = data.note || "";
+    $("state").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
+  }
+
+  async function load() {
+    $("state").textContent = "Загрузка…";
+    try {
+      const res = await agentportApi("/api/power/network", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      render(data);
+    } catch (e) {
+      $("state").textContent = "Не удалось получить данные: " + e.message;
+    }
+  }
+
+  $("refresh").addEventListener("click", load);
+  load();
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>

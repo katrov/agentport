@@ -7,6 +7,7 @@ start/stop для сервисов из белого списка. Raw docker.so
 
 Слушает только внутреннюю сеть powernet, куда не подключены контейнеры агентов.
 """
+import concurrent.futures
 import datetime
 import json
 import os
@@ -726,6 +727,168 @@ def delete_backup(name):
     return True, ""
 
 
+SITE_FIELDS = (
+    ("APP_HOST", "APP_PORT", "Портал", "app"),
+    ("CLI_HOST", "CLI_PORT", "Терминал (CLI)", "cli"),
+    ("GUI_HOST", "GUI_PORT", "GUI", "gui"),
+    ("DSH_HOST", "DSH_PORT", "DeepSeek Harness", "dsh"),
+    ("FILES_HOST", "FILES_PORT", "Файлы", "files"),
+    ("CODE_HOST", "CODE_PORT", "VS Code", "code"),
+    ("HERMES_HOST", "HERMES_PORT", "Hermes", "hermes"),
+    ("AUTH_HOST", "", "Authelia", "auth"),
+)
+
+
+def _site_list(values=None):
+    values = values if values is not None else read_env()
+    local_http = values.get("LOCAL_HTTP", "0") == "1"
+    sites = []
+    for host_key, port_key, label, site_id in SITE_FIELDS:
+        host = values.get(host_key, "")
+        port = values.get(port_key, "") if port_key else ""
+        if not host:
+            continue
+        if local_http:
+            if not port:
+                continue
+            url = f"http://localhost:{port}"
+        else:
+            url = f"https://{host}"
+        sites.append({"id": site_id, "label": label, "host": host,
+                      "port": port, "url": url})
+    return local_http, sites
+
+
+def _parse_openssl_date(value):
+    raw = (value or "").replace(" GMT", "").strip()
+    if not raw:
+        return None, None
+    try:
+        dt = datetime.datetime.strptime(raw, "%b %d %H:%M:%S %Y")
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None, raw
+    days = int((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 86400)
+    return days, dt.isoformat()
+
+
+def _tls_certificate(host):
+    if not shutil.which("openssl"):
+        return {"host": host, "error": "openssl не найден"}
+    try:
+        proc = subprocess.run(
+            ["openssl", "s_client", "-connect", "caddy:443",
+             "-servername", host, "-showcerts"],
+            input="", text=True, capture_output=True, timeout=6)
+    except Exception as exc:  # noqa: BLE001
+        return {"host": host, "error": str(exc)}
+    out = proc.stdout or ""
+    match = re.search(
+        r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", out, re.S)
+    if not match:
+        detail = ((proc.stderr or "") + (proc.stdout or "")).strip()[-200:]
+        return {"host": host, "error": detail or "сертификат не получен"}
+    try:
+        proc2 = subprocess.run(
+            ["openssl", "x509", "-noout", "-subject", "-issuer", "-enddate"],
+            input=match.group(0), text=True, capture_output=True, timeout=5)
+    except Exception as exc:  # noqa: BLE001
+        return {"host": host, "error": str(exc)}
+    data = {}
+    for line in (proc2.stdout or "").splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            data[key.strip()] = value.strip()
+    days_left, expires = _parse_openssl_date(data.get("notAfter", ""))
+    return {
+        "host": host,
+        "subject": data.get("subject", ""),
+        "issuer": data.get("issuer", ""),
+        "not_after": expires or data.get("notAfter", ""),
+        "days_left": days_left,
+    }
+
+
+def _ca_info():
+    path = os.path.join(REPO, "caddy-root.crt")
+    if not os.path.isfile(path):
+        return {"exists": False}
+    if not shutil.which("openssl"):
+        return {"exists": True, "error": "openssl не найден"}
+    try:
+        proc = subprocess.run(
+            ["openssl", "x509", "-noout", "-subject", "-issuer", "-enddate",
+             "-fingerprint", "-sha256", "-in", path],
+            text=True, capture_output=True, timeout=5)
+    except Exception as exc:  # noqa: BLE001
+        return {"exists": True, "error": str(exc)}
+    data = {}
+    for line in (proc.stdout or "").splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            data[key.strip()] = value.strip()
+    days_left, expires = _parse_openssl_date(data.get("notAfter", ""))
+    return {
+        "exists": True,
+        "subject": data.get("subject", ""),
+        "issuer": data.get("issuer", ""),
+        "fingerprint": data.get("sha256 Fingerprint", ""),
+        "not_after": expires or data.get("notAfter", ""),
+        "days_left": days_left,
+    }
+
+
+def _docker_networks():
+    items = docker_json("/networks") or []
+    project = _project_name()
+    out = []
+    for item in items:
+        labels = item.get("Labels") or {}
+        if labels.get("com.docker.compose.project") != project:
+            continue
+        configs = (item.get("IPAM") or {}).get("Config") or []
+        subnet = configs[0].get("Subnet", "") if configs else ""
+        out.append({
+            "name": item.get("Name", ""),
+            "subnet": subnet,
+            "driver": item.get("Driver", ""),
+            "internal": bool(item.get("Internal")),
+        })
+    out.sort(key=lambda item: item["name"])
+    return out
+
+
+def network_payload():
+    values = read_env()
+    local_http, sites = _site_list(values)
+    certificates = []
+    if not local_http:
+        hosts = []
+        for site in sites:
+            host = site["host"]
+            if host and host not in hosts:
+                hosts.append(host)
+        if hosts:
+            workers = min(8, len(hosts))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                certificates = list(pool.map(_tls_certificate, hosts))
+    return {
+        "local_http": local_http,
+        "sites": sites,
+        "certificates": certificates,
+        "ca": _ca_info(),
+        "networks": _docker_networks(),
+        "vpn": vpn_status(),
+        "domain": {
+            "name": values.get("DOMAIN", ""),
+            "acme_email": values.get("ACME_EMAIL", ""),
+            "caddy_global": values.get("CADDY_GLOBAL", ""),
+        },
+        "note": "Записи в /etc/hosts и доверие к CA проверяются на хосте: "
+                "./scripts/doctor.sh.",
+    }
+
+
 def diagnostics_payload():
     """Сводка проверок обслуживания агентпорта для экрана «Диагностика»."""
     checks = []
@@ -1023,6 +1186,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/power/diagnostics":
             self._send(diagnostics_payload())
+            return
+        if path == "/api/power/network":
+            self._send(network_payload())
             return
         if path == "/api/power/backups":
             self._send({"ok": True, "backups": list_backups(), "job": backup_job()})
