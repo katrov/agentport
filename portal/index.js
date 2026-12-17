@@ -533,6 +533,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsActiveSession = null;
   let wsActiveProject = null;
   let wsPowerPending = {};
+  let wsSideCollapseDir = "closing";
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -1441,15 +1442,43 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     document.body.classList.remove("ws-mobile-open");
   }
 
-  function setCollapsed(value) {
-    document.body.classList.toggle("ws-collapsed", value);
-    localStorage.setItem(WS_COLLAPSE_KEY, value ? "1" : "0");
+  function wsSidebarState() {
+    if (document.body.classList.contains("ws-hidden")) return 2;
+    if (document.body.classList.contains("ws-collapsed")) return 1;
+    return 0;
+  }
+
+  function updateSidebarToggle() {
     const menu = document.getElementById("ws-menu");
-    if (menu) {
-      menu.classList.toggle("is-flipped", value);
-      menu.title = value ? "Развернуть сайдбар" : "Свернуть сайдбар";
-      menu.setAttribute("aria-expanded", value ? "false" : "true");
-    }
+    if (!menu) return;
+    const state = wsSidebarState();
+    const opening = wsSideCollapseDir === "opening";
+    menu.classList.toggle("is-flipped", opening);
+    menu.title = state === 0
+      ? "Свернуть до иконок"
+      : state === 2
+        ? "Показать панель инструментов"
+        : (opening ? "Развернуть сайдбар" : "Скрыть сайдбар полностью");
+    menu.setAttribute("aria-expanded", state === 0 ? "true" : "false");
+  }
+
+  function setSidebarState(state) {
+    const prev = wsSidebarState();
+    state = Math.max(0, Math.min(2, Number(state) || 0));
+    if (state === 0) wsSideCollapseDir = "closing";
+    else if (state === 2) wsSideCollapseDir = "opening";
+    else if (prev !== 1) wsSideCollapseDir = prev === 2 ? "opening" : "closing";
+    document.body.classList.toggle("ws-collapsed", state === 1);
+    document.body.classList.toggle("ws-hidden", state === 2);
+    localStorage.setItem(WS_COLLAPSE_KEY, String(state));
+    updateSidebarToggle();
+  }
+
+  function toggleSidebar() {
+    const state = wsSidebarState();
+    if (state === 2) setSidebarState(1);
+    else if (state === 1) setSidebarState(wsSideCollapseDir === "opening" ? 0 : 2);
+    else setSidebarState(1);
   }
 
 
@@ -1624,7 +1653,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (window.innerWidth <= 760) {
       document.body.classList.toggle("ws-mobile-open");
     } else {
-      setCollapsed(!document.body.classList.contains("ws-collapsed"));
+      toggleSidebar();
     }
   });
   document.getElementById("ws-power").addEventListener("click", async () => {
@@ -1685,9 +1714,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
   buildWorkspace();
   wsLayoutButtons();
-  setCollapsed(localStorage.getItem(WS_COLLAPSE_KEY) === "1");
+  const savedCollapse = localStorage.getItem(WS_COLLAPSE_KEY);
+  setSidebarState(savedCollapse === "2" ? 2 : savedCollapse === "1" ? 1 : 0);
   const bootParams = new URLSearchParams(location.search);
-  if (bootParams.get("collapsed") === "1") setCollapsed(true);
+  if (bootParams.get("collapsed") === "2") setSidebarState(2);
+  else if (bootParams.get("collapsed") === "1") setSidebarState(1);
   setView();
   if (bootParams.get("app") && wsTools.has(bootParams.get("app"))) {
     wsOpenTool(bootParams.get("app"));

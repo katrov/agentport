@@ -101,6 +101,15 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn('id="global-add"', html)
         self.assertIn('params.set("scope", scope)', html)
 
+    def test_sidebar_collapse_has_two_stages(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
+        self.assertIn("wsSidebarState", js)
+        self.assertIn("toggleSidebar", js)
+        self.assertIn('localStorage.setItem(WS_COLLAPSE_KEY, String(state))', js)
+        self.assertIn("body.ws-hidden #workspace-view { padding-left: 14px; }", css)
+        self.assertIn("body.ws-hidden .ws-side:hover", css)
+
 
 if __name__ == "__main__":
     unittest.main()
