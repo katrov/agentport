@@ -865,10 +865,10 @@ def _parse_openssl_date(value):
         return None, None
     try:
         dt = datetime.datetime.strptime(raw, "%b %d %H:%M:%S %Y")
-        dt = dt.replace(tzinfo=datetime.timezone.utc)
+        dt = dt.replace(tzinfo=datetime.UTC)
     except ValueError:
         return None, raw
-    days = int((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 86400)
+    days = int((dt - datetime.datetime.now(datetime.UTC)).total_seconds() // 86400)
     return days, dt.isoformat()
 
 
