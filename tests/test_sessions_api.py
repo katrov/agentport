@@ -129,6 +129,28 @@ class SessionsApiTest(unittest.TestCase):
             self.assertNotIn("gigachat", self.api.missing_credentials())
             self.assertNotIn("glm", self.api.missing_credentials())
 
+    def test_running_sessions_skips_dead_panes(self):
+        def fake_tmux(*args):
+            return mock.Mock(returncode=0,
+                             stdout="claude\t0\ncursor-agent-2\t1\ncodex\t0\ncodex\t1\n")
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux):
+            self.assertEqual(self.api.running_sessions(), ["claude", "codex"])
+
+    def test_start_session_recreates_dead_session(self):
+        calls = []
+
+        def fake_tmux(*args):
+            calls.append(args)
+            return mock.Mock(returncode=0, stdout="")
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
+                mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("claude-2")
+        self.assertIn(("kill-session", "-t", "claude-2"), calls)
+        self.assertIn(
+            ("new-session", "-d", "-s", "claude-2", "bash -lc 'claude'"), calls)
+
     def test_session_ok_multiple_instances(self):
         self.assertTrue(self.api.session_ok("claude"))
         self.assertTrue(self.api.session_ok("claude-2"))

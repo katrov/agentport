@@ -251,10 +251,23 @@ def missing_credentials():
 
 
 def running_sessions():
-    res = tmux("list-sessions", "-F", "#{session_name}")
+    """Живые tmux-сессии (панель не помечена как завершившаяся).
+
+    С remain-on-exit завершившийся агент оставляет сессию с мёртвой панелью;
+    такие сессии не считаем запущенными, чтобы UI не показывал ложный статус.
+    """
+    res = tmux("list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}")
     if res is None or res.returncode != 0:
         return []
-    return [line.strip() for line in res.stdout.splitlines() if line.strip()]
+    states = {}
+    for line in res.stdout.splitlines():
+        name, _, dead = line.partition("\t")
+        if not name:
+            continue
+        dead = dead.strip()
+        if name not in states or dead == "0":
+            states[name] = dead
+    return [name for name, dead in states.items() if dead != "1"]
 
 
 def session_activity():
@@ -362,6 +375,10 @@ def kill_session(name):
 def start_session(name, resume=False, project=None):
     if name in running_sessions():
         return
+    # Осталась мёртвая сессия (remain-on-exit) — освобождаем имя и стартуем заново.
+    has = tmux("has-session", "-t", name)
+    if has is not None and has.returncode == 0:
+        tmux("kill-session", "-t", name)
     clear_status(name)
     base = session_base(name) or name
     tool = RESUME.get(base) if resume else None

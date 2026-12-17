@@ -103,7 +103,8 @@ COPY bin/agentport-status /usr/local/bin/agentport-status
 COPY ssh/sshd_config /etc/ssh/sshd_config.d/agentport.conf
 COPY agent-launcher /usr/local/bin/agent-launcher
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh \
+ && ln -sf /usr/local/bin/open-url /usr/local/bin/xdg-open
 
 WORKDIR /workspace
 EXPOSE 7681
