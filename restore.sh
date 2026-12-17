@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/scripts/lib/platform.sh"
 # Восстановление volume'ов и конфигов из бэкапа.
 #   CONFIRM=1 ./restore.sh backups/20261206-120000
 #   CONFIRM=1 ONLY="workspace" ./restore.sh <dir> /opt/agentport
@@ -29,6 +30,14 @@ NAME="$(printf '%s' "$CONFIG" | jq -r '.name')"
 
 echo "project: $NAME"
 echo "source:  $SRC"
+
+if [ -f "$SRC/SHA256SUMS" ]; then
+  echo "Проверяю контрольные суммы..."
+  (cd "$SRC" && agentport_sha256 -c SHA256SUMS) || {
+    echo "Контрольные суммы бэкапа не совпали — восстановление остановлено." >&2
+    exit 1
+  }
+fi
 
 docker compose "${PROFILE_ARGS[@]}" down
 

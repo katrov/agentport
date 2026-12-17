@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Базовый слой: ОС, node, python, ttyd, tmux, git, gh/glab, плагины, push.
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -30,6 +30,12 @@ RUN case "$TARGETARCH" in \
     esac \
  && curl -fsSL -o /usr/local/bin/ttyd \
       "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.$A" \
+ && case "$TARGETARCH" in \
+      amd64) SHA=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55 ;; \
+      arm64) SHA=b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165 ;; \
+      *)     SHA="" ;; \
+    esac \
+ && if [ -n "$SHA" ]; then printf '%s  %s\n' "$SHA" /usr/local/bin/ttyd | sha256sum -c -; fi \
  && chmod +x /usr/local/bin/ttyd
 
 # OpenVSCode Server — VS Code работает в том же образе, что и агенты:
@@ -76,6 +82,9 @@ RUN --mount=type=cache,target=/root/.cache/agentport \
     case "${TARGETARCH:-amd64}" in arm64) A=arm64 ;; *) A=amd64 ;; esac; \
     f="/root/.cache/agentport/gh-${GH_VERSION}-${A}.tgz"; \
     [ -f "$f" ] || curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${A}.tar.gz" -o "$f"; \
+    sum="$(curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" | awk -v f="gh_${GH_VERSION}_linux_${A}.tar.gz" '$2 == f {print $1}')"; \
+    [ -n "$sum" ] || { echo "WARN: gh checksum not found" >&2; exit 1; }; \
+    printf '%s  %s\n' "$sum" "$f" | sha256sum -c -; \
     tar xzf "$f" -C /tmp; \
     install -m 0755 "/tmp/gh_${GH_VERSION}_linux_${A}/bin/gh" /usr/local/bin/gh; \
     rm -rf "/tmp/gh_${GH_VERSION}_linux_${A}"
@@ -94,8 +103,8 @@ RUN --mount=type=cache,target=/root/.cache/agentport \
 # tmux-resurrect + tmux-continuum — автосейв и восстановление сессий/скроллбека
 RUN set -eux; \
     mkdir -p /opt/tmux-plugins; \
-    git clone --depth 1 https://github.com/tmux-plugins/tmux-resurrect /opt/tmux-plugins/tmux-resurrect; \
-    git clone --depth 1 https://github.com/tmux-plugins/tmux-continuum /opt/tmux-plugins/tmux-continuum
+    git clone --depth 1 --branch v4.0.0 https://github.com/tmux-plugins/tmux-resurrect /opt/tmux-plugins/tmux-resurrect; \
+    git clone --depth 1 --branch v3.1.0 https://github.com/tmux-plugins/tmux-continuum /opt/tmux-plugins/tmux-continuum
 
 # Web Push: пакет web-push + отправитель уведомлений
 RUN --mount=type=cache,target=/root/.npm \
@@ -103,7 +112,7 @@ RUN --mount=type=cache,target=/root/.npm \
     mkdir -p /opt/push; \
     cd /opt/push; \
     npm init -y >/dev/null 2>&1; \
-    npm i --no-fund --no-audit web-push >/dev/null 2>&1
+    npm i --no-fund --no-audit web-push@4.0.0 >/dev/null 2>&1
 COPY scripts/push-sender.js /opt/push/send.js
 COPY bin/agentport /usr/local/bin/agentport
 RUN chmod +x /usr/local/bin/agentport

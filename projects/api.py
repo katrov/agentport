@@ -10,6 +10,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
+
 PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 PORT = int(os.environ.get("AGENTPORT_PROJECTS_PORT", "8095"))
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
@@ -162,7 +165,7 @@ def delete_project(slug):
 
 RATE_LIMIT = 60
 RATE_WINDOW = 60
-RATE = {}
+RATE: dict[str, list[float]] = {}
 RATE_LOCK = threading.Lock()
 
 
@@ -177,23 +180,18 @@ def rate_ok(key):
         return True
 
 
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
     def _csrf(self):
-        if self.headers.get("X-Agentport") == "1":
+        if self.headers.get("X-Agentport") == "1" and same_origin(self.headers):
             return True
         self._send({"status": "error", "message": "csrf"}, 403)
         return False
 
     def _audit(self, action, detail=""):
-        user = self.headers.get("Remote-User", "-")
-        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
-        try:
-            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
-                fh.write(line)
-        except OSError:
-            pass
+        audit_write(action, detail, self.headers.get("Remote-User", "-"))
 
     def _rate(self):
         key = self.headers.get("Remote-User") or self.client_address[0]
@@ -226,7 +224,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if not self._rate():
             return
-        if urlparse(self.path).path in ("/api/projects", "/api/projects/"):
+        if urlparse(self.path).path == "/healthz":
+            self._send({"ok": True})
+        elif urlparse(self.path).path in ("/api/projects", "/api/projects/"):
             self._send({"ok": True, "root": PROJECTS_DIR, "projects": list_projects()})
         else:
             self.send_error(404)

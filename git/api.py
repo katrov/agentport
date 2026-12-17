@@ -29,6 +29,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
+
 SSH_DIR = os.environ.get("SSH_DIR") or os.path.expanduser("~/.ssh")
 KEY_PATH = os.path.join(SSH_DIR, "id_ed25519")
 PUB_PATH = KEY_PATH + ".pub"
@@ -218,7 +221,7 @@ def flow_key(provider, host):
 
 # ---------- активные device-потоки ----------
 
-_flows = {}
+_flows: dict[str, dict] = {}
 _flows_lock = threading.Lock()
 
 
@@ -397,7 +400,7 @@ def full_status():
 
 RATE_LIMIT = 60
 RATE_WINDOW = 60
-RATE = {}
+RATE: dict[str, list[float]] = {}
 RATE_LOCK = threading.Lock()
 
 
@@ -412,23 +415,18 @@ def rate_ok(key):
         return True
 
 
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
     def _csrf(self):
-        if self.headers.get("X-Agentport") == "1":
+        if self.headers.get("X-Agentport") == "1" and same_origin(self.headers):
             return True
         self._send({"status": "error", "message": "csrf"}, 403)
         return False
 
     def _audit(self, action, detail=""):
-        user = self.headers.get("Remote-User", "-")
-        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
-        try:
-            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
-                fh.write(line)
-        except OSError:
-            pass
+        audit_write(action, detail, self.headers.get("Remote-User", "-"))
 
     def _rate(self):
         key = self.headers.get("Remote-User") or self.client_address[0]
@@ -450,6 +448,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._rate():
             return
         path = urlparse(self.path).path
+        if path == "/healthz":
+            self._send({"ok": True})
+            return
         if path in ("/", "/api/git", "/api/git/"):
             self._send(full_status())
             return

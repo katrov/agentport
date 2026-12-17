@@ -64,7 +64,7 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8093/api/env', timeout=3)"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8093/healthz', timeout=3)"]
       interval: 30s
       timeout: 6s
       retries: 3
@@ -75,29 +75,99 @@ services:
     environment:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-${COMPOSE_PROJECT:-agentport}}
       TZ: ${TZ:-Europe/Moscow}
+      PYTHONPATH: /opt
       SLEEP_AT: ${SLEEP_AT:-03:00}
       SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,browser,dsh,hermes}
       AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
+      AGENTPORT_AUDIT_LOG: /var/log/agentport/audit.log
       DOCKER_HOST: http://docker-proxy:2375
     volumes:
       - ./power:/opt/power:ro
+      - ./shared:/opt/shared:ro
+      - auditlog:/var/log/agentport
       # Каталог, а не отдельный файл: file-bind-mount .env ненадёжен на macOS.
       - ./:${AGENTPORT_REPO_PATH:-/opt/agentport}:rw
+      # Код, скрипты и документация доступны power только на чтение.
+      # Запись остаётся для конфигов и бэкапов: .env, .env.global, tools.conf,
+      # authelia/, portal/hosts.js и backups/ (их меняет env apply/backup.sh).
+      - ./scripts:${AGENTPORT_REPO_PATH:-/opt/agentport}/scripts:ro
+      - ./sessions:${AGENTPORT_REPO_PATH:-/opt/agentport}/sessions:ro
+      - ./git:${AGENTPORT_REPO_PATH:-/opt/agentport}/git:ro
+      - ./projects:${AGENTPORT_REPO_PATH:-/opt/agentport}/projects:ro
+      - ./power:${AGENTPORT_REPO_PATH:-/opt/agentport}/power:ro
+      - ./docs:${AGENTPORT_REPO_PATH:-/opt/agentport}/docs:ro
+      - ./tests:${AGENTPORT_REPO_PATH:-/opt/agentport}/tests:ro
+      - ./desktop:${AGENTPORT_REPO_PATH:-/opt/agentport}/desktop:ro
+      - ./dsh:${AGENTPORT_REPO_PATH:-/opt/agentport}/dsh:ro
+      - ./shell:${AGENTPORT_REPO_PATH:-/opt/agentport}/shell:ro
+      - ./ssh:${AGENTPORT_REPO_PATH:-/opt/agentport}/ssh:ro
+      - ./auth-proxy:${AGENTPORT_REPO_PATH:-/opt/agentport}/auth-proxy:ro
+      - ./browser-cdp:${AGENTPORT_REPO_PATH:-/opt/agentport}/browser-cdp:ro
+      - ./cli-proxy:${AGENTPORT_REPO_PATH:-/opt/agentport}/cli-proxy:ro
+      - ./hermes-web:${AGENTPORT_REPO_PATH:-/opt/agentport}/hermes-web:ro
+      - ./bin:${AGENTPORT_REPO_PATH:-/opt/agentport}/bin:ro
+      - ./.github:${AGENTPORT_REPO_PATH:-/opt/agentport}/.github:ro
+      - ./.dockerignore:${AGENTPORT_REPO_PATH:-/opt/agentport}/.dockerignore:ro
+      - ./.editorconfig:${AGENTPORT_REPO_PATH:-/opt/agentport}/.editorconfig:ro
+      - ./.env.example:${AGENTPORT_REPO_PATH:-/opt/agentport}/.env.example:ro
+      - ./.gitattributes:${AGENTPORT_REPO_PATH:-/opt/agentport}/.gitattributes:ro
+      - ./.gitignore:${AGENTPORT_REPO_PATH:-/opt/agentport}/.gitignore:ro
+      - ./.pre-commit-config.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/.pre-commit-config.yaml:ro
+      - ./CHANGELOG.md:${AGENTPORT_REPO_PATH:-/opt/agentport}/CHANGELOG.md:ro
+      - ./CODE_OF_CONDUCT.md:${AGENTPORT_REPO_PATH:-/opt/agentport}/CODE_OF_CONDUCT.md:ro
+      - ./CONTRIBUTING.md:${AGENTPORT_REPO_PATH:-/opt/agentport}/CONTRIBUTING.md:ro
+      - ./Caddyfile:${AGENTPORT_REPO_PATH:-/opt/agentport}/Caddyfile:ro
+      - ./Caddyfile.localhost:${AGENTPORT_REPO_PATH:-/opt/agentport}/Caddyfile.localhost:ro
+      - ./Dockerfile:${AGENTPORT_REPO_PATH:-/opt/agentport}/Dockerfile:ro
+      - ./LICENSE:${AGENTPORT_REPO_PATH:-/opt/agentport}/LICENSE:ro
+      - ./Makefile:${AGENTPORT_REPO_PATH:-/opt/agentport}/Makefile:ro
+      - ./README.md:${AGENTPORT_REPO_PATH:-/opt/agentport}/README.md:ro
+      - ./SECURITY.md:${AGENTPORT_REPO_PATH:-/opt/agentport}/SECURITY.md:ro
+      - ./VERSION:${AGENTPORT_REPO_PATH:-/opt/agentport}/VERSION:ro
+      - ./agent-launcher:${AGENTPORT_REPO_PATH:-/opt/agentport}/agent-launcher:ro
+      - ./backup.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/backup.sh:ro
+      - ./compose.localhost.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/compose.localhost.yaml:ro
+      - ./compose.public.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/compose.public.yaml:ro
+      - ./compose.ssh.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/compose.ssh.yaml:ro
+      - ./compose.yaml:${AGENTPORT_REPO_PATH:-/opt/agentport}/compose.yaml:ro
+      - ./deploy-remote.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/deploy-remote.sh:ro
+      - ./entrypoint.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/entrypoint.sh:ro
+      - ./glm:${AGENTPORT_REPO_PATH:-/opt/agentport}/glm:ro
+      - ./shared:${AGENTPORT_REPO_PATH:-/opt/agentport}/shared:ro
+      - ./initial.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/initial.sh:ro
+      - ./install.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/install.sh:ro
+      - ./pyproject.toml:${AGENTPORT_REPO_PATH:-/opt/agentport}/pyproject.toml:ro
+      - ./restore.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/restore.sh:ro
+      - ./start.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/start.sh:ro
+      - ./tmux.conf:${AGENTPORT_REPO_PATH:-/opt/agentport}/tmux.conf:ro
+      - ./tools.conf.example:${AGENTPORT_REPO_PATH:-/opt/agentport}/tools.conf.example:ro
+      - ./update.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/update.sh:ro
+      - ./vpn.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/vpn.sh:ro
     working_dir: ${AGENTPORT_REPO_PATH:-/opt/agentport}
     depends_on:
-      - docker-proxy
+      docker-proxy:
+        condition: service_healthy
     networks:
       - net_power
 
   docker-proxy:
-    image: tecnativa/docker-socket-proxy:0.2.0
+    image: tecnativa/docker-socket-proxy:0.2.0@sha256:083bd0ed8783e366d745f332f0e4489816dd35d984bef8f16e6d89484a22c082
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/version || exit 1"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 10s
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
     environment:
+      # env apply и backup.sh создают контейнеры/тома, поэтому POST и разделы
+      # CONTAINERS/IMAGES/NETWORKS/VOLUMES включены. Это остаточный риск power:
+      # при RCE в нём доступны разрешённые Docker-операции; см. SECURITY.md.
       CONTAINERS: "1"
       POST: "1"
       IMAGES: "1"
@@ -135,7 +205,7 @@ services:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
-    image: caddy:2.11.9
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     restart: unless-stopped
     logging:
       driver: json-file
@@ -184,7 +254,9 @@ services:
       - net_power
 
   auth-proxy:
-    image: nginx:1.31.10-alpine3.24
+    image: nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging:
       driver: json-file
@@ -209,7 +281,7 @@ services:
       - net_auth
 
   cli-proxy:
-    image: nginx:1.31.10-alpine3.24
+    image: nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     restart: unless-stopped
     logging:
       driver: json-file
@@ -235,7 +307,7 @@ services:
       - net_edge
 
   authelia:
-    image: authelia/authelia:4.39.28
+    image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
     restart: unless-stopped
     logging:
       driver: json-file
@@ -261,6 +333,8 @@ services:
       - net_auth
   shell:
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
@@ -276,7 +350,7 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:7681/"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:7681/ && curl -fsS -o /dev/null http://127.0.0.1:8092/healthz && curl -fsS -o /dev/null http://127.0.0.1:8094/healthz && curl -fsS -o /dev/null http://127.0.0.1:8095/healthz"]
       interval: 30s
       timeout: 6s
       retries: 3
@@ -286,6 +360,7 @@ services:
     environment:
       <<: *git-ssh
       TZ: ${TZ:-Europe/Moscow}
+      PYTHONPATH: /opt
       GLM_API_KEY: ${GLM_API_KEY:-}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -297,13 +372,16 @@ services:
       GLAB_HOST: ${GLAB_HOST:-gitlab.com}
       BROWSER_CDP_URL: http://127.0.0.1:9222
       TMUX_TMPDIR: /run/agentport-tmux
+      AGENTPORT_AUDIT_LOG: /var/log/agentport/audit.log
     volumes:
       - workspace:/workspace
+      - auditlog:/var/log/agentport
       - agenthome:/root
       - sshkeys:/opt/agentport-ssh
       - ./sessions:/opt/sessions:ro
       - ./git:/opt/git:ro
       - ./projects:/opt/projects:ro
+      - ./shared:/opt/shared:ro
       - ./tmux.conf:/etc/tmux.conf:ro
       - ./agent-launcher:/usr/local/bin/agent-launcher:ro
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
@@ -314,6 +392,8 @@ services:
     <<: *host-gateway
     profiles: ["gui"]
     image: ${DESKTOP_IMAGE:-ghcr.io/katrov/agentport/desktop:latest}
+    security_opt:
+      - no-new-privileges:true
     platform: linux/amd64
     build:
       context: ./desktop
@@ -349,7 +429,9 @@ services:
       - net_front
   browser:
     profiles: ["gui"]
-    image: lscr.io/linuxserver/chromium:latest
+    image: lscr.io/linuxserver/chromium:latest@sha256:0f71604e7104b8395c344dddbc7b2720f0e0a5f497a737f6f16e75cf55c3e913
+    security_opt:
+      - no-new-privileges:true
     network_mode: "service:agent-net"
     depends_on:
       - agent-net
@@ -392,7 +474,7 @@ services:
   # через Caddy:9223.
   browser-cdp:
     profiles: ["gui"]
-    image: nginx:1.31.10-alpine3.24
+    image: nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     network_mode: "service:agent-net"
     restart: unless-stopped
     logging:
@@ -416,7 +498,7 @@ services:
     volumes:
       - ./browser-cdp/nginx.conf:/etc/nginx/conf.d/default.conf:ro
   files:
-    image: sigoden/dufs:v0.47.0
+    image: sigoden/dufs:v0.47.0@sha256:e5152c04e41d5a9d785546278b632bf035c8a08c52d7e8d35f4b59681f5ff35a
     env_file: .env.global
     restart: unless-stopped
     logging:
@@ -444,6 +526,8 @@ services:
       - net_front
   hermes:
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
@@ -536,6 +620,8 @@ services:
       - no-new-privileges:true
   dsh:
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
@@ -589,6 +675,7 @@ volumes:
   dshhome:
   tmuxrun:
   authelia_data:
+  auditlog:
 
 networks:
   net_edge:

@@ -28,6 +28,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
+
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
     "cursor-agent": "cursor-agent", "kimi": "kimi", "devin": "devin",
@@ -81,7 +84,7 @@ MAX_CLIPBOARD = 100 * 1024
 
 # Статусы агентов: working / waiting / done / unknown.
 STATES = {"working", "waiting", "done", "unknown"}
-STATUSES = {}
+STATUSES: dict[str, dict] = {}
 STATUS_LOCK = threading.Lock()
 
 # Восстановление сессий после рестарта.
@@ -112,9 +115,9 @@ def tmux(*args):
         return None
 
 
-def _audit(action, detail=""):
-    stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
-    print(f"audit {stamp} action={action} {detail}".rstrip(), flush=True)
+def _audit(action, detail="", user="-"):
+    line = audit_write(action, detail, user)
+    print("audit " + line, flush=True)
 
 
 def _read_clipboard():
@@ -357,7 +360,7 @@ def statuses_snapshot():
 
 
 # SSE-подписчики: каждый — queue.Queue, куда падают события статусов/сессий.
-EVENT_SUBSCRIBERS = []
+EVENT_SUBSCRIBERS: list[queue.Queue] = []
 EVENT_LOCK = threading.Lock()
 
 
@@ -414,18 +417,18 @@ def clear_status(name):
         STATUSES.pop(name, None)
 
 
-def kill_session(name):
+def kill_session(name, user="-"):
     tmux("kill-session", "-t", name)
     # Некоторые CLI (например GigaChat) переживают SIGHUP — добиваем сессию.
     if name in running_sessions():
         tmux("kill-session", "-t", name)
     clear_status(name)
     _forget_saved(name)
-    _audit("kill", f"name={name}")
+    _audit("kill", f"name={name}", user=user)
     emit("kill", {"name": name})
 
 
-def start_session(name, resume=False, project=None):
+def start_session(name, resume=False, project=None, user="-"):
     if name in running_sessions():
         return
     # Осталась мёртвая сессия (remain-on-exit) — освобождаем имя и стартуем заново.
@@ -445,7 +448,7 @@ def start_session(name, resume=False, project=None):
     tmux(*args)
     if project:
         tmux("set-option", "-t", name, "@project", project)
-    _audit("start", f"name={name} resume={1 if resume else 0}")
+    _audit("start", f"name={name} resume={1 if resume else 0}", user=user)
     emit("start", {"name": name, "resume": bool(resume)})
 
 
@@ -515,9 +518,9 @@ def restore_layout():
     return os.path.exists(marker)
 
 
-def restore_sessions():
+def restore_sessions(user="-"):
     """Поднимает раскладку и перезапускает агентов с resume-командами."""
-    _audit("restore")
+    _audit("restore", user=user)
     restore_layout()
     running = set(running_sessions())
     for name in list(running):
@@ -530,7 +533,7 @@ def restore_sessions():
         if name in running:
             _resume_in_pane(name)
         else:
-            start_session(name, resume=True)
+            start_session(name, resume=True, user=user)
     _persist_running(running_sessions())
     emit("restore", {"sessions": running_sessions()})
 
@@ -546,7 +549,7 @@ def capture_session(name, lines):
 
 RATE_LIMIT = 300
 RATE_WINDOW = 60
-RATE = {}
+RATE: dict[str, list[float]] = {}
 RATE_LOCK = threading.Lock()
 
 
@@ -561,25 +564,20 @@ def rate_ok(key):
         return True
 
 
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
     protocol_version = "HTTP/1.1"
 
     def _csrf(self):
-        if self.headers.get("X-Agentport") == "1":
+        if self.headers.get("X-Agentport") == "1" and same_origin(self.headers):
             return True
         self._send({"status": "error", "message": "csrf"}, 403)
         return False
 
     def _audit(self, action, detail=""):
-        user = self.headers.get("Remote-User", "-")
-        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
-        try:
-            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
-                fh.write(line)
-        except OSError:
-            pass
+        audit_write(action, detail, self.headers.get("Remote-User", "-"))
 
     def _rate(self):
         key = self.headers.get("Remote-User") or self.client_address[0]
@@ -635,6 +633,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._rate():
             return
         path = urlparse(self.path).path
+        if path == "/healthz":
+            self._send({"ok": True})
+            return
         if path in ("/", "/api/sessions", "/api/sessions/"):
             self._send(status_payload())
             return
@@ -718,6 +719,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlparse(self.path)
         path = url.path
+        user = self.headers.get("Remote-User", "-")
         if path == "/api/status":
             path = "/status"
         elif path.startswith("/api/sessions"):
@@ -750,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/restore":
             try:
-                restore_sessions()
+                restore_sessions(user=user)
             except Exception as exc:  # noqa: BLE001
                 self._send({"status": "error", "message": str(exc)}, 500)
                 return
@@ -805,7 +807,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/kill":
-            kill_session(name)
+            kill_session(name, user=user)
         elif path == "/start":
             base = session_base(name)
             project = (q.get("project") or [""])[0]
@@ -817,7 +819,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({"status": "error", "message": "limit reached",
                             "limit": MAX_INSTANCES}, 409)
                 return
-            start_session(name, project=project or None)
+            start_session(name, project=project or None, user=user)
         elif path == "/send":
             key = (q.get("key") or [""])[0]
             if key not in SEND_KEYS:

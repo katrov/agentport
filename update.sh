@@ -56,16 +56,15 @@ else
   docker compose "${PROFILE_ARGS[@]}" up -d --remove-orphans
 fi
 
-# bind-mount конфиги (Caddyfile/authelia/cli-proxy/browser-cdp) не подхватываются без
-# пересоздания.
-FORCE_RECREATE=(caddy auth-proxy cli-proxy authelia)
+# bind-mount конфиги и ro-маунты кода power не подхватываются без пересоздания.
+FORCE_RECREATE=(power caddy auth-proxy cli-proxy authelia)
 if [ "$GUI" = 1 ]; then
   FORCE_RECREATE+=(browser-cdp)
 fi
 if [ "$GUI" = 1 ]; then
-  echo "Перезапускаю Caddy, auth-proxy, cli-proxy, Authelia и CDP-мост браузера..."
+  echo "Перезапускаю power, Caddy, auth-proxy, cli-proxy, Authelia и CDP-мост браузера..."
 else
-  echo "Перезапускаю Caddy, auth-proxy, cli-proxy и Authelia..."
+  echo "Перезапускаю power, Caddy, auth-proxy, cli-proxy и Authelia..."
 fi
 docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps "${FORCE_RECREATE[@]}"
 

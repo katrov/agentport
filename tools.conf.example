@@ -20,4 +20,4 @@ gigachat=1
 omp=1
 
 # Глобальные npm-пакеты (доступны агентам и терминалу), список через пробел.
-npm_packages=revdeck @alibaba-group/open-code-review
+npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15

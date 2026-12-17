@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Надёжность/качество: аудит теперь пишется в persistent volume `auditlog`
+  (`/var/log/agentport/audit.log`) и переживает пересоздание контейнеров;
+  добавлены `/healthz` у API и глубокий healthcheck `power` (Docker-proxy,
+  диск), healthcheck API в shell и healthcheck `docker-proxy`; бэкапы получают
+  `SHA256SUMS`, `restore.sh` проверяет суммы до восстановления; e2e запускается
+  и на push в `main`; CI получил coverage-гейт (44%), mypy для API и общий
+  `shared/agentport_http.py` с проверками Origin/аудитом.
+
+- Безопасность: Caddy удаляет клиентские `Remote-*` до `forward_auth`, а API
+  проверяют `Origin`/`Sec-Fetch-Site`; код в `power` перекрыт read-only
+  маунтами; upstream-образы закреплены digest'ами; версии CLI-агентов,
+  `web-push`, tmux-плагинов и `ttyd` (SHA256) зафиксированы; e2e использует
+  `package-lock.json`/`npm ci`; CI-инструменты закреплены, добавлены gitleaks,
+  SARIF-выгрузка Trivy и сканирование собственных образов; Dependabot ведёт
+  npm/docker/docker-compose. Модель угроз в `SECURITY.md` и `docs/SECURITY.md`
+  приведена в соответствие с текущим стеком; остаточный риск Docker API у
+  `power` и локальные бэкапы без шифрования описаны явно.
+
 - Терминал: добавлена кнопка **«Выделять»** в шапке CLI-панели. Она отключает
   режим мыши tmux для текущей сессии, чтобы можно было выделять и копировать
   текст мышью в браузере (обычно после этого Ctrl+Shift+C / Cmd+C). Без

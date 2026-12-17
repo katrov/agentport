@@ -15,7 +15,28 @@ on:
       - "projects/**"
       - "tests/e2e/**"
       - "scripts/**"
+      - "shared/**"
+      - "Dockerfile"
       - ".github/workflows/e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "portal/**"
+      - "compose.yaml"
+      - "compose.public.yaml"
+      - "compose.localhost.yaml"
+      - "Caddyfile"
+      - "Caddyfile.localhost"
+      - "sessions/**"
+      - "power/**"
+      - "git/**"
+      - "projects/**"
+      - "tests/e2e/**"
+      - "scripts/**"
+      - "shared/**"
+      - ".github/workflows/e2e.yml"
+      - "Dockerfile"
+      - "desktop/**"
   workflow_dispatch:
   schedule:
     - cron: "0 5 * * 1"
@@ -75,7 +96,7 @@ jobs:
       - name: playwright
         run: |
           cd tests/e2e
-          npm install
+          npm ci
           npx playwright install --with-deps chromium
           AGENTPORT_URL=https://agentport.localhost AGENTPORT_USER=admin AGENTPORT_PASSWORD=ci-password npm test
       - name: logs

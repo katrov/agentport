@@ -23,6 +23,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
+
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "browser", "dsh", "hermes"}
@@ -958,6 +961,25 @@ def _docker_networks():
     return out
 
 
+def docker_proxy_reachable():
+    """Быстрая проверка TCP-доступа к docker-proxy без запроса к Docker API."""
+    parsed = urlparse(DOCKER_HOST)
+    if not parsed.hostname:
+        return False
+    port = parsed.port or (443 if parsed.scheme == "https" else 2375)
+    try:
+        with socket.create_connection((parsed.hostname, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def health_payload():
+    disk = _disk_usage(REPO)
+    docker = docker_proxy_reachable()
+    return {"ok": docker, "docker": docker, "disk": disk}
+
+
 def network_payload():
     values = read_env()
     local_http, sites = _site_list(values)
@@ -1200,7 +1222,7 @@ def scheduler():
 
 RATE_LIMIT = 60
 RATE_WINDOW = 60
-RATE = {}
+RATE: dict[str, list[float]] = {}
 RATE_LOCK = threading.Lock()
 
 
@@ -1215,23 +1237,18 @@ def rate_ok(key):
         return True
 
 
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
     def _csrf(self):
-        if self.headers.get("X-Agentport") == "1":
+        if self.headers.get("X-Agentport") == "1" and same_origin(self.headers):
             return True
         self._send({"status": "error", "message": "csrf"}, 403)
         return False
 
     def _audit(self, action, detail=""):
-        user = self.headers.get("Remote-User", "-")
-        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} user={user} action={action} {detail}\n"
-        try:
-            with open("/var/log/agentport-audit.log", "a", encoding="utf-8") as fh:
-                fh.write(line)
-        except OSError:
-            pass
+        audit_write(action, detail, self.headers.get("Remote-User", "-"))
 
     def _rate(self):
         key = self.headers.get("Remote-User") or self.client_address[0]
@@ -1266,6 +1283,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._rate():
             return
         path = urlparse(self.path).path
+        if path == "/healthz":
+            payload = health_payload()
+            self._send(payload, 200 if payload["ok"] else 503)
+            return
         if path == "/api/env":
             self._send({"ok": True, **env_payload()})
             return

@@ -78,16 +78,18 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 ## Качество и тесты
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
-  (`sessions`/`power`/`git`/`projects`), **ruff**, **95 unittest**, **проверка JS**
-  портала/страниц и service worker, actionlint, whitespace, hadolint для всех
-  Dockerfile, buildx; `compat` — macOS; `e2e` — на PR (portal/compose/
+  (`sessions`/`power`/`git`/`projects`/`shared`), **ruff**, **mypy**,
+  **coverage-гейт**, **unittest**, **проверка JS** портала/страниц и service
+  worker, actionlint, whitespace, hadolint для всех Dockerfile, hadolint/
+  buildx; `compat` — macOS; `e2e` — на PR и push в `main` (portal/compose/
   Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
   (защита API без входа, логин, `/api/sessions`, CSRF 403/200, `/api/projects`).
 - `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
-- `dependabot`: обновления GitHub Actions и Python-зависимостей.
+- `dependabot`: GitHub Actions, pip (`requirements-ci.txt`), npm (`tests/e2e`),
+  docker и docker-compose.
 - Release: `VERSION`, семвер-теги `vX.Y.Z` у образов, SBOM+provenance (buildx),
   GitHub Actions запинены по SHA (Dependabot обновляет).
-- Локально: `make test` и `python3 -m unittest discover -s tests -v` (95).
+- Локально: `make test` и `python3 -m unittest discover -s tests -v`.
 - Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
   e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
@@ -947,24 +949,30 @@ make purge            # то же + удалить каталог репозит
   подключаются к приложениям и CLI; как и другие env, видны в `docker inspect`;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
 - сети: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
-  `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
-  агенты не видят Authelia/files/desktop напрямую;
+  `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power+docker-proxy);
+  агенты не видят Authelia/files/desktop/power напрямую;
 - общий `localhost`: shell, DSH, Hermes, VS Code, браузер и CDP-мост подключены
   к `agent-net`; веб-страницы браузера поэтому могут обращаться к внутренним
   портам пода (DSH, Hermes, VS Code, dev-серверы). Не размещай в поде сервисы,
   которые нельзя показывать браузеру;
 - `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
-  containers/start/stop/images/networks/volumes; без exec/build/swarm/system);
-  монтирует только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro) и
-  `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
+  containers/images/networks/volumes + POST; без exec/build/swarm/system/auth/
+  secrets). Это нужно для env apply и backup, поэтому RCE в power всё ещё даёт
+  разрешённые Docker-операции — остаточный риск описан в [SECURITY.md](SECURITY.md);
+  код и скрипты в репозитории смонтированы ro, rw оставлен для `.env`,
+  `.env.global`, `.env-apply.log`, `tools.conf`, `authelia/`, `portal/` и
+  `backups/`; API закрыт Authelia;
 - VS Code работает от root в общем `HOME` и с `--without-connection-token`
   (вход даёт Caddy/Authelia); его настройки лежат в `codehome`, а `/workspace`
   доступен и GUI/uid 1000 через ACL;
-- мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
-  требуют заголовок `X-Agentport: 1` (CSRF); cookie Authelia — `SameSite=Lax`;
+- Caddy удаляет входящие `Remote-*` до `forward_auth`; мутирующие API
+  (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+  требуют `X-Agentport: 1` (CSRF) и проверяют `Origin`/`Sec-Fetch-Site`;
+  cookie Authelia — `SameSite=Lax`;
   rate limit 60/мин (power/git/projects) и 300/мин (sessions) на пользователя/IP,
   HTTP-таймаут 15s, превышение — 429;
-  аудит действий — `/var/log/agentport-audit.log` (`docker compose exec power cat …`);
+  аудит действий — `/var/log/agentport/audit.log` в volume `auditlog`
+  (`docker compose exec power cat /var/log/agentport/audit.log`);
 - секреты (`.env`, `authelia/`) не коммитятся; `.env` — `600`; бэкапы — `umask 077`, 600;
 - Caddy ограничивает тело запросов (25 МБ); проекты: `projects/api.py` (порт 8095),
   клон использует git-креды shell, slug валидируется, удаление необратимо;
@@ -1043,6 +1051,10 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 Файлы получают расширение `.tgz.enc`. Пароль храни отдельно от бэкапа.
 Без пароля restore зашифрованных файлов откажется работать.
+
+Каждый бэкап содержит `SHA256SUMS`; `restore.sh` проверяет контрольные суммы
+до остановки контейнеров и восстановления. Для копии не на тот же диск задай
+`BACKUP_DIR=/mnt/...` — каталог назначения поддерживается и в `backup.sh`.
 
 База Authelia (2FA) живёт в named volume `authelia_data` (`/data/db.sqlite3`)
 и бэкапится **консистентно** через `sqlite3 .backup` в `authelia-db.sqlite`

@@ -8,7 +8,8 @@
    shell, power, dsh, files, hermes, desktop, browser, browser-cdp и якорь
    сети `agent-net`; volume'ы `agenthome`, `workspace`, `caddy_data`,
    `desktop_home`, `browserhome`, `codehome` (старые `dshhome`/`hermeshome`
-   остаются для миграции), `tmuxrun`.
+   остаются для миграции), `tmuxrun`, `auditlog` (общий журнал действий
+   power/git/projects/sessions).
 3. **Вход** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
    Сети: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
    `net_auth` (internal), `net_power` (internal). Агентские контейнеры
@@ -26,6 +27,7 @@
    `/notifications.html`, `/network.html`, `/docker.html`, `/ops.html`;
    общий `app.css`. Обслуживание идёт через `power` API (`/api/power/*`),
    сессии и Web Push — через `shell` API (`/api/sessions/*`, `/api/push/*`).
+   Общие проверки Origin/CSRF и запись аудита вынесены в `shared/agentport_http.py`.
 6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
    CDP), DSH, Hermes, VS Code.
 7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`
