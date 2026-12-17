@@ -433,6 +433,15 @@ class PowerEnvTest(unittest.TestCase):
             self.api._restart_later("cid123")
         self.assertEqual(calls, ["/containers/cid123/restart?t=10"])
 
+    def test_health_payload(self):
+        with mock.patch.object(self.api, "docker_proxy_reachable", return_value=True), \
+                mock.patch.object(self.api, "_disk_usage",
+                                  return_value={"total": 100, "used": 50, "free": 50, "percent": 50}):
+            payload = self.api.health_payload()
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["docker"])
+        self.assertEqual(payload["disk"]["percent"], 50)
+
     def test_demux_logs(self):
         def frame(stream, data):
             return bytes([stream]) + b"\x00\x00\x00" + len(data).to_bytes(4, "big") + data

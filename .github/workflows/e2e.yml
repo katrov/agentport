@@ -15,7 +15,28 @@ on:
       - "projects/**"
       - "tests/e2e/**"
       - "scripts/**"
+      - "agentport_http.py"
+      - "Dockerfile"
       - ".github/workflows/e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "portal/**"
+      - "compose.yaml"
+      - "compose.public.yaml"
+      - "compose.localhost.yaml"
+      - "Caddyfile"
+      - "Caddyfile.localhost"
+      - "sessions/**"
+      - "power/**"
+      - "git/**"
+      - "projects/**"
+      - "tests/e2e/**"
+      - "scripts/**"
+      - "agentport_http.py"
+      - ".github/workflows/e2e.yml"
+      - "Dockerfile"
+      - "desktop/**"
   workflow_dispatch:
   schedule:
     - cron: "0 5 * * 1"

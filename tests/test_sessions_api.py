@@ -25,13 +25,14 @@ class SessionsApiTest(unittest.TestCase):
         os.environ["AGENTPORT_CLIPBOARD"] = os.path.join(cls.tmp.name, "clipboard.txt")
         os.environ["AGENTPORT_VAPID"] = os.path.join(cls.tmp.name, "vapid.json")
         os.environ["AGENTPORT_PUSH_SUBS"] = os.path.join(cls.tmp.name, "push-subs.json")
+        os.environ["AGENTPORT_AUDIT_LOG"] = os.path.join(cls.tmp.name, "audit.log")
         cls.api = load_module("sessions_api", "sessions/api.py")
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
         for key in ("AGENTPORT_STATE", "AGENTPORT_CLIPBOARD",
-                    "AGENTPORT_VAPID", "AGENTPORT_PUSH_SUBS"):
+                    "AGENTPORT_VAPID", "AGENTPORT_PUSH_SUBS", "AGENTPORT_AUDIT_LOG"):
             os.environ.pop(key, None)
 
     def setUp(self):
@@ -63,7 +64,7 @@ class SessionsApiTest(unittest.TestCase):
              mock.patch.object(self.api, "restore_layout", return_value=False), \
              mock.patch.object(self.api, "running_sessions", return_value=[]), \
              mock.patch.object(self.api, "start_session",
-                               side_effect=lambda name, resume=False: calls.append((name, resume))), \
+                               side_effect=lambda name, resume=False, **kwargs: calls.append((name, resume))), \
              mock.patch.object(self.api, "_persist_running", return_value=None):
             self.api.restore_sessions()
         self.assertEqual(calls, [("claude", True), ("cursor-agent", True)])

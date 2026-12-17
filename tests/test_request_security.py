@@ -1,6 +1,9 @@
 import importlib.util
+import os
 import pathlib
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -20,6 +23,16 @@ class RequestSecurityTest(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             for header in ("Remote-User", "Remote-Groups", "Remote-Name", "Remote-Email"):
                 self.assertIn("request_header -" + header, text, name)
+
+    def test_shared_audit_writes_to_configured_file(self):
+        import agentport_http
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "audit.log")
+            with mock.patch.object(agentport_http, "AUDIT_LOG", path):
+                line = agentport_http.audit("test.action", "key=value", user="alice")
+            self.assertIn("user=alice action=test.action key=value", line)
+            self.assertIn("user=alice action=test.action key=value",
+                          pathlib.Path(path).read_text(encoding="utf-8"))
 
     def test_origin_checks_in_all_apis(self):
         for rel in ("power/api.py", "sessions/api.py", "git/api.py", "projects/api.py"):

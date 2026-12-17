@@ -64,6 +64,7 @@ done
 FILES=()
 for f in compose.yaml compose.ssh.yaml compose.public.yaml compose.localhost.yaml \
          Caddyfile Caddyfile.localhost portal authelia tools.conf tmux.conf \
+         agentport_http.py \
          Dockerfile desktop dsh sessions hermes-web auth-proxy scripts ssh/sshd_config \
          .env .env.global; do
   [ -e "$f" ] && FILES+=("$f")
@@ -85,6 +86,19 @@ if [ "${#FILES[@]}" -gt 0 ] && [ -z "$ONLY" ]; then
   fi
   echo "  config: ${#FILES[@]} entries"
 fi
+
+# Контрольные суммы всех файлов бэкапа: restore проверяет их до восстановления.
+(
+  cd "$OUT"
+  files=()
+  for f in *; do
+    [ -f "$f" ] && [ "$f" != "SHA256SUMS" ] && files+=("$f")
+  done
+  if [ "${#files[@]}" -gt 0 ]; then
+    agentport_sha256 "${files[@]}" > SHA256SUMS
+    chmod 600 SHA256SUMS
+  fi
+)
 
 # ротация: оставляем KEEP последних бэкапов
 ls -1dt "$DEST_ROOT"/*/ 2>/dev/null | tail -n +$((KEEP + 1)) | agentport_xargs_r rm -rf

@@ -50,6 +50,7 @@ theme-preview/
 .DS_Store
 *.swp
 .pytest_cache/
+.coverage
 node_modules/
 .venv/
 venv/
