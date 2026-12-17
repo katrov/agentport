@@ -1232,13 +1232,37 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     document.querySelectorAll(".ws-tool").forEach((row) => {
       const item = row.querySelector(".ws-item");
       const missing = item && item.dataset.missing === "1";
-      row.hidden = !!missing;
+      const hidden = wsHiddenTools.has(row.dataset.tool);
+      row.hidden = !!missing || !!hidden;
+    });
+    document.querySelectorAll(".ws-group").forEach((group) => {
+      const rows = group.querySelectorAll(".ws-tool");
+      if (!rows.length) return;
+      group.hidden = !Array.from(rows).some((row) => !row.hidden);
     });
   }
 
   const WS_ORDER_KEY = "agentport:ws-order";
+  const WS_HIDDEN_KEY = "agentport:ws-hidden-tools";
   let cliOrder = cliTools.map((t) => t[0]);
   let appOrder = guiAppsAll.map((a) => a[0]);
+  let wsHiddenTools = new Set();
+
+  function loadHiddenTools() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WS_HIDDEN_KEY) || "[]");
+      if (Array.isArray(saved)) {
+        wsHiddenTools = new Set(saved.filter((key) => typeof key === "string" && wsTools.has(key)));
+      }
+    } catch (e) {
+      wsHiddenTools = new Set();
+    }
+  }
+  function saveHiddenTools() {
+    try {
+      localStorage.setItem(WS_HIDDEN_KEY, JSON.stringify([...wsHiddenTools]));
+    } catch (e) { /* ignore */ }
+  }
 
   function loadOrder() {
     try {
@@ -1257,6 +1281,74 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     try { localStorage.setItem(WS_ORDER_KEY, JSON.stringify({cli: cliOrder, app: appOrder})); } catch (e) { /* ignore */ }
   }
   loadOrder();
+  loadHiddenTools();
+
+  function renderSidebarSettingsList(modal) {
+    const box = modal.querySelector(".ws-hide-list");
+    if (!box) return;
+    box.replaceChildren();
+    const groups = [
+      ["ТЕРМИНАЛ", cliTools.map((t) => ["cli:" + t[0], t[1]])],
+      ["ПРИЛОЖЕНИЯ", guiApps.map((a) => ["app:" + a[0], a[1]])]
+    ];
+    groups.forEach(([title, items]) => {
+      const heading = document.createElement("div");
+      heading.className = "ws-hide-group";
+      heading.textContent = title;
+      box.appendChild(heading);
+      items.forEach(([key, name]) => {
+        const label = document.createElement("label");
+        label.className = "ws-hide-item";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = wsHiddenTools.has(key);
+        input.addEventListener("change", () => {
+          if (input.checked) wsHiddenTools.add(key);
+          else wsHiddenTools.delete(key);
+          saveHiddenTools();
+          filterWorkspace();
+        });
+        const span = document.createElement("span");
+        span.textContent = name;
+        label.append(input, span);
+        box.appendChild(label);
+      });
+    });
+  }
+
+  function wsShowSidebarSettings() {
+    let modal = document.getElementById("ws-side-settings-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "ws-side-settings-modal";
+      modal.className = "ws-modal";
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="ws-modal__box ws-project-box">' +
+        '<button class="ws-project-close" type="button" title="Закрыть">×</button>' +
+        '<div class="ws-project-head"><div class="ws-project-heading"><h3>Настройки сайдбара</h3>' +
+        '<p class="ws-project-hint">Отметь инструменты, которые нужно скрыть. Настройка хранится в этом браузере.</p></div></div>' +
+        '<div class="ws-hide-list"></div>' +
+        '<div class="ws-project-foot"><span class="ws-project-note">Скрытые инструменты можно вернуть в любой момент.</span>' +
+        '<button class="ws-btn" type="button" data-action="show-all">Показать все</button>' +
+        '<button class="ws-btn" type="button" data-action="close">Закрыть</button></div>' +
+        '</div>';
+      modal.querySelector(".ws-project-close").addEventListener("click", () => { modal.hidden = true; });
+      modal.querySelector('[data-action="close"]').addEventListener("click", () => { modal.hidden = true; });
+      modal.querySelector('[data-action="show-all"]').addEventListener("click", () => {
+        wsHiddenTools.clear();
+        saveHiddenTools();
+        filterWorkspace();
+        renderSidebarSettingsList(modal);
+      });
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) modal.hidden = true;
+      });
+      document.body.appendChild(modal);
+    }
+    renderSidebarSettingsList(modal);
+    modal.hidden = false;
+  }
 
   function wsMissingReqs(tool) {
     if (!tool || tool.kind !== "cli") return null;
@@ -1732,6 +1824,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (event.target === projectModal) projectModal.hidden = true;
     });
   }
+  const sideSettingsBtn = document.getElementById("ws-side-settings");
+  if (sideSettingsBtn) sideSettingsBtn.addEventListener("click", wsShowSidebarSettings);
   buildWorkspace();
   wsLayoutButtons();
   const savedCollapse = localStorage.getItem(WS_COLLAPSE_KEY);

@@ -110,6 +110,16 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("body.ws-hidden #workspace-view { padding-left: 14px; }", css)
         self.assertIn("body.ws-hidden .ws-side:hover", css)
 
+    def test_sidebar_hidden_tools_settings(self):
+        html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="ws-side-settings"', html)
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("WS_HIDDEN_KEY", js)
+        self.assertIn("wsShowSidebarSettings", js)
+        self.assertIn("ws-hidden-tools", js)
+        css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
+        self.assertIn(".ws-side-settings", css)
+
     def test_git_ssh_not_in_sidebar(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertIn('["УПРАВЛЕНИЕ", ["app:controls", "app:projects"]]', js)
