@@ -49,12 +49,16 @@ if [ "$(get cursor-agent)" = "1" ]; then
     arm64) A=arm64 ;;
     *)     A=x64 ;;
   esac
-  V="${CURSOR_VERSION:-2026.04.08-a41fba1}"
+  V="${CURSOR_VERSION:-2026.12.15-99da7c2}"
   mkdir -p /opt/cursor-agent
   # Ставим напрямую в /opt, а не в /root: в рантайме /root перекрывается
   # volume agenthome, и установленные туда бинарники пропадают.
-  if ! curl -fsSL "https://downloads.cursor.com/lab/${V}/linux/${A}/agent-cli-package.tar.gz" \
-      | tar xzf - -C /opt/cursor-agent --strip-components=1; then
+  rm -f /opt/cursor-agent/.agentport-version
+  if curl -fsSL "https://downloads.cursor.com/lab/${V}/linux/${A}/agent-cli-package.tar.gz" \
+      | tar xzf - -C /opt/cursor-agent --strip-components=1 \
+      && [ -x /opt/cursor-agent/cursor-agent ]; then
+    printf '%s\n' "$V" > /opt/cursor-agent/.agentport-version
+  else
     echo "WARN: cursor-agent download failed" >&2
   fi
   chmod +x /opt/cursor-agent/cursor-agent 2>/dev/null || true
@@ -116,27 +120,10 @@ fi
 mv /root/.local/bin/* /usr/local/bin/ 2>/dev/null || true
 
 # Cursor CLI кладёт версии в /root, который в рантайме перекрывается volume.
-# Ставим обёртку, выбирающую последнюю реально установленную версию, чтобы
-# команда не ломалась после обновления образа со старым volume agenthome.
+# Wrapper выбирает самую новую версию между образом и volume; исходник лежит
+# в bin/cursor-agent-wrapper и тестируется отдельно.
 if [ "$(get cursor-agent)" = "1" ]; then
-  cat > /usr/local/bin/cursor-agent <<'CURSOR_CMD'
-#!/bin/sh
-versions=/root/.local/share/cursor-agent/versions
-if [ -d "$versions" ]; then
-  for v in $(ls -1 "$versions" 2>/dev/null | grep -v '^\.' | sort -Vr); do
-    bin="$versions/$v/cursor-agent"
-    if [ -x "$bin" ]; then
-      exec "$bin" "$@"
-    fi
-  done
-fi
-if [ -x /opt/cursor-agent/cursor-agent ]; then
-  exec /opt/cursor-agent/cursor-agent "$@"
-fi
-echo "cursor-agent: installed binary not found" >&2
-exit 127
-CURSOR_CMD
-  chmod +x /usr/local/bin/cursor-agent
+  install -m 0755 /opt/agentport/cursor-agent-wrapper /usr/local/bin/cursor-agent
   ln -sf /usr/local/bin/cursor-agent /usr/local/bin/agent
 fi
 

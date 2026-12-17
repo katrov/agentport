@@ -14,34 +14,16 @@ if [ -f /etc/agentport/shell/workspace-CLAUDE.md ] && [ ! -e /workspace/CLAUDE.m
   chmod 644 /workspace/CLAUDE.md
 fi
 
-# Cursor CLI ставится в /root (volume agenthome), а symlink в образе может
-# указывать на новую версию, которой в volume ещё нет. Находим последнюю
-# реально установленную версию и чиним только битые/отсутствующие ссылки.
+# Cursor CLI из официального installer живёт в ~/.local/bin (volume agenthome).
+# Эти ссылки раньше перекрывали wrapper из образа по PATH; направляем их на
+# каноническую команду, а выбор версии делает /usr/local/bin/cursor-agent.
 setup_cursor_agent() {
-  _versions=/root/.local/share/cursor-agent/versions
-  [ -d "$_versions" ] || return 0
-  _bin=""
-  _list="$(ls -1 "$_versions" 2>/dev/null | grep -v '^\.' | sort -Vr || true)"
-  for _v in $_list; do
-    _candidate="$_versions/$_v/cursor-agent"
-    if [ -x "$_candidate" ]; then
-      _bin="$_candidate"
-      break
-    fi
-  done
-  [ -n "$_bin" ] || return 0
-  for _dir in /root/.local/bin /usr/local/bin; do
-    for _name in cursor-agent agent; do
-      _path="$_dir/$_name"
-      if [ -L "$_path" ] && [ ! -x "$_path" ]; then
-        ln -sfn "$_bin" "$_path" 2>/dev/null || true
-      fi
-    done
-  done
+  _wrapper=/usr/local/bin/cursor-agent
+  [ -x "$_wrapper" ] || return 0
   for _name in cursor-agent agent; do
-    _path="/usr/local/bin/$_name"
-    if [ ! -e "$_path" ] && [ ! -L "$_path" ]; then
-      ln -s "$_bin" "$_path" 2>/dev/null || true
+    _path="/root/.local/bin/$_name"
+    if [ -e "$_path" ] || [ -L "$_path" ]; then
+      ln -sfn "$_wrapper" "$_path" 2>/dev/null || true
     fi
   done
 }

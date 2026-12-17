@@ -1,0 +1,45 @@
+#!/bin/sh
+# Канонический Cursor Agent CLI для agentport.
+#
+# Cursor CLI может лежать в двух местах:
+#   /opt/cursor-agent                              — версия, закреплённая в образе;
+#   ~/.local/share/cursor-agent/versions/<version> — старые установки из
+#     agenthome (официальный installer) и версии после `agent update`.
+#
+# Раньше первым проверялся ~/.local, поэтому старая копия в volume
+# перекрывала новую версию из образа даже после пересборки. Теперь выбираем
+# самую новую из установленных версий; версия образа записывается при сборке.
+set -eu
+
+opt_dir="${CURSOR_OPT_DIR:-/opt/cursor-agent}"
+versions_dir="${CURSOR_VERSIONS_DIR:-/root/.local/share/cursor-agent/versions}"
+
+opt_version=""
+if [ -r "$opt_dir/.agentport-version" ]; then
+  opt_version="$(sed -n '1p' "$opt_dir/.agentport-version" 2>/dev/null || true)"
+fi
+
+best="$({
+  if [ -n "$opt_version" ] && [ -x "$opt_dir/cursor-agent" ]; then
+    printf '%s|%s\n' "$opt_version" "$opt_dir/cursor-agent"
+  fi
+  if [ -d "$versions_dir" ]; then
+    for dir in "$versions_dir"/*; do
+      [ -d "$dir" ] || continue
+      v="${dir##*/}"
+      case "$v" in
+        .*) continue ;;
+      esac
+      bin="$dir/cursor-agent"
+      [ -x "$bin" ] || continue
+      printf '%s|%s\n' "$v" "$bin"
+    done
+  fi
+} | sort -sVr | head -n 1)"
+
+if [ -z "$best" ]; then
+  echo "cursor-agent: installed binary not found" >&2
+  exit 127
+fi
+
+exec "${best#*|}" "$@"

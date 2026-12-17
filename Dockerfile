@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     HOME=/root \
-    PATH="/root/.local/bin:${PATH}" \
+    PATH="/usr/local/bin:/root/.local/bin:${PATH}" \
     OPENVSCODE_SERVER_ROOT=/opt/openvscode-server
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -112,6 +112,7 @@ RUN chmod +x /usr/local/bin/agentport
 COPY tools.conf* /opt/agentport/
 RUN [ -f /opt/agentport/tools.conf ] || cp /opt/agentport/tools.conf.example /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
+COPY bin/cursor-agent-wrapper /opt/agentport/cursor-agent-wrapper
 COPY scripts/lib /opt/agentport/lib
 COPY glm /usr/local/bin/glm
 RUN chmod +x /opt/agentport/install-agents.sh
@@ -132,7 +133,7 @@ EXPOSE 7681
 # shell: все выбранные агенты, БЕЗ hermes
 FROM base AS shell
 ARG TARGETARCH
-ARG CURSOR_VERSION=2026.04.08-a41fba1
+ARG CURSOR_VERSION=2026.12.15-99da7c2
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/root/.cache/uv \

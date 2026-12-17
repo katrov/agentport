@@ -71,7 +71,7 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 ## Качество и тесты
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
-  (`sessions`/`power`/`git`/`projects`), **ruff**, **86 unittest**, **проверка JS**
+  (`sessions`/`power`/`git`/`projects`), **ruff**, **94 unittest**, **проверка JS**
   портала/страниц и service worker, actionlint, whitespace, hadolint для всех
   Dockerfile, buildx; `compat` — macOS; `e2e` — на PR (portal/compose/
   Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
@@ -80,7 +80,7 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
 - Release: `VERSION`, семвер-теги `vX.Y.Z` у образов, SBOM+provenance (buildx),
   GitHub Actions запинены по SHA (Dependabot обновляет).
-- Локально: `make test` и `python3 -m unittest discover -s tests -v` (86).
+- Локально: `make test` и `python3 -m unittest discover -s tests -v` (94).
 - Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
   e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
@@ -1056,7 +1056,7 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | Claude Code | `claude setup-token` — открыть URL и вставить код |
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
-| Cursor Agent | `cursor-agent login` — открыть ссылку, CLI ждёт |
+| Cursor Agent | `agent login` (legacy `cursor-agent login`) — открыть ссылку, CLI ждёт; или `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
@@ -1066,6 +1066,13 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | GigaChat | `GIGACHAT_CREDENTIALS` (Authorization Key) в `.env` / `/env.html`; модель `GigaChat-2`; сертификат Минцифры уже в образе |
 
 Токены сохраняются в `/root` (volume `agenthome`).
+
+Cursor Agent — это **Cursor CLI** (пакет `agent-cli-runtime`, команды `agent` и
+`cursor-agent`), а не Cursor IDE и не команда `cursor`. В контейнере он
+использует файловое хранилище (`AGENT_CLI_CREDENTIAL_STORE=file`), токены
+лежат в `~/.config/cursor/auth.json`. Старые копии из
+`~/.local/share/cursor-agent/versions` и `~/.local/bin` больше не перекрывают
+версию из образа: wrapper выбирает самую новую из установленных.
 
 ### SSH и Git CLI
 
@@ -1363,6 +1370,7 @@ agentport watch                                 # SSE-поток статусо�
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
+- **Cursor Agent сразу выходит в shell** — это Cursor CLI (`agent`/`cursor-agent`), а не Cursor IDE. Выполни `agent login` (ссылка откроется в общем браузере) или задай `CURSOR_API_KEY`; проверь `agent about` и `which -a cursor-agent`. Старые копии из `~/.local/bin` и `~/.local/share/cursor-agent/versions` больше не перекрывают версию из образа.
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в workspace; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.

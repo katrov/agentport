@@ -78,13 +78,26 @@ case "$tool" in
     hint="Если инструмент завершился с ошибкой — см. вывод выше."
     case "$tool" in
       cursor-agent)
+        # Cursor CLI — отдельный бинарник Cursor, а не Cursor IDE. Берём
+        # канонический wrapper образа: старые копии в ~/.local/bin не должны
+        # перекрывать версию, закреплённую в образе.
+        cursor_bin=/usr/local/bin/cursor-agent
+        [ -x "$cursor_bin" ] || cursor_bin=cursor-agent
         auth_file="${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json"
-        if [ -z "${CURSOR_API_KEY:-}" ] && [ ! -s "$auth_file" ]; then
+        legacy_auth="$HOME/.cursor/auth.json"
+        has_auth() {
+          [ -s "$1" ] && grep -qE '"(accessToken|refreshToken|apiKey)"[[:space:]]*:[[:space:]]*"[^"]+"' "$1" 2>/dev/null
+        }
+        run_cmd="AGENT_CLI_CREDENTIAL_STORE=file $cursor_bin"
+        if [ -z "${CURSOR_API_KEY:-}" ] && [ -z "${CURSOR_AUTH_TOKEN:-}" ] \
+            && [ -z "${CURSOR_API_KEY_FILE:-}" ] \
+            && ! has_auth "$auth_file" && ! has_auth "$legacy_auth"; then
           # Сразу логин: ссылка откроется в общем браузере (xdg-open), после
-          # входа запустится сам агент.
-          run_cmd="cursor-agent login && cursor-agent"
+          # входа запустится сам агент. Файловое хранилище нужно в контейнере
+          # без D-Bus/Secret Service.
+          run_cmd="AGENT_CLI_CREDENTIAL_STORE=file $cursor_bin login && $run_cmd"
         fi
-        hint="Для входа в Cursor выполните agent login или задайте CURSOR_API_KEY."
+        hint="Для входа в Cursor CLI выполните agent login или задайте CURSOR_API_KEY."
         ;;
       claude) hint="Для входа выполните claude /login или задайте ANTHROPIC_API_KEY." ;;
       gigachat) hint="Нужен GIGACHAT_CREDENTIALS — Управление → Переменные окружения." ;;
