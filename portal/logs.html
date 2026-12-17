@@ -87,6 +87,7 @@
     <select id="container" aria-label="Контейнер"><option value="">Загрузка контейнеров…</option></select>
     <button class="btn btn--accent" id="load" type="button">Подгрузить</button>
     <button class="btn" id="refresh" type="button">Обновить</button>
+    <button class="btn" id="download" type="button">Скачать</button>
   </div>
   <div class="log-box" id="log-box">
     <pre id="log-text"><span class="empty">Выбери контейнер, чтобы посмотреть его логи.</span></pre>
@@ -161,6 +162,20 @@
   $("refresh").addEventListener("click", async () => {
     await loadContainers();
     if (sel.value) loadLogs();
+  });
+  $("download").addEventListener("click", () => {
+    const service = sel.value;
+    if (!service) return;
+    const blob = new Blob([$("log-text").textContent || ""],
+      {type: "text/plain;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "agentport-" + service + "-logs.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   loadContainers();

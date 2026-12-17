@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Быстрые операции — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--danger{background:#6e2f2f}
+  .btn--ghost{background:#3a3a42}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:18px 0}
+  .op{background:#2b2b31;border:3px solid var(--line);border-radius:4px;padding:13px 15px;box-shadow:5px 5px 0 rgba(0,0,0,.3)}
+  .op__title{font-family:var(--font);font-size:.95rem;margin:0 0 4px}
+  .op__hint{color:var(--muted);font-size:.78rem;margin:0 0 10px;line-height:1.45}
+  .links{display:flex;flex-wrap:wrap;gap:8px}
+  .links .btn{font-size:.74rem;padding:6px 10px}
+  .result{background:#2b2b31;border:3px solid var(--line);border-radius:4px;padding:12px 14px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);margin-top:14px;font-size:.85rem;color:var(--muted)}
+  .result[hidden]{display:none}
+  .result strong{color:var(--ink)}
+  .note{color:var(--muted);font-size:.8rem;line-height:1.55;margin-top:16px}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Быстрые операции</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Частые действия обслуживания: восстановление сессий, перезапуск Caddy и shell, быстрые переходы.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+    <div class="op">
+      <h2 class="op__title">Сессии</h2>
+      <p class="op__hint">Восстановить сохранённые tmux-сессии и агентов с resume-командами.</p>
+      <button class="btn" id="restore" type="button">Восстановить сессии</button>
+    </div>
+    <div class="op">
+      <h2 class="op__title">Caddy</h2>
+      <p class="op__hint">Перезапустить фронтовой прокси. Портал будет недоступен несколько секунд.</p>
+      <button class="btn btn--danger" id="restart-caddy" type="button">Перезапустить Caddy</button>
+    </div>
+    <div class="op">
+      <h2 class="op__title">Shell</h2>
+      <p class="op__hint">Перезапустить контейнер агентов. Активные сессии будут прерваны и затем восстановлены из сохранения.</p>
+      <button class="btn btn--danger" id="restart-shell" type="button">Перезапустить shell</button>
+    </div>
+  </div>
+
+  <div class="result" id="result" hidden></div>
+
+  <div class="op">
+    <h2 class="op__title">Перейти</h2>
+    <p class="op__hint">Диагностика, логи, сессии, бэкапы и остальные страницы обслуживания.</p>
+    <div class="links">
+      <a class="btn btn--ghost" href="/diagnostics.html">Диагностика</a>
+      <a class="btn btn--ghost" href="/logs.html">Логи контейнеров</a>
+      <a class="btn btn--ghost" href="/sessions.html">Сессии</a>
+      <a class="btn btn--ghost" href="/backups.html">Бэкапы</a>
+      <a class="btn btn--ghost" href="/services.html">Сервисы</a>
+      <a class="btn btn--ghost" href="/2fa.html">2FA</a>
+    </div>
+  </div>
+
+  <p class="note">
+    Перезапуск Caddy и shell выполняется через Docker API; shell автоматически
+    поднимает сохранённые сессии через entrypoint. Если страница стала недоступна —
+    подожди несколько секунд и обнови.
+  </p>
+</main>
+<footer>agentport · обслуживание</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function showResult(title, detail) {
+    const box = $("result");
+    box.replaceChildren();
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    const span = document.createElement("span");
+    span.textContent = detail ? " · " + detail : "";
+    box.append(strong, span);
+    box.hidden = false;
+  }
+
+  async function run(btn, fn) {
+    btn.disabled = true;
+    try {
+      await fn();
+    } catch (e) {
+      /* ошибка уже показана снекбаром */
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("restore").addEventListener("click", async () => {
+    if (!(await confirmRestore())) return;
+    run($("restore"), async () => {
+      const res = await agentportApi("/api/sessions/restore", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        agentportSnackbar(data.message || "Не удалось восстановить сессии", true);
+        return;
+      }
+      const data = await res.json();
+      showResult("Сессии восстановлены", "активных: " + ((data.sessions || []).length));
+      agentportSnackbar("Сессии восстановлены");
+    });
+  });
+
+  async function confirmRestore() {
+    return agentportConfirm("Восстановить tmux-сессии и агентов из сохранения?", { confirmLabel: "Восстановить" });
+  }
+
+  async function restart(service, btn) {
+    const ok = await agentportConfirm("Перезапустить " + service + "?", { danger: true, confirmLabel: "Перезапустить" });
+    if (!ok) return;
+    run(btn, async () => {
+      const res = await agentportApi("/api/power/restart?service=" + encodeURIComponent(service), {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось перезапустить " + service, true);
+        return;
+      }
+      showResult("Перезапуск запущен", service + ". Подожди несколько секунд и обнови страницу.");
+      agentportSnackbar(service + " перезапускается");
+    });
+  }
+
+  $("restart-caddy").addEventListener("click", (e) => restart("caddy", e.currentTarget));
+  $("restart-shell").addEventListener("click", (e) => restart("shell", e.currentTarget));
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>

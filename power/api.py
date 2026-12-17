@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, quote, urlparse
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
 ALLOWED = {"desktop", "browser", "dsh", "hermes"}
+RESTART_SERVICES = {"caddy", "shell"}
 # browser-cdp делит network namespace с browser: стартует после него и
 # останавливается вместе с ним, поэтому отдельно в white-list не нужен.
 SERVICE_COMPANIONS = {"browser": ("browser-cdp",)}
@@ -1169,6 +1170,15 @@ def sleep_services(only=None):
     return {svc: stop_service(svc) for svc in targets}
 
 
+def _restart_later(cid):
+    time.sleep(1)
+    if not docker_post(f"/containers/{cid}/restart?t=10"):
+        # На случай, если прокси не разрешает restart, делаем stop+start.
+        docker_post(f"/containers/{cid}/stop?t=10")
+        time.sleep(2)
+        docker_post(f"/containers/{cid}/start")
+
+
 def scheduler():
     if not SLEEP_AT:
         return
@@ -1399,6 +1409,19 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         service = (q.get("service") or [""])[0]
         action = (q.get("action") or [""])[0]
+
+        if path == "/restart":
+            if service not in RESTART_SERVICES:
+                self._send({"ok": False, "error": "bad service"}, 400)
+                return
+            cid = container_id(service)
+            if cid is None:
+                self._send({"ok": False, "error": "container not found"}, 404)
+                return
+            self._audit("restart", f"service={service}")
+            threading.Thread(target=_restart_later, args=(cid,), daemon=True).start()
+            self._send({"ok": True, "service": service, "restarting": True})
+            return
 
         if path == "/backups":
             self._audit("backup.start")

@@ -425,6 +425,14 @@ class PowerEnvTest(unittest.TestCase):
         self.assertEqual(result["space_reclaimed"], 1024)
         self.assertEqual(result["deleted"], 1)
 
+    def test_restart_later_uses_docker_restart(self):
+        calls = []
+        with mock.patch.object(self.api.time, "sleep"), \
+                mock.patch.object(self.api, "docker_post",
+                                  side_effect=lambda path: calls.append(path) or True):
+            self.api._restart_later("cid123")
+        self.assertEqual(calls, ["/containers/cid123/restart?t=10"])
+
     def test_demux_logs(self):
         def frame(stream, data):
             return bytes([stream]) + b"\x00\x00\x00" + len(data).to_bytes(4, "big") + data
