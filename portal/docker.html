@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Docker и диск — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--danger{background:#6e2f2f}
+  .btn--ghost{background:#3a3a42}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar__state{color:var(--muted);font-size:.82rem;margin-left:auto}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .card{
+    padding:12px 14px;background:#2b2b31;border:3px solid var(--line);border-radius:4px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);
+  }
+  .card__label{font-family:var(--font);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .card__value{font-family:var(--font);font-size:1.35rem;margin-top:2px;color:var(--accent)}
+  .card__hint{color:var(--muted);font-size:.78rem}
+  .bar{height:10px;background:#232328;border:2px solid var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
+  .bar > i{display:block;height:100%;background:var(--accent)}
+  .bar > i.warn{background:var(--warn)}
+  .bar > i.red{background:var(--red)}
+  h2{font-family:var(--font);font-size:.95rem;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);margin:28px 0 12px;display:flex;align-items:center;gap:10px}
+  h2::after{content:"";flex:1;height:3px;background:var(--line)}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#2b2b31;
+    border:3px solid var(--line);border-radius:4px;padding:9px 12px;box-shadow:5px 5px 0 rgba(0,0,0,.3)}
+  .row__name{font-family:var(--mono);font-size:.76rem;overflow-wrap:anywhere}
+  .row__meta{color:var(--muted);font-size:.78rem;margin-left:auto}
+  .note{color:var(--muted);font-size:.8rem;line-height:1.55;margin-top:16px}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Docker и диск</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Занятое место, контейнеры, образы, тома и сети Docker; очистка неиспользуемых образов.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <button class="btn" id="refresh" type="button">Обновить</button>
+    <button class="btn btn--danger" id="cleanup" type="button">Очистить dangling-образы</button>
+    <span class="toolbar__state" id="state">Загрузка…</span>
+  </div>
+
+  <h2>Диск</h2>
+  <div class="grid" id="disk"></div>
+
+  <h2>Docker</h2>
+  <div class="grid" id="docker"></div>
+
+  <h2>Тома проекта</h2>
+  <div class="list" id="volumes"></div>
+
+  <p class="note">
+    «Размер образов» — сумма размеров тегов, общие слои могут учитываться несколько раз.
+    Очистка удаляет только dangling-образы (без тегов) и не трогает контейнеры, тома и данные.
+  </p>
+</main>
+<footer>agentport · обслуживание</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function sizeText(bytes) {
+    if (bytes == null) return "—";
+    if (!bytes) return "0 Б";
+    const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    let value = bytes;
+    let i = 0;
+    while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+    return (value >= 10 || i === 0 ? value.toFixed(0) : value.toFixed(1)) + " " + units[i];
+  }
+
+  function card(label, value, hint, barPercent) {
+    const el = document.createElement("div");
+    el.className = "card";
+    const l = document.createElement("div");
+    l.className = "card__label";
+    l.textContent = label;
+    const v = document.createElement("div");
+    v.className = "card__value";
+    v.textContent = value;
+    const h = document.createElement("div");
+    h.className = "card__hint";
+    h.textContent = hint || "";
+    el.append(l, v, h);
+    if (barPercent != null) {
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      const fill = document.createElement("i");
+      fill.style.width = Math.min(100, Math.max(0, barPercent)) + "%";
+      fill.className = barPercent >= 90 ? "red" : (barPercent >= 75 ? "warn" : "");
+      bar.appendChild(fill);
+      el.appendChild(bar);
+    }
+    return el;
+  }
+
+  function render(data) {
+    const disk = data.disk || {};
+    const diskEl = $("disk");
+    diskEl.replaceChildren();
+    diskEl.appendChild(card("Диск", disk.total ? disk.percent + "%" : "—",
+      disk.total ? ("занято " + sizeText(disk.used) + " из " + sizeText(disk.total) +
+        " · свободно " + sizeText(disk.free)) : "", disk.percent));
+    const backups = data.backups || {};
+    diskEl.appendChild(card("Бэкапы", sizeText(backups.size),
+      backups.exists ? "в backups/" : "каталога backups нет"));
+
+    const c = data.containers || {};
+    const img = data.images || {};
+    const vol = data.volumes || {};
+    const net = data.networks || {};
+    const dockerEl = $("docker");
+    dockerEl.replaceChildren();
+    dockerEl.appendChild(card("Контейнеры", (c.running || 0) + " / " + (c.total || 0),
+      "проект: " + (c.project_running || 0) + " / " + (c.project || 0)));
+    dockerEl.appendChild(card("Образы", String(img.total || 0),
+      sizeText(img.size) + " · dangling: " + (img.dangling || 0)));
+    dockerEl.appendChild(card("Тома", String(vol.total || 0),
+      vol.size != null ? sizeText(vol.size) : "размер недоступен"));
+    dockerEl.appendChild(card("Сети проекта", String(net.project || 0), ""));
+
+    const volEl = $("volumes");
+    volEl.replaceChildren();
+    (vol.project || []).forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const name = document.createElement("span");
+      name.className = "row__name";
+      name.textContent = item.name;
+      const meta = document.createElement("span");
+      meta.className = "row__meta";
+      meta.textContent = item.size != null ? sizeText(item.size) : "размер недоступен";
+      row.append(name, meta);
+      volEl.appendChild(row);
+    });
+    if (!(vol.project || []).length) {
+      const empty = document.createElement("div");
+      empty.className = "row";
+      empty.textContent = "Тома проекта не найдены";
+      volEl.appendChild(empty);
+    }
+    $("state").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
+  }
+
+  async function load() {
+    try {
+      const res = await agentportApi("/api/power/docker", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      render(data);
+    } catch (e) {
+      $("state").textContent = "Не удалось получить данные: " + e.message;
+    }
+  }
+
+  async function cleanup() {
+    if (!(await agentportConfirm("Очистить dangling-образы Docker? Контейнеры и тома не затрагиваются.",
+      { danger: true, confirmLabel: "Очистить" }))) return;
+    const btn = $("cleanup");
+    btn.disabled = true;
+    try {
+      const res = await agentportApi("/api/power/cleanup?action=images", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось очистить образы", true);
+      } else {
+        agentportSnackbar("Удалено образов: " + (data.deleted || 0) +
+          ", освобождено " + sizeText(data.space_reclaimed || 0));
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      btn.disabled = false;
+      load();
+    }
+  }
+
+  $("refresh").addEventListener("click", load);
+  $("cleanup").addEventListener("click", cleanup);
+  load();
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>

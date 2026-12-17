@@ -21,7 +21,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
@@ -739,6 +739,105 @@ SITE_FIELDS = (
 )
 
 
+def _dir_size(path):
+    total = 0
+    if not os.path.isdir(path):
+        return 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                pass
+    return total
+
+
+def docker_usage_payload():
+    """Сводка использования Docker и диска для обслуживания."""
+    containers = docker_json("/containers/json?all=1") or []
+    project = _project_from_items(containers)
+    project_containers = [
+        item for item in containers
+        if (item.get("Labels") or {}).get("com.docker.compose.project") == project
+    ]
+    images = docker_json("/images/json") or []
+    dangling = 0
+    image_size = 0
+    for image in images:
+        try:
+            image_size += int(image.get("Size") or 0)
+        except (TypeError, ValueError):
+            pass
+        tags = image.get("RepoTags") or []
+        if not tags or all(str(tag).startswith("<none>") for tag in tags):
+            dangling += 1
+
+    volumes_data = docker_json("/volumes") or {}
+    volumes = volumes_data.get("Volumes") if isinstance(volumes_data, dict) else []
+    volumes = volumes or []
+    project_volumes = []
+    volume_size = 0
+    has_volume_size = False
+    for vol in volumes:
+        labels = vol.get("Labels") or {}
+        usage = vol.get("UsageData") or {}
+        size = usage.get("Size") if isinstance(usage, dict) else None
+        if isinstance(size, int):
+            has_volume_size = True
+            volume_size += size
+        if labels.get("com.docker.compose.project") == project:
+            project_volumes.append({
+                "name": vol.get("Name", ""),
+                "size": size if isinstance(size, int) else None,
+            })
+    project_volumes.sort(key=lambda item: item["name"])
+
+    backups_dir = os.path.join(REPO, "backups")
+    return {
+        "disk": _disk_usage(REPO),
+        "containers": {
+            "total": len(containers),
+            "running": sum(1 for item in containers if item.get("State") == "running"),
+            "project": len(project_containers),
+            "project_running": sum(
+                1 for item in project_containers if item.get("State") == "running"),
+        },
+        "images": {
+            "total": len(images),
+            "size": image_size,
+            "dangling": dangling,
+        },
+        "volumes": {
+            "total": len(volumes),
+            "size": volume_size if has_volume_size else None,
+            "project": project_volumes,
+        },
+        "networks": {"project": len(_docker_networks())},
+        "backups": {
+            "path": backups_dir,
+            "exists": os.path.isdir(backups_dir),
+            "size": _dir_size(backups_dir),
+        },
+    }
+
+
+def prune_dangling_images():
+    filters = quote(json.dumps({"dangling": ["true"]}))
+    status, body = docker_request("POST", "/images/prune?filters=" + filters)
+    if status < 200 or status >= 300:
+        error = f"Docker API: HTTP {status}" if status else "Docker API недоступен"
+        return {"ok": False, "error": error}
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = {}
+    return {
+        "ok": True,
+        "space_reclaimed": data.get("SpaceReclaimed", 0),
+        "deleted": len(data.get("ImagesDeleted") or []),
+    }
+
+
 def _site_list(values=None):
     values = values if values is not None else read_env()
     local_http = values.get("LOCAL_HTTP", "0") == "1"
@@ -1190,6 +1289,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/power/network":
             self._send(network_payload())
             return
+        if path == "/api/power/docker":
+            self._send(docker_usage_payload())
+            return
         if path == "/api/power/backups":
             self._send({"ok": True, "backups": list_backups(), "job": backup_job()})
             return
@@ -1301,6 +1403,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/backups":
             self._audit("backup.start")
             self._send(start_backup())
+            return
+
+        if path == "/cleanup":
+            action = (q.get("action") or [""])[0]
+            if action != "images":
+                self._send({"ok": False, "error": "unknown action"}, 400)
+                return
+            self._audit("cleanup", "images")
+            self._send(prune_dangling_images())
             return
 
         if path == "/sleep":

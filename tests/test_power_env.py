@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import pathlib
 import shutil
@@ -379,6 +380,50 @@ class PowerEnvTest(unittest.TestCase):
         self.assertIsNotNone(days)
         self.assertGreater(days, 0)
         self.assertIn("2027-12-17", expires)
+
+    def test_docker_usage_payload(self):
+        containers = [{
+            "State": "running",
+            "Labels": {"com.docker.compose.project": self.api.PROJECT,
+                       "com.docker.compose.service": "shell"},
+        }]
+        images = [{"Size": 100, "RepoTags": ["agentport/shell:latest"]},
+                  {"Size": 50, "RepoTags": []}]
+        volumes = {"Volumes": [
+            {"Name": "agentport_workspace", "Labels": {
+                "com.docker.compose.project": self.api.PROJECT},
+             "UsageData": {"Size": 1000}},
+            {"Name": "other", "Labels": {}},
+        ]}
+
+        def docker_json(path):
+            if path == "/containers/json?all=1":
+                return containers
+            if path == "/images/json":
+                return images
+            if path == "/volumes":
+                return volumes
+            return None
+
+        with mock.patch.object(self.api, "docker_json", side_effect=docker_json), \
+                mock.patch.object(self.api, "_docker_networks", return_value=[]), \
+                mock.patch.object(self.api, "_disk_usage",
+                                  return_value={"total": 100, "used": 50, "free": 50, "percent": 50}), \
+                mock.patch.object(self.api, "_dir_size", return_value=123):
+            payload = self.api.docker_usage_payload()
+        self.assertEqual(payload["images"]["total"], 2)
+        self.assertEqual(payload["images"]["dangling"], 1)
+        self.assertEqual(payload["volumes"]["size"], 1000)
+        self.assertEqual(payload["volumes"]["project"][0]["name"], "agentport_workspace")
+
+    def test_prune_dangling_images(self):
+        body = json.dumps({"SpaceReclaimed": 1024,
+                           "ImagesDeleted": [{"Deleted": "x"}]}).encode()
+        with mock.patch.object(self.api, "docker_request", return_value=(200, body)):
+            result = self.api.prune_dangling_images()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["space_reclaimed"], 1024)
+        self.assertEqual(result["deleted"], 1)
 
     def test_demux_logs(self):
         def frame(stream, data):
