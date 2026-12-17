@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- Управление/обслуживание: добавлены страницы и API для обслуживания портала:
+  - **Диагностика** (`/diagnostics.html`, `/api/power/diagnostics`) — проверки
+    Docker API, compose-конфига, `.env`, ожидаемых контейнеров и healthcheck,
+    VPN-режима, диска; вывод можно скопировать. Хост-проверки (CA/hosts/порты)
+    по-прежнему запускаются через `./scripts/doctor.sh` на хосте.
+  - **Бэкапы** (`/backups.html`) — запуск `backup.sh` в фоне, список бэкапов с
+    размерами файлов, скачивание отдельных файлов и удаление старого бэкапа.
+    В образ power добавлен `jq`; восстановление остаётся ручным через
+    `CONFIRM=1 ./restore.sh backups/<имя>`.
+  - **Сервисы и питание** (`/services.html`, `/api/power/services`) — все
+    контейнеры проекта с состоянием/healthcheck/числом рестартов, действия
+    start/stop/restart для `desktop`, `browser`, `dsh`, `hermes`, расписание
+    автосна и кнопка «Усыпить сейчас».
+  - **Уведомления** (`/notifications.html`) — диагностика браузера и сервера
+    (`/api/push/status`: VAPID, подписки, sender), включение/отписка, локальный
+    тест и тест Web Push (`/api/push/test`) с очисткой мёртвых подписок.
+  - **Сеть и сертификаты** (`/network.html`, `/api/power/network`) — домены и
+    URL, сертификаты по хостам (subject/issuer/срок), локальный CA, сети Docker
+    и состояние VPN-режима с сервисами/DNS из `compose.vpn.yaml`.
+  - **Docker и диск** (`/docker.html`, `/api/power/docker`) — занятое место,
+    счётчики контейнеров/образов/томов/сетей, размеры томов и безопасная очистка
+    dangling-образов (`/api/power/cleanup?action=images`).
+  - **Быстрые операции** (`/ops.html`) — восстановление сессий, перезапуск
+    Caddy и shell через Docker API, быстрые ссылки; в логах контейнера появилась
+    кнопка скачивания.
+
 - Cursor Agent: Cursor CLI обновлён до `2026.12.15-99da7c2`. Старые копии из
   `~/.local/bin` и volume больше не перекрывают образ: PATH и wrapper выбирают
   каноническую команду `/usr/local/bin/cursor-agent`, а wrapper всегда

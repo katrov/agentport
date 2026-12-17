@@ -21,7 +21,11 @@
    браузеру. Браузер и CDP-мост входят в сеть пода, но имеют отдельные
    файловые системы; CDP агентам доступен на `127.0.0.1:9222`.
 5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
-   `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`; общий `app.css`.
+   `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`, `/sessions.html`,
+   `/logs.html`, `/diagnostics.html`, `/backups.html`, `/services.html`,
+   `/notifications.html`, `/network.html`, `/docker.html`, `/ops.html`;
+   общий `app.css`. Обслуживание идёт через `power` API (`/api/power/*`),
+   сессии и Web Push — через `shell` API (`/api/sessions/*`, `/api/push/*`).
 6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
    CDP), DSH, Hermes, VS Code.
 7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`

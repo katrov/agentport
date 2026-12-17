@@ -37,7 +37,13 @@ Self-hosted браузерное рабочее место для AI-агент�
   а также произвольные глобальные переменные в `.env.global` для приложений и CLI;
   сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
 - **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys` + `/api/power/status`.
-- **Логи контейнеров** — `/logs.html`: выбор контейнера, просмотр и обновление логов (`/api/power/containers`, `/api/power/logs`).
+- **Логи контейнеров** — `/logs.html`: выбор контейнера, просмотр, обновление и скачивание логов (`/api/power/containers`, `/api/power/logs`).
+- **Обслуживание в «Управлении»** — диагностика (`/diagnostics.html`), бэкапы
+  (`/backups.html`), сервисы и питание (`/services.html`), уведомления и тест
+  Web Push (`/notifications.html`), сеть/сертификаты/VPN (`/network.html`),
+  Docker и диск с очисткой dangling-образов (`/docker.html`), быстрые операции
+  (`/ops.html`: восстановление сессий, перезапуск Caddy/shell). API — под
+  `/api/power/*`; хост-проверки (CA/hosts/порты) остаются в `./scripts/doctor.sh`.
 - **Глобальные npm-пакеты** — мастер установки ставит `revdeck` и
   `@alibaba-group/open-code-review` (плюс любые дополнительные) глобально в образ
   shell — доступны агентам и терминалу (`npm_packages=` в `tools.conf`).
