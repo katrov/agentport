@@ -56,9 +56,11 @@
 - **Бэкапы**: `umask 077`, каталоги 700, архивы 600; `.env` внутри config-архива.
   Шифрование доступно в CLI при заданном `BACKUP_PASSPHRASE`; UI-бэкап запускает
   `backup.sh` без шифрования (осознанно). Каталог `backups/` содержит секреты.
+  `backup.sh` пишет `SHA256SUMS`, `restore.sh` проверяет суммы до восстановления.
 - **Аудит**: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
-  `/var/log/agentport-audit.log` внутри контейнеров; при пересоздании контейнера
-  файл теряется, для долговременного хранения нужно собирать логи наружу.
+  `/var/log/agentport/audit.log`; каталог смонтирован из named volume `auditlog`
+  в power и shell, поэтому лог переживает пересоздание контейнеров. Для
+  долговременного хранения его всё равно стоит забирать наружу.
 
 ## Supply chain и CI
 
@@ -70,9 +72,10 @@
   `github-actions`, `pip` (`requirements-ci.txt`), `npm` (`tests/e2e`),
   `docker` (Dockerfile'ы) и `docker-compose` (`compose.yaml`).
 - `tests/e2e` использует `package-lock.json` и `npm ci`; CI-инструменты
-  (`ruff`, `actionlint`) закреплены по версиям.
-- CI: ruff, тесты, shellcheck, actionlint, hadolint, compose config, Dockerfile
-  check, secret-scan gitleaks; security workflow запускает Trivy для репозитория,
+  (`ruff`, `mypy`, `coverage`, `actionlint`, `hadolint`, `gitleaks`) закреплены
+  по версиям.
+- CI: ruff, mypy, coverage-гейт, тесты, shellcheck, actionlint, hadolint, compose
+  config, Dockerfile check, secret-scan gitleaks; security workflow запускает Trivy для репозитория,
   upstream-образов и собранных образов с отправкой SARIF в GitHub Security.
 - Остаточное: openvscode-server, ble.sh, glab и Cursor скачиваются без
   checksum; у Cursor версия закреплена, у Devin/Antigravity используются
@@ -115,7 +118,8 @@
   заголовок не поставит. При наличии `Origin` API проверяет same-origin и
   `Sec-Fetch-Site`.
 - Аудит: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
-  `/var/log/agentport-audit.log` (пользователь — `Remote-User` от Caddy).
+  `/var/log/agentport/audit.log` (пользователь — `Remote-User` от Caddy);
+  общий писатель — `agentport_http.py`, файл лежит в volume `auditlog`.
 - Authelia cookie: `same_site: lax`; сессия 1h, inactivity 5m — в
   `authelia/configuration.yml.tpl`.
 
