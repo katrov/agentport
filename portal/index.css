@@ -373,7 +373,9 @@
     cursor: pointer; font-size: .84rem;
   }
   .ws-hide-item:hover { background: var(--panel); }
-  .ws-hide-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-hide-item span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-hide-item.is-missing { opacity: .7; }
+  .ws-hide-note { flex: none; margin-left: auto; color: var(--warn); font-size: .64rem; white-space: nowrap; }
   .ws-hide-item input[type="checkbox"] {
     flex: 0 0 16px; width: 16px; height: 16px; min-width: 0;
     padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent;

@@ -1297,8 +1297,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       heading.textContent = title;
       box.appendChild(heading);
       items.forEach(([key, name]) => {
+        const isCli = key.startsWith("cli:");
+        const id = isCli ? key.slice(4) : "";
+        const missing = isCli && wsStatus.available && !wsStatus.available.has(id);
         const label = document.createElement("label");
-        label.className = "ws-hide-item";
+        label.className = "ws-hide-item" + (missing ? " is-missing" : "");
         const input = document.createElement("input");
         input.type = "checkbox";
         input.checked = wsHiddenTools.has(key);
@@ -1310,7 +1313,15 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         });
         const span = document.createElement("span");
         span.textContent = name;
+        span.title = name;
         label.append(input, span);
+        if (missing) {
+          const note = document.createElement("small");
+          note.className = "ws-hide-note";
+          note.textContent = "не установлен";
+          note.title = "Бинарник не найден в образе — инструмент скрыт автоматически";
+          label.appendChild(note);
+        }
         box.appendChild(label);
       });
     });
@@ -1327,7 +1338,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         '<div class="ws-modal__box ws-project-box">' +
         '<button class="ws-project-close" type="button" title="Закрыть">×</button>' +
         '<div class="ws-project-head"><div class="ws-project-heading"><h3>Настройки сайдбара</h3>' +
-        '<p class="ws-project-hint">Отметь инструменты, которые нужно скрыть. Настройка хранится в этом браузере.</p></div></div>' +
+        '<p class="ws-project-hint">Галочка отмечает скрытые инструменты. Настройка хранится в этом браузере. «Не установлен» скрыт автоматически, пока бинарник не появится в образе.</p></div></div>' +
         '<div class="ws-hide-list"></div>' +
         '<div class="ws-project-foot"><span class="ws-project-note">Скрытые инструменты можно вернуть в любой момент.</span>' +
         '<button class="ws-btn" type="button" data-action="show-all">Показать все</button>' +
