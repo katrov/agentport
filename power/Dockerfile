@@ -4,7 +4,7 @@ FROM alpine:3.22
 
 ENV PYTHONUNBUFFERED=1
 
-RUN apk add --no-cache python3 ca-certificates curl bash openssl
+RUN apk add --no-cache python3 ca-certificates curl bash openssl jq
 
 ARG DOCKER_VERSION=27.5.1
 ARG COMPOSE_VERSION=2.32.4

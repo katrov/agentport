@@ -589,6 +589,105 @@ def _disk_usage(path):
     return {"total": use.total, "used": use.used, "free": use.free, "percent": percent}
 
 
+_BACKUP_LOCK = threading.Lock()
+_BACKUP_JOB = {"running": False, "started": 0, "finished": 0, "ok": None,
+               "output": "", "backup": None}
+
+
+def _backup_root():
+    return os.path.join(REPO, "backups")
+
+
+def list_backups():
+    root = _backup_root()
+    if not os.path.isdir(root):
+        return []
+    out = []
+    for name in os.listdir(root):
+        if not re.fullmatch(r"\d{8}-\d{6}", name):
+            continue
+        path = os.path.join(root, name)
+        if not os.path.isdir(path):
+            continue
+        files = []
+        total = 0
+        try:
+            entries = sorted(os.listdir(path))
+        except OSError:
+            continue
+        for fname in entries:
+            fpath = os.path.join(path, fname)
+            if not os.path.isfile(fpath):
+                continue
+            try:
+                size = os.path.getsize(fpath)
+                mtime = int(os.path.getmtime(fpath))
+            except OSError:
+                continue
+            files.append({"name": fname, "size": size, "mtime": mtime})
+            total += size
+        try:
+            created = int(os.path.getmtime(path))
+        except OSError:
+            created = 0
+        out.append({"name": name, "created": created, "total": total, "files": files})
+    out.sort(key=lambda item: item["name"], reverse=True)
+    return out
+
+
+def backup_job():
+    with _BACKUP_LOCK:
+        return dict(_BACKUP_JOB)
+
+
+def start_backup():
+    with _BACKUP_LOCK:
+        if _BACKUP_JOB["running"]:
+            return {"ok": False, "error": "бэкап уже выполняется", "job": dict(_BACKUP_JOB)}
+        _BACKUP_JOB.update({"running": True, "started": int(time.time()), "finished": 0,
+                            "ok": None, "output": "", "backup": None})
+    threading.Thread(target=_run_backup, daemon=True).start()
+    return {"ok": True, "started": True}
+
+
+def _run_backup():
+    ok = False
+    output = ""
+    backup = None
+    try:
+        proc = subprocess.run(["bash", "backup.sh"], cwd=REPO, env=compose_env(),
+                              capture_output=True, text=True, timeout=3600)
+        output = ((proc.stdout or "") + (proc.stderr or "")).strip()[-8000:]
+        ok = proc.returncode == 0
+        if ok:
+            backups = list_backups()
+            backup = backups[0]["name"] if backups else None
+    except Exception as exc:  # noqa: BLE001
+        output = str(exc)
+    with _BACKUP_LOCK:
+        _BACKUP_JOB.update({"running": False, "finished": int(time.time()), "ok": ok,
+                            "output": output, "backup": backup})
+
+
+def backup_file_path(name, fname):
+    if not re.fullmatch(r"\d{8}-\d{6}", name or ""):
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", fname or "") or fname in (".", ".."):
+        return None
+    path = os.path.join(_backup_root(), name, fname)
+    return path if os.path.isfile(path) else None
+
+
+def delete_backup(name):
+    if not re.fullmatch(r"\d{8}-\d{6}", name or ""):
+        return False, "bad backup name"
+    path = os.path.join(_backup_root(), name)
+    if not os.path.isdir(path):
+        return False, "backup not found"
+    shutil.rmtree(path)
+    return True, ""
+
+
 def diagnostics_payload():
     """Сводка проверок обслуживания агентпорта для экрана «Диагностика»."""
     checks = []
@@ -839,6 +938,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_file(self, path, download_name):
+        try:
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition",
+                             'attachment; filename="' + download_name + '"')
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with open(path, "rb") as fh:
+                shutil.copyfileobj(fh, self.wfile)
+        except OSError:
+            self._send({"ok": False, "error": "file not found"}, 404)
+
     def do_GET(self):  # noqa: N802
         if not self._rate():
             return
@@ -869,6 +982,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/power/diagnostics":
             self._send(diagnostics_payload())
+            return
+        if path == "/api/power/backups":
+            self._send({"ok": True, "backups": list_backups(), "job": backup_job()})
+            return
+        if path == "/api/power/backups/download":
+            q = parse_qs(urlparse(self.path).query)
+            backup = (q.get("backup") or [""])[0]
+            fname = (q.get("file") or [""])[0]
+            fpath = backup_file_path(backup, fname)
+            if fpath is None:
+                self._send({"ok": False, "error": "file not found"}, 404)
+                return
+            self._send_file(fpath, fname)
             return
         self.send_error(404)
 
@@ -913,10 +1039,20 @@ class Handler(BaseHTTPRequestHandler):
         if not self._csrf():
             return
         url = urlparse(self.path)
+        q = parse_qs(url.query)
+        if url.path == "/api/power/backups":
+            name = (q.get("name") or [""])[0]
+            ok, error = delete_backup(name)
+            if not ok:
+                status = 404 if error == "backup not found" else 400
+                self._send({"ok": False, "error": error}, status)
+                return
+            self._audit("backup.delete", "name=" + name)
+            self._send({"ok": True})
+            return
         if url.path != "/api/env":
             self.send_error(404)
             return
-        q = parse_qs(url.query)
         key = (q.get("key") or [""])[0]
         scope = (q.get("scope") or [""])[0]
         if scope == "global":
@@ -954,6 +1090,11 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         service = (q.get("service") or [""])[0]
         action = (q.get("action") or [""])[0]
+
+        if path == "/backups":
+            self._audit("backup.start")
+            self._send(start_backup())
+            return
 
         if path == "/sleep":
             self._audit("sleep", "service=" + service)

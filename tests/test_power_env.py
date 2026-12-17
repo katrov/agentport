@@ -1,6 +1,7 @@
 import importlib.util
 import os
 import pathlib
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -307,6 +308,23 @@ class PowerEnvTest(unittest.TestCase):
         self.assertTrue(vpn["enabled"])
         self.assertEqual(vpn["services"], ["agent-net", "desktop"])
         self.assertEqual(vpn["dns"], ["10.0.0.1", "10.0.0.2"])
+
+    def test_list_backups_and_paths(self):
+        root = pathlib.Path(self.tmp.name) / "backups" / "20260101-010101"
+        root.mkdir(parents=True)
+        (root / "config.tgz").write_bytes(b"abc")
+        try:
+            with mock.patch.object(self.api, "REPO", self.tmp.name):
+                backups = self.api.list_backups()
+                self.assertEqual(backups[0]["name"], "20260101-010101")
+                self.assertEqual(backups[0]["total"], 3)
+                self.assertTrue(self.api.backup_file_path(
+                    "20260101-010101", "config.tgz").endswith("config.tgz"))
+                self.assertIsNone(self.api.backup_file_path("../x", "config.tgz"))
+                self.assertIsNone(self.api.backup_file_path(
+                    "20260101-010101", "../config.tgz"))
+        finally:
+            shutil.rmtree(pathlib.Path(self.tmp.name) / "backups", ignore_errors=True)
 
     def test_demux_logs(self):
         def frame(stream, data):

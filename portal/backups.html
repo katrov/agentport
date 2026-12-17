@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Бэкапы — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--ghost{background:#3a3a42}
+  .btn--danger{background:#6e2f2f}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar__state{color:var(--muted);font-size:.82rem;margin-left:auto}
+  .job{
+    background:#2b2b31;border:3px solid var(--line);border-radius:4px;padding:12px 14px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);margin-bottom:14px;
+  }
+  .job__title{font-family:var(--font);font-size:.9rem;margin:0 0 6px}
+  .job pre{margin:8px 0 0;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+    font:12px/1.5 var(--mono);color:#d7dbe2;background:#17171b;border:2px solid var(--line);border-radius:3px;padding:10px}
+  .backup{
+    background:#2b2b31;border:3px solid var(--line);border-radius:4px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;margin-bottom:10px;
+  }
+  .backup__head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .backup__name{font-family:var(--font);font-size:1rem}
+  .backup__meta{color:var(--muted);font-size:.78rem}
+  .backup__head .btn{font-size:.72rem;padding:6px 9px}
+  .backup__head .btn--danger{margin-left:auto}
+  .files{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+  .file{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.82rem}
+  .file__name{font-family:var(--mono);font-size:.74rem;overflow-wrap:anywhere}
+  .file__size{color:var(--muted);font-size:.75rem}
+  .file .btn{font-size:.68rem;padding:4px 8px;margin-left:auto}
+  .empty{color:var(--muted);font-size:.9rem;text-align:center;padding:28px 16px;border:3px dashed #45454e;border-radius:4px}
+  .note{color:var(--muted);font-size:.8rem;line-height:1.55;margin-top:16px}
+  .note code{font-family:var(--mono);font-size:.75rem;color:#b9c0cc}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Бэкапы</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Volume'ы и конфиги проекта: создать бэкап, скачать файлы, удалить старый бэкап.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <button class="btn btn--accent" id="create" type="button">Сделать бэкап</button>
+    <button class="btn" id="refresh" type="button">Обновить</button>
+    <span class="toolbar__state" id="state">Загрузка…</span>
+  </div>
+  <div class="job" id="job" hidden>
+    <p class="job__title" id="job-title"></p>
+    <pre id="job-output" hidden></pre>
+  </div>
+  <div id="backups"></div>
+  <div class="empty" id="empty" hidden>Бэкапов пока нет.</div>
+  <p class="note">
+    Бэкап содержит <code>.env</code>, SSH-ключи и данные томов — храни его в надёжном месте.
+    Восстановление выполняется на хосте: останови стек и запусти
+    <code>CONFIRM=1 ./restore.sh backups/&lt;имя&gt;</code>.
+  </p>
+</main>
+<footer>agentport · обслуживание</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const listEl = $("backups");
+  const emptyEl = $("empty");
+  const stateEl = $("state");
+  const jobEl = $("job");
+  const jobTitle = $("job-title");
+  const jobOutput = $("job-output");
+  let pollTimer = null;
+
+  function sizeText(bytes) {
+    if (!bytes) return "0 Б";
+    const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    let value = bytes;
+    let i = 0;
+    while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+    return (value >= 10 || i === 0 ? value.toFixed(0) : value.toFixed(1)) + " " + units[i];
+  }
+
+  function dateText(epoch) {
+    if (!epoch) return "";
+    return new Date(epoch * 1000).toLocaleString("ru-RU");
+  }
+
+  function renderJob(job) {
+    if (job.running) {
+      jobEl.hidden = false;
+      jobTitle.textContent = "Бэкап выполняется…";
+      jobOutput.hidden = true;
+      return;
+    }
+    if (job.ok === true) {
+      jobEl.hidden = false;
+      jobTitle.textContent = "Бэкап создан" + (job.backup ? ": " + job.backup : "");
+      jobOutput.textContent = job.output || "";
+      jobOutput.hidden = !job.output;
+    } else if (job.ok === false) {
+      jobEl.hidden = false;
+      jobTitle.textContent = "Ошибка бэкапа";
+      jobOutput.textContent = job.output || "";
+      jobOutput.hidden = !job.output;
+    } else {
+      jobEl.hidden = true;
+    }
+  }
+
+  function render(data) {
+    const backups = data.backups || [];
+    const job = data.job || {};
+    renderJob(job);
+    stateEl.textContent = "Бэкапов: " + backups.length;
+    listEl.replaceChildren();
+    emptyEl.hidden = backups.length > 0;
+    backups.forEach((b) => {
+      const card = document.createElement("div");
+      card.className = "backup";
+      const head = document.createElement("div");
+      head.className = "backup__head";
+      const name = document.createElement("span");
+      name.className = "backup__name";
+      name.textContent = b.name;
+      const meta = document.createElement("span");
+      meta.className = "backup__meta";
+      meta.textContent = dateText(b.created) + " · " + sizeText(b.total);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "btn btn--danger";
+      del.textContent = "Удалить";
+      del.addEventListener("click", () => deleteBackup(b.name));
+      head.append(name, meta, del);
+      card.appendChild(head);
+
+      const files = document.createElement("div");
+      files.className = "files";
+      (b.files || []).forEach((f) => {
+        const row = document.createElement("div");
+        row.className = "file";
+        const fname = document.createElement("span");
+        fname.className = "file__name";
+        fname.textContent = f.name;
+        const fsize = document.createElement("span");
+        fsize.className = "file__size";
+        fsize.textContent = sizeText(f.size);
+        const link = document.createElement("a");
+        link.className = "btn";
+        link.textContent = "Скачать";
+        link.href = "/api/power/backups/download?backup=" +
+          encodeURIComponent(b.name) + "&file=" + encodeURIComponent(f.name);
+        link.setAttribute("download", f.name);
+        row.append(fname, fsize, link);
+        files.appendChild(row);
+      });
+      card.appendChild(files);
+      listEl.appendChild(card);
+    });
+    if (job.running) startPoll(); else stopPoll();
+  }
+
+  function startPoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(load, 2000);
+  }
+  function stopPoll() {
+    if (!pollTimer) return;
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  async function load() {
+    try {
+      const res = await agentportApi("/api/power/backups", { cache: "no-store" }, { silent: true });
+      if (!res.ok) return;
+      const data = await res.json();
+      render(data);
+    } catch (e) {
+      stateEl.textContent = "API недоступен";
+    }
+  }
+
+  async function create() {
+    const btn = $("create");
+    btn.disabled = true;
+    stateEl.textContent = "Запускаю бэкап…";
+    try {
+      const res = await agentportApi("/api/power/backups", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось запустить бэкап", true);
+      } else {
+        agentportSnackbar("Бэкап запущен");
+      }
+      await load();
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteBackup(name) {
+    if (!(await agentportConfirm("Удалить бэкап " + name + "?", { danger: true, confirmLabel: "Удалить" }))) return;
+    try {
+      const res = await agentportApi("/api/power/backups?name=" + encodeURIComponent(name), {
+        method: "DELETE",
+        headers: { "X-Agentport": "1" }
+      });
+      if (res.ok) agentportSnackbar("Бэкап удалён");
+    } catch (e) {
+      /* снекбар уже показан */
+    }
+    await load();
+  }
+
+  $("create").addEventListener("click", create);
+  $("refresh").addEventListener("click", load);
+  load();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>
