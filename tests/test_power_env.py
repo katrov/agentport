@@ -326,6 +326,36 @@ class PowerEnvTest(unittest.TestCase):
         finally:
             shutil.rmtree(pathlib.Path(self.tmp.name) / "backups", ignore_errors=True)
 
+    def test_services_payload(self):
+        items = [{
+            "Id": "dsh-1",
+            "Names": ["/agentport-dsh-1"],
+            "State": "running",
+            "Status": "Up",
+            "Image": "img",
+            "Labels": {
+                "com.docker.compose.project": self.api.PROJECT,
+                "com.docker.compose.service": "dsh",
+            },
+        }]
+
+        def docker_json(path):
+            if path == "/containers/json?all=1":
+                return items
+            if path == "/containers/dsh-1/json":
+                return {"State": {"Running": True, "Health": {"Status": "healthy"}},
+                        "RestartCount": 2}
+            return None
+
+        with mock.patch.object(self.api, "docker_json", side_effect=docker_json):
+            payload = self.api.services_payload()
+        self.assertEqual(len(payload["services"]), 1)
+        svc = payload["services"][0]
+        self.assertEqual(svc["service"], "dsh")
+        self.assertEqual(svc["health"], "healthy")
+        self.assertEqual(svc["restarts"], 2)
+        self.assertTrue(svc["managed"])
+
     def test_demux_logs(self):
         def frame(stream, data):
             return bytes([stream]) + b"\x00\x00\x00" + len(data).to_bytes(4, "big") + data

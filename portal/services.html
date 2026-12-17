@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Сервисы — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--ghost{background:#3a3a42}
+  .btn--danger{background:#6e2f2f}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar__state{color:var(--muted);font-size:.82rem;margin-left:auto}
+  .sleep{color:var(--muted);font-size:.78rem;margin:0 0 14px}
+  .service{
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    background:#2b2b31;border:3px solid var(--line);border-radius:4px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;margin-bottom:10px;
+  }
+  .service__dot{width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:#6b6b75}
+  .service.is-running .service__dot{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .service.is-error .service__dot{background:var(--red);box-shadow:0 0 6px var(--red)}
+  .service__main{display:flex;flex-direction:column;gap:2px;flex:1 1 220px;min-width:0}
+  .service__name{font-family:var(--font);font-size:1rem}
+  .service__meta{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
+  .service__actions{display:flex;gap:6px;flex-wrap:wrap}
+  .service__actions .btn{font-size:.7rem;padding:6px 9px}
+  .status-pill{
+    display:inline-flex;align-items:center;gap:5px;
+    font-size:.68rem;line-height:1.4;padding:2px 7px;
+    border:2px solid var(--line);border-radius:3px;background:#3a3a42;color:var(--muted);
+  }
+  .status-pill[data-state="running"]{background:#2f4a22;color:#a6e05a}
+  .status-pill[data-state="error"]{background:#4a2424;color:#ffb3b3}
+  .status-pill[data-state="warn"]{background:#4a3a22;color:#f0c37a}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Сервисы</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Контейнеры agentport: состояние, healthcheck, запуск/остановка/перезапуск сервисов, которыми управляет портал.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <button class="btn" id="refresh" type="button">Обновить</button>
+    <button class="btn btn--danger" id="sleep-now" type="button">Усыпить сейчас</button>
+    <span class="toolbar__state" id="state">Загрузка…</span>
+  </div>
+  <p class="sleep" id="sleep"></p>
+  <div id="services"></div>
+</main>
+<footer>agentport · обслуживание</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const listEl = $("services");
+  const stateEl = $("state");
+  const pending = new Set();
+  const STATE_LABEL = { running: "запущен", exited: "остановлен", created: "создан",
+    restarting: "перезапуск", paused: "пауза", removing: "удаляется", dead: "остановлен" };
+  const HEALTH_LABEL = { healthy: "healthy", starting: "стартует", unhealthy: "нездоров" };
+
+  function render(data) {
+    const services = data.services || [];
+    const state = data.sleep || {};
+    $("sleep").textContent = "Автосон: " + (state.at || "—") +
+      " · сервисы: " + ((state.services || []).join(", ") || "—");
+    const running = services.filter((s) => s.running).length;
+    stateEl.textContent = "Запущено: " + running + " из " + services.length;
+    listEl.replaceChildren();
+    services.forEach((svc) => {
+      const row = document.createElement("div");
+      row.className = "service" + (svc.running ? " is-running" : "") +
+        (svc.health === "unhealthy" ? " is-error" : "");
+      const dot = document.createElement("span");
+      dot.className = "service__dot";
+      const main = document.createElement("div");
+      main.className = "service__main";
+      const name = document.createElement("div");
+      name.className = "service__name";
+      name.textContent = svc.service;
+      const meta = document.createElement("div");
+      meta.className = "service__meta";
+      const parts = [];
+      if (svc.image) parts.push(svc.image.split("@")[0]);
+      if (svc.restarts) parts.push("рестартов: " + svc.restarts);
+      if (svc.name) parts.push(svc.name);
+      meta.textContent = parts.join(" · ");
+      main.append(name, meta);
+
+      const pill = document.createElement("span");
+      pill.className = "status-pill";
+      pill.dataset.state = svc.running ? (svc.health === "unhealthy" ? "error" : "running") :
+        (svc.state === "restarting" ? "warn" : "");
+      const label = STATE_LABEL[svc.state] || svc.state || "—";
+      pill.textContent = svc.health ? label + " · " + (HEALTH_LABEL[svc.health] || svc.health) : label;
+
+      row.append(dot, main, pill);
+
+      if (svc.managed) {
+        const actions = document.createElement("div");
+        actions.className = "service__actions";
+        const isPending = pending.has(svc.service);
+        if (svc.running) {
+          const stop = document.createElement("button");
+          stop.type = "button";
+          stop.className = "btn btn--danger";
+          stop.textContent = "Остановить";
+          stop.disabled = isPending;
+          stop.addEventListener("click", () => act(svc.service, "stop"));
+          actions.appendChild(stop);
+        } else {
+          const start = document.createElement("button");
+          start.type = "button";
+          start.className = "btn btn--accent";
+          start.textContent = "Запустить";
+          start.disabled = isPending;
+          start.addEventListener("click", () => act(svc.service, "start"));
+          actions.appendChild(start);
+        }
+        if (svc.running) {
+          const restart = document.createElement("button");
+          restart.type = "button";
+          restart.className = "btn";
+          restart.textContent = "Перезапустить";
+          restart.disabled = isPending;
+          restart.addEventListener("click", () => act(svc.service, "restart"));
+          actions.appendChild(restart);
+        }
+        row.appendChild(actions);
+      }
+      listEl.appendChild(row);
+    });
+  }
+
+  async function act(service, action) {
+    if (pending.has(service)) return;
+    if (action !== "start") {
+      const label = action === "stop" ? "Остановить" : "Перезапустить";
+      const ok = await agentportConfirm(label + " сервис " + service + "?", { danger: true, confirmLabel: label });
+      if (!ok) return;
+    }
+    pending.add(service);
+    try {
+      const res = await agentportApi("/api/power?service=" + encodeURIComponent(service) +
+        "&action=" + encodeURIComponent(action), {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось изменить состояние сервиса", true);
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      pending.delete(service);
+      load();
+    }
+  }
+
+  async function load() {
+    try {
+      const res = await agentportApi("/api/power/services", { cache: "no-store" }, { silent: true });
+      if (!res.ok) return;
+      render(await res.json());
+    } catch (e) {
+      stateEl.textContent = "API недоступен";
+    }
+  }
+
+  $("refresh").addEventListener("click", load);
+  $("sleep-now").addEventListener("click", async () => {
+    const ok = await agentportConfirm("Остановить сервисы автосна?", { danger: true, confirmLabel: "Усыпить" });
+    if (!ok) return;
+    try {
+      const res = await agentportApi("/api/power/sleep", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      if (res.ok) agentportSnackbar("Сервисы остановлены");
+    } catch (e) {
+      /* снекбар уже показан */
+    }
+    load();
+  });
+  load();
+  setInterval(load, 4000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>

@@ -503,6 +503,44 @@ def _demux_logs(body):
     return "".join(out)
 
 
+def services_payload():
+    """Детальная информация по всем контейнерам проекта для страницы сервисов."""
+    items = docker_json("/containers/json?all=1") or []
+    project = _project_from_items(items)
+    out = []
+    for item in items:
+        labels = item.get("Labels") or {}
+        if labels.get("com.docker.compose.project") != project:
+            continue
+        service = labels.get("com.docker.compose.service")
+        if not service:
+            continue
+        cid = item.get("Id")
+        info = docker_json(f"/containers/{cid}/json") or {}
+        state = info.get("State") or {}
+        health = (state.get("Health") or {}).get("Status") or ""
+        names = item.get("Names") or []
+        running = bool(state.get("Running", item.get("State") == "running"))
+        out.append({
+            "service": service,
+            "name": names[0].lstrip("/") if names else "",
+            "state": item.get("State", ""),
+            "status": item.get("Status", ""),
+            "health": health,
+            "running": running,
+            "image": item.get("Image", ""),
+            "restarts": info.get("RestartCount", 0),
+            "started_at": state.get("StartedAt", ""),
+            "managed": service in ALLOWED,
+        })
+    out.sort(key=lambda item: item["service"])
+    return {
+        "services": out,
+        "allowed": sorted(ALLOWED),
+        "sleep": {"at": SLEEP_AT, "services": SLEEP_SERVICES},
+    }
+
+
 def container_logs(service, tail=200):
     """Хвост логов контейнера через docker-socket-proxy (без raw-socket)."""
     cid = container_id(service)
@@ -966,6 +1004,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/power/containers":
             self._send({"containers": container_list()})
             return
+        if path == "/api/power/services":
+            self._send(services_payload())
+            return
         if path == "/api/power/logs":
             q = parse_qs(urlparse(self.path).query)
             service = (q.get("service") or [""])[0]
@@ -1106,7 +1147,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
-        if service not in ALLOWED or action not in ("start", "stop"):
+        if service not in ALLOWED or action not in ("start", "stop", "restart"):
             self._send({"ok": False, "error": "bad request"}, 400)
             return
 
@@ -1128,7 +1169,16 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         self._audit("power", f"service={service} action={action}")
-        ok = stop_service(service) if action == "stop" else start_service(service)
+        if action == "restart":
+            ok = True
+            if is_running(service_id):
+                ok = stop_service(service)
+            if ok:
+                ok = start_service(service)
+        elif action == "stop":
+            ok = stop_service(service)
+        else:
+            ok = start_service(service)
 
         self._send({"ok": ok, "service": service, "action": action})
 
