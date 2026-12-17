@@ -1356,8 +1356,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const groups = [
       ["ТЕРМИНАЛ", cliKeys],
       ["ПРИЛОЖЕНИЯ", appKeys],
-      ["УПРАВЛЕНИЕ", ["app:controls", "app:projects"]],
-      ["НАСТРОЙКИ", ["app:git"]]
+      ["УПРАВЛЕНИЕ", ["app:controls", "app:projects", "app:git"]]
     ];
     groups.forEach(([title, keys]) => {
       const wrap = document.createElement("div");

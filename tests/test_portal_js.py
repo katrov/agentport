@@ -110,6 +110,11 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("body.ws-hidden #workspace-view { padding-left: 14px; }", css)
         self.assertIn("body.ws-hidden .ws-side:hover", css)
 
+    def test_git_ssh_in_management_sidebar_group(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('["УПРАВЛЕНИЕ", ["app:controls", "app:projects", "app:git"]]', js)
+        self.assertNotIn('["НАСТРОЙКИ"', js)
+
 
 if __name__ == "__main__":
     unittest.main()
