@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import threading
@@ -514,6 +515,188 @@ def container_logs(service, tail=200):
     return _demux_logs(body)
 
 
+def vpn_status():
+    """Состояние ручного VPN-режима и содержимое compose.vpn.yaml."""
+    cfg = os.path.join(REPO, "compose.vpn.yaml")
+    enabled = os.path.isfile(os.path.join(REPO, ".agentport-vpn.enabled"))
+    needs_down = os.path.isfile(os.path.join(REPO, ".agentport-vpn.needs-down"))
+    services = []
+    dns = []
+    if os.path.isfile(cfg):
+        try:
+            with open(cfg, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            lines = []
+        section = None
+        current = None
+        dns_indent = None
+        for line in lines:
+            if not line.strip():
+                continue
+            indent = len(line) - len(line.lstrip())
+            stripped = line.strip()
+            if indent == 0:
+                section = stripped.rstrip(":")
+                current = None
+                dns_indent = None
+                continue
+            if section != "services":
+                continue
+            if indent == 2 and stripped.endswith(":"):
+                current = stripped[:-1]
+                if current not in services:
+                    services.append(current)
+                dns_indent = None
+                continue
+            if not current:
+                continue
+            if stripped == "dns:":
+                dns_indent = indent
+            elif stripped.startswith("dns_search:"):
+                dns_indent = None
+            elif dns_indent is not None and indent > dns_indent and stripped.startswith("- "):
+                value = stripped[2:].strip().strip('"')
+                if value and value not in dns:
+                    dns.append(value)
+            elif dns_indent is not None and indent <= dns_indent:
+                dns_indent = None
+    return {
+        "enabled": enabled,
+        "needs_down": needs_down,
+        "config": os.path.isfile(cfg),
+        "services": services,
+        "dns": dns,
+    }
+
+
+def _run_cmd(cmd, timeout=60):
+    try:
+        proc = subprocess.run(cmd, cwd=REPO, env=compose_env(),
+                              capture_output=True, text=True, timeout=timeout)
+        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        return proc.returncode == 0, out
+    except Exception as exc:  # noqa: BLE001
+        return False, str(exc)
+
+
+def _disk_usage(path):
+    try:
+        use = shutil.disk_usage(path)
+    except OSError:
+        return None
+    percent = round(use.used * 100 / use.total) if use.total else 0
+    return {"total": use.total, "used": use.used, "free": use.free, "percent": percent}
+
+
+def diagnostics_payload():
+    """Сводка проверок обслуживания агентпорта для экрана «Диагностика»."""
+    checks = []
+
+    ver = docker_json("/version") or {}
+    checks.append({
+        "id": "docker",
+        "label": "Docker API",
+        "state": "ok" if ver.get("Version") else "error",
+        "detail": ver.get("Version") or "недоступен",
+        "output": "",
+    })
+
+    ok, out = _run_cmd(["docker", "compose", "config", "-q"], 30)
+    checks.append({
+        "id": "compose",
+        "label": "Compose config",
+        "state": "ok" if ok else "error",
+        "detail": "валиден" if ok else "ошибка",
+        "output": out[-2000:],
+    })
+
+    ok, out = _run_cmd(["bash", "scripts/check-env.sh"], 60)
+    checks.append({
+        "id": "env",
+        "label": ".env",
+        "state": "ok" if ok else "error",
+        "detail": (out.splitlines()[-1] if out else ("OK" if ok else "ошибка")),
+        "output": out[-2000:],
+    })
+
+    values = read_env()
+    expected = ["power", "docker-proxy", "caddy", "auth-proxy", "authelia",
+                "shell", "files", "code", "dsh"]
+    if values.get("GUI", "0") == "1":
+        expected += ["desktop", "browser", "browser-cdp"]
+    if values.get("HERMES", "0") == "1":
+        expected.append("hermes")
+    containers = container_list()
+    running = {c["service"] for c in containers if c.get("state") == "running"}
+    missing = [name for name in expected if name not in running]
+    checks.append({
+        "id": "services",
+        "label": "Контейнеры",
+        "state": "ok" if not missing else "error",
+        "detail": "все запущены" if not missing else "не запущены: " + ", ".join(missing),
+        "output": "",
+    })
+
+    _, health = services_state()
+    unhealthy = [name for name, value in health.items() if value == "unhealthy"]
+    starting = [name for name, value in health.items() if value == "starting"]
+    health_state = "error" if unhealthy else ("warn" if starting else "ok")
+    health_detail = "все здоровы" if health_state == "ok" else (
+        ("нездоровы: " + ", ".join(unhealthy)) if unhealthy else
+        ("запускаются: " + ", ".join(starting)))
+    checks.append({
+        "id": "health",
+        "label": "Healthcheck",
+        "state": health_state,
+        "detail": health_detail,
+        "output": "",
+    })
+
+    vpn = vpn_status()
+    if vpn["enabled"] or vpn["config"]:
+        parts = ["включён" if vpn["enabled"] else "конфиг есть"]
+        if vpn["services"]:
+            parts.append("сервисы: " + ", ".join(vpn["services"]))
+        if vpn["needs_down"]:
+            parts.append("нужно пересоздать сети")
+        vpn_state = "warn" if vpn["needs_down"] else "ok"
+        vpn_detail = "; ".join(parts)
+    else:
+        vpn_state, vpn_detail = "ok", "выключен"
+    checks.append({
+        "id": "vpn",
+        "label": "VPN-режим",
+        "state": vpn_state,
+        "detail": vpn_detail,
+        "output": "",
+    })
+
+    disk = _disk_usage(REPO)
+    if disk:
+        disk_state = "error" if disk["percent"] >= 95 else (
+            "warn" if disk["percent"] >= 85 else "ok")
+        disk_detail = "{}% занято, свободно {} ГБ".format(
+            disk["percent"], round(disk["free"] / 1073741824, 1))
+    else:
+        disk_state, disk_detail = "warn", "не удалось определить"
+    checks.append({
+        "id": "disk",
+        "label": "Диск",
+        "state": disk_state,
+        "detail": disk_detail,
+        "output": "",
+    })
+
+    return {
+        "ok": all(check["state"] != "error" for check in checks),
+        "checks": checks,
+        "generated": int(time.time()),
+        "note": "Проверки уровня хоста (CA в системе, /etc/hosts, порты) недоступны "
+                "из контейнера — запусти ./scripts/doctor.sh на хосте.",
+    }
+
+
 def is_running(cid):
     data = docker_json(f"/containers/{cid}/json") or {}
     return bool((data.get("State") or {}).get("Running"))
@@ -683,6 +866,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({"ok": False, "error": "container not found"}, 404)
                 return
             self._send({"ok": True, "service": service, "logs": logs})
+            return
+        if path == "/api/power/diagnostics":
+            self._send(diagnostics_payload())
             return
         self.send_error(404)
 

@@ -261,6 +261,53 @@ class PowerEnvTest(unittest.TestCase):
         self.assertEqual(popen_kwargs[0]["env"]["DOCKER_HOST"],
                          "tcp://docker-proxy:2375")
 
+    def test_diagnostics_payload(self):
+        services = ["power", "docker-proxy", "caddy", "auth-proxy", "authelia",
+                    "shell", "files", "code", "dsh"]
+        with mock.patch.object(self.api, "docker_json", return_value={"Version": "27"}), \
+                mock.patch.object(self.api, "_run_cmd",
+                                  side_effect=[(True, ""), (True, "env OK")]), \
+                mock.patch.object(self.api, "read_env", return_value={"GUI": "0", "HERMES": "0"}), \
+                mock.patch.object(self.api, "container_list",
+                                  return_value=[{"service": s, "state": "running"} for s in services]), \
+                mock.patch.object(self.api, "services_state", return_value=({}, {})), \
+                mock.patch.object(self.api, "vpn_status",
+                                  return_value={"enabled": False, "needs_down": False,
+                                                "config": False, "services": [], "dns": []}), \
+                mock.patch.object(self.api, "_disk_usage",
+                                  return_value={"total": 100, "used": 50, "free": 50, "percent": 50}):
+            result = self.api.diagnostics_payload()
+        self.assertTrue(result["ok"])
+        ids = [c["id"] for c in result["checks"]]
+        self.assertIn("docker", ids)
+        self.assertIn("env", ids)
+        self.assertIn("vpn", ids)
+
+    def test_vpn_status_parses_compose(self):
+        tmp = pathlib.Path(self.tmp.name)
+        (tmp / ".agentport-vpn.enabled").write_text("", encoding="utf-8")
+        (tmp / "compose.vpn.yaml").write_text(
+            "services:\n"
+            "  agent-net:\n"
+            "    dns:\n"
+            "      - 10.0.0.1\n"
+            "      - 10.0.0.2\n"
+            "  desktop:\n"
+            "    dns:\n"
+            "      - 10.0.0.1\n"
+            "networks:\n"
+            "  net_edge:\n",
+            encoding="utf-8")
+        try:
+            with mock.patch.object(self.api, "REPO", str(tmp)):
+                vpn = self.api.vpn_status()
+        finally:
+            (tmp / "compose.vpn.yaml").unlink()
+            (tmp / ".agentport-vpn.enabled").unlink()
+        self.assertTrue(vpn["enabled"])
+        self.assertEqual(vpn["services"], ["agent-net", "desktop"])
+        self.assertEqual(vpn["dns"], ["10.0.0.1", "10.0.0.2"])
+
     def test_demux_logs(self):
         def frame(stream, data):
             return bytes([stream]) + b"\x00\x00\x00" + len(data).to_bytes(4, "big") + data
