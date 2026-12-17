@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Сессии — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;
+    background-color:var(--bg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:48px 48px;image-rendering:pixelated;min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:8px 24px 80px}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--ghost{background:#3a3a42}
+  .btn--danger{background:#6e2f2f}
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+  .toolbar__count{color:var(--muted);font-size:.85rem;margin-right:auto}
+  .toolbar__updated{color:var(--muted);font-size:.75rem}
+  .session-list{display:flex;flex-direction:column;gap:10px}
+  .session{
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    background:#2b2b31;border:3px solid var(--line);border-radius:4px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;
+  }
+  .session__main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
+  .session__name{font-family:var(--font);font-size:1rem;letter-spacing:.02em}
+  .session__raw{color:var(--muted);font: .7rem var(--mono);overflow-wrap:anywhere}
+  .session__meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:.75rem}
+  .session__meta code{font-family:var(--mono);color:#b9c0cc}
+  .status-pill{
+    display:inline-flex;align-items:center;gap:5px;flex:none;
+    font-size:.68rem;line-height:1.4;padding:2px 7px;
+    border:2px solid var(--line);border-radius:3px;background:#3a3a42;color:var(--muted);
+  }
+  .status-pill[data-state="working"]{background:#2f4a22;color:#a6e05a}
+  .status-pill[data-state="waiting"]{background:#4a3a22;color:#f0c37a}
+  .status-pill[data-state="done"]{background:#33333a;color:#b9c0cc}
+  .session__close{font-size:.75rem;padding:7px 10px}
+  .empty{
+    color:var(--muted);font-size:.9rem;text-align:center;
+    padding:28px 16px;border:3px dashed #45454e;border-radius:4px;
+  }
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Сессии</h1>
+    </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+  </div>
+  <p class="sub">Все запущенные tmux-сессии инструментов. Закрытие завершает процесс — несохранённая работа пропадёт.</p>
+  <div class="grass"></div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <span class="toolbar__count" id="count">Загрузка…</span>
+    <button class="btn" id="refresh" type="button">Обновить</button>
+    <button class="btn btn--danger" id="close-all" type="button" disabled>Закрыть все</button>
+    <span class="toolbar__updated" id="updated"></span>
+  </div>
+  <div class="session-list" id="session-list"></div>
+  <div class="empty" id="empty" hidden>Нет запущенных сессий.</div>
+</main>
+<footer>Сессии живут в tmux контейнера shell. Закрытие освобождает процесс и память.</footer>
+
+<script src="/ui.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const TOOL_LABELS = {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "qwen": "Qwen Code",
+    "dsh": "DeepSeek Harness",
+    "cursor-agent": "Cursor Agent",
+    "kimi": "Kimi Code",
+    "devin": "Devin CLI",
+    "agy": "Antigravity CLI",
+    "glm": "GLM",
+    "gigachat": "GigaChat",
+    "opencode": "OpenCode",
+    "omp": "oh-my-pi",
+    "hermes": "Hermes",
+    "shell": "Чистый shell"
+  };
+  const STATUS_LABELS = { working: "работает", waiting: "ждёт", done: "готово" };
+  const listEl = $("session-list");
+  const emptyEl = $("empty");
+  const countEl = $("count");
+  const updatedEl = $("updated");
+  const closeAllBtn = $("close-all");
+  let current = [];
+  let busy = false;
+
+  function baseName(name) {
+    if (TOOL_LABELS[name]) return name;
+    const m = /^(.*)-[0-9]+$/.exec(name);
+    if (m && TOOL_LABELS[m[1]]) return m[1];
+    return name;
+  }
+
+  function toolLabel(name) {
+    return TOOL_LABELS[baseName(name)] || baseName(name);
+  }
+
+  function instanceLabel(name) {
+    const base = baseName(name);
+    return name === base ? "" : name.slice(base.length + 1);
+  }
+
+  function formatTime(epoch) {
+    if (!epoch) return "";
+    const d = new Date(epoch * 1000);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function sortSessions(a, b) {
+    const la = toolLabel(a);
+    const lb = toolLabel(b);
+    if (la !== lb) return la.localeCompare(lb, "ru");
+    return a.localeCompare(b, undefined, { numeric: true });
+  }
+
+  function setBusy(value) {
+    busy = value;
+    closeAllBtn.disabled = value || !current.length;
+    listEl.querySelectorAll("button[data-kill]").forEach((btn) => { btn.disabled = value; });
+  }
+
+  function render(data) {
+    current = (data.sessions || []).filter((name) => !String(name).startsWith("__")).sort(sortSessions);
+    const statuses = data.statuses || {};
+    const projects = data.session_projects || {};
+    const activity = data.activity || {};
+
+    listEl.replaceChildren();
+    emptyEl.hidden = current.length > 0;
+    countEl.textContent = "Сессий: " + current.length;
+    closeAllBtn.disabled = !current.length || busy;
+
+    current.forEach((name) => {
+      const row = document.createElement("div");
+      row.className = "session";
+
+      const main = document.createElement("div");
+      main.className = "session__main";
+
+      const title = document.createElement("div");
+      title.className = "session__name";
+      const inst = instanceLabel(name);
+      title.textContent = toolLabel(name) + (inst ? " · " + inst : "");
+
+      const raw = document.createElement("div");
+      raw.className = "session__raw";
+      raw.textContent = name;
+
+      const meta = document.createElement("div");
+      meta.className = "session__meta";
+
+      const st = statuses[name];
+      if (st && st.state) {
+        const pill = document.createElement("span");
+        pill.className = "status-pill";
+        pill.dataset.state = st.state;
+        pill.textContent = STATUS_LABELS[st.state] || st.state;
+        meta.appendChild(pill);
+      }
+      const project = projects[name];
+      if (project) {
+        const p = document.createElement("span");
+        p.append("проект ");
+        const code = document.createElement("code");
+        code.textContent = project;
+        p.appendChild(code);
+        meta.appendChild(p);
+      }
+      const act = activity[name];
+      if (act) {
+        const time = formatTime(act);
+        if (time) {
+          const a = document.createElement("span");
+          a.textContent = "активность " + time;
+          meta.appendChild(a);
+        }
+      }
+
+      main.append(title, raw, meta);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn--danger session__close";
+      btn.dataset.kill = name;
+      btn.textContent = "Закрыть";
+      btn.disabled = busy;
+      btn.addEventListener("click", () => killOne(name, btn));
+
+      row.append(main, btn);
+      listEl.appendChild(row);
+    });
+    updatedEl.textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
+  }
+
+  async function killOne(name, btn) {
+    if (busy) return;
+    if (!(await agentportConfirm("Закрыть сессию " + name + "?", { danger: true, confirmLabel: "Закрыть" }))) return;
+    setBusy(true);
+    try {
+      const res = await agentportApi("/api/sessions/kill?name=" + encodeURIComponent(name), {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.sessions)) render(data);
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      setBusy(false);
+      load();
+    }
+  }
+
+  async function killAll() {
+    if (!current.length || busy) return;
+    if (!(await agentportConfirm("Закрыть все сессии (" + current.length + ")? Процессы будут завершены.", { danger: true, confirmLabel: "Закрыть все" }))) return;
+    const names = current.slice();
+    setBusy(true);
+    for (const name of names) {
+      try {
+        await agentportApi("/api/sessions/kill?name=" + encodeURIComponent(name), {
+          method: "POST",
+          headers: { "X-Agentport": "1" }
+        });
+      } catch (e) {
+        /* продолжаем закрывать остальные */
+      }
+    }
+    setBusy(false);
+    load();
+  }
+
+  async function load() {
+    try {
+      const res = await agentportApi("/api/sessions", { cache: "no-store" }, { silent: true });
+      if (!res.ok) return;
+      render(await res.json());
+    } catch (e) {
+      /* API временно недоступен — оставляем последний список */
+    }
+  }
+
+  $("refresh").addEventListener("click", load);
+  closeAllBtn.addEventListener("click", killAll);
+  load();
+  setInterval(load, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) load();
+  });
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
+</body>
+</html>

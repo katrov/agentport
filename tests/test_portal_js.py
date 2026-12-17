@@ -117,8 +117,16 @@ class PortalJsTest(unittest.TestCase):
         self.assertNotIn('"app:git"]', js)
         self.assertIn('wsTools.set("app:git"', js)
 
+    def test_sessions_page_lists_and_closes_sessions(self):
+        html = (ROOT / "portal" / "sessions.html").read_text(encoding="utf-8")
+        self.assertIn('id="session-list"', html)
+        self.assertIn("/api/sessions/kill", html)
+        self.assertIn('id="close-all"', html)
+        controls = (ROOT / "portal" / "controls.html").read_text(encoding="utf-8")
+        self.assertIn('href="/sessions.html"', controls)
+
     def test_management_pages_use_same_content_width(self):
-        for name in ("2fa.html", "clipboard.html", "env.html", "git.html", "logs.html", "status.html"):
+        for name in ("2fa.html", "clipboard.html", "env.html", "git.html", "logs.html", "sessions.html", "status.html"):
             text = (ROOT / "portal" / name).read_text(encoding="utf-8")
             self.assertIn(".wrap{max-width:980px;", text, name)
         components = (ROOT / "portal" / "components.css").read_text(encoding="utf-8")
