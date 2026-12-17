@@ -186,6 +186,7 @@ class PowerEnvTest(unittest.TestCase):
 
         try:
             with mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api, "_project_name", return_value="agentport"), \
                     mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
                     mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
                 result = self.api.apply_env()
@@ -215,6 +216,7 @@ class PowerEnvTest(unittest.TestCase):
 
         try:
             with mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api, "_project_name", return_value="agentport"), \
                     mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
                     mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
                 result = self.api.apply_env(recreate_agents=True)
@@ -248,6 +250,7 @@ class PowerEnvTest(unittest.TestCase):
             with mock.patch.dict(os.environ,
                                  {"DOCKER_HOST": "http://docker-proxy:2375"}), \
                     mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api, "_project_name", return_value="agentport"), \
                     mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
                     mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
                 result = self.api.apply_env(recreate_agents=True)
