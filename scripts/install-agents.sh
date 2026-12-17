@@ -24,12 +24,14 @@ add_npm() {
   fi
 }
 
-add_npm claude "@anthropic-ai/claude-code"
-add_npm codex "@openai/codex"
-add_npm qwen "@qwen-code/qwen-code"
-add_npm dsh "@deepseek-ai/dsh@latest"
-add_npm kimi "@moonshot-ai/kimi-code"
-add_npm opencode "opencode-ai"
+# Версии закреплены: сборка образа должна быть воспроизводимой, а обновление
+# агентов — отдельным осознанным изменением, а не случайным latest при pull.
+add_npm claude "@anthropic-ai/claude-code@2.1.352"
+add_npm codex "@openai/codex@0.178.0"
+add_npm qwen "@qwen-code/qwen-code@0.30.6"
+add_npm dsh "@deepseek-ai/dsh@0.3.0-rc.3"
+add_npm kimi "@moonshot-ai/kimi-code@2.10.1"
+add_npm opencode "opencode-ai@1.19.6"
 
 if [ -n "$NPM" ]; then
   # shellcheck disable=SC2086

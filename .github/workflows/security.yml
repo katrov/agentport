@@ -22,8 +22,15 @@ jobs:
           scan-type: fs
           scan-ref: .
           severity: CRITICAL
+          format: sarif
+          output: trivy-fs.sarif
           exit-code: "1"
           ignore-unfixed: true
+      - uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        if: always()
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
 
   trivy-images:
     runs-on: ubuntu-latest
@@ -42,8 +49,48 @@ jobs:
         with:
           image-ref: ${{ matrix.image }}
           severity: CRITICAL
+          format: sarif
+          output: trivy-image.sarif
           exit-code: "1"
           ignore-unfixed: true
           # Проверяем upstream-образ, из которого в shell-образ ставится
           # OpenVSCode Server; bundled handlebars@1.0.0 — см. .github/trivyignore
           trivyignores: .github/trivyignore
+      - uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        if: always()
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.image }}
+
+  trivy-built:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shell
+            image: ghcr.io/katrov/agentport/shell:latest
+          - name: shell-hermes
+            image: ghcr.io/katrov/agentport/shell-hermes:latest
+          - name: power
+            image: ghcr.io/katrov/agentport/power:latest
+          - name: desktop
+            image: ghcr.io/katrov/agentport/desktop:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ matrix.image }}
+          severity: CRITICAL
+          format: sarif
+          output: trivy-built.sarif
+          exit-code: "0"
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore
+      - uses: github/codeql-action/upload-sarif@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        if: always()
+        with:
+          sarif_file: trivy-built.sarif
+          category: trivy-built-${{ matrix.name }}

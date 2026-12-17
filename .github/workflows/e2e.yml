@@ -75,7 +75,7 @@ jobs:
       - name: playwright
         run: |
           cd tests/e2e
-          npm install
+          npm ci
           npx playwright install --with-deps chromium
           AGENTPORT_URL=https://agentport.localhost AGENTPORT_USER=admin AGENTPORT_PASSWORD=ci-password npm test
       - name: logs

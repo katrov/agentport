@@ -1,0 +1,11 @@
+title = "agentport secrets"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures and tests use intentionally fake credentials"
+paths = [
+  '''^tests/e2e/fixtures/authelia/configuration\.yml$''',
+  '''^tests/test_git_api\.py$''',
+]
