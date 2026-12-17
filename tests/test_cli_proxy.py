@@ -13,6 +13,7 @@ class CliProxyTest(unittest.TestCase):
 
     def test_proxy_suppresses_browser_context_menu(self):
         conf = (ROOT / "cli-proxy" / "nginx.conf").read_text(encoding="utf-8")
+        self.assertIn("http://agent-net:7681", conf)
         self.assertIn("sub_filter", conf)
         self.assertIn("contextmenu", conf)
         self.assertIn("preventDefault", conf)

@@ -26,7 +26,10 @@ esac
 AUTO_FILE=compose.vpn.yaml
 MARKER=.agentport-vpn.needs-down
 MANAGED_NETS="net_edge net_front net_auth net_power"
-VPN_SERVICES="shell desktop browser hermes code dsh"
+# DNS задаётся только контейнерам, владеющим network namespace. Остальные
+# сервисы пода наследуют /etc/resolv.conf якоря agent-net при создании;
+# desktop живёт в своём namespace и получает DNS отдельно.
+VPN_SERVICES="agent-net desktop"
 # Четыре подсети для четырёх сетей agentport. Диапазоны 198.18/15 и 100.64/10
 # не являются RFC1918 и обычно не пересекаются с корпоративными сетями.
 SUBNET_GROUPS=(
@@ -387,7 +390,10 @@ else
   changed=1
 fi
 
-if [ "$marker" = "1" ]; then
+# DNS-настройки применяются к якорю agent-net, а остальные контейнеры пода
+# наследуют их при создании. Поэтому при любом изменении compose.vpn.yaml
+# пересоздаём стек целиком, а не только сети.
+if [ "$marker" = "1" ] || [ "$changed" = "1" ]; then
   : > "$MARKER"
 else
   rm -f "$MARKER"
@@ -397,6 +403,6 @@ trap - EXIT
 if [ "$changed" = "1" ]; then
   echo "VPN: обновлена локальная конфигурация DNS и сетей agentport."
 fi
-if [ "$marker" = "1" ]; then
-  echo "VPN: сети Docker нужно пересоздать."
+if [ "$marker" = "1" ] || [ "$changed" = "1" ]; then
+  echo "VPN: стек нужно пересоздать."
 fi

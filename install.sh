@@ -582,7 +582,7 @@ else
 fi
 
 # Caddyfile/authelia/cli-proxy/browser-cdp-конфиги — bind-mount: compose up их не
-# перечитывает. browser-cdp заодно переподключается к новому namespace browser.
+# перечитывает.
 FORCE_RECREATE=(caddy auth-proxy cli-proxy authelia)
 if [ "$GUI" = 1 ]; then
   FORCE_RECREATE+=(browser-cdp)
@@ -593,6 +593,9 @@ else
   echo "Перезапускаю Caddy, auth-proxy, cli-proxy и Authelia..."
 fi
 docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps "${FORCE_RECREATE[@]}"
+
+# Если compose пересоздал якорь agent-net, переподключаем к нему остальной под.
+bash scripts/pod-sync.sh
 
 smoke() {
   local code auth_code

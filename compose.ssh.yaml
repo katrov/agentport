@@ -1,6 +1,8 @@
 # Опциональный SSH (VS Code Remote SSH и другие клиенты).
-#   docker compose -f compose.yaml -f compose.ssh.yaml up -d shell
+#   docker compose -f compose.yaml -f compose.ssh.yaml up -d
+# Порт публикует якорь общего network namespace; sshd слушает 22 в shell.
+# После ручного up с изменившимся якорем запусти: bash scripts/pod-sync.sh
 services:
-  shell:
+  agent-net:
     ports:
       - "${SSH_PORT:-2222}:22"

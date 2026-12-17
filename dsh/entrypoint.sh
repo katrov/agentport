@@ -6,6 +6,19 @@
 # вытаскиваем его и отдаём шлюзу, чтобы портал открывал сессию одним кликом.
 set -eu
 
+# DSH теперь живёт в общем agenthome. Один раз переносим данные старого
+# отдельного тома dshhome, не затирая то, что уже есть в общем HOME.
+if [ ! -f /root/.agentport/migrated-dshhome ]; then
+  mkdir -p /root/.agentport
+  if [ -d /legacy-dsh/.dsh ]; then
+    if cp -an /legacy-dsh/.dsh /root/ 2>/dev/null; then
+      touch /root/.agentport/migrated-dshhome
+    fi
+  else
+    touch /root/.agentport/migrated-dshhome
+  fi
+fi
+
 : "${DSH_PUBLIC_URL:?DSH_PUBLIC_URL is required}"
 : "${DSH_TRUSTED_HOST:?DSH_TRUSTED_HOST is required}"
 

@@ -6,14 +6,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     HOME=/root \
-    PATH="/root/.local/bin:${PATH}"
+    PATH="/root/.local/bin:${PATH}" \
+    OPENVSCODE_SERVER_ROOT=/opt/openvscode-server
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       tmux git curl ca-certificates ripgrep jq less nano sudo procps \
       openssh-client python3 python3-pip python3-venv unzip xz-utils \
-      bash-completion tini locales acl openssh-server
+      bash-completion tini locales acl openssh-server libatomic1
 
 # Корневой CA Минцифры — для API GigaChat (Sber)
 RUN curl -fsSLk https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
@@ -30,6 +31,25 @@ RUN case "$TARGETARCH" in \
  && curl -fsSL -o /usr/local/bin/ttyd \
       "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.$A" \
  && chmod +x /usr/local/bin/ttyd
+
+# OpenVSCode Server — VS Code работает в том же образе, что и агенты:
+# общий HOME с логинами CLI, общий /workspace и общий network namespace.
+ARG OPENVSCODE_VERSION=1.105.1
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) A=arm64 ;; \
+      *)     A=x64 ;; \
+    esac; \
+    f="/root/.cache/agentport/openvscode-server-v${OPENVSCODE_VERSION}-linux-${A}.tar.gz"; \
+    [ -f "$f" ] || curl -fsSL \
+      "https://github.com/gitpod-io/openvscode-server/releases/download/openvscode-server-v${OPENVSCODE_VERSION}/openvscode-server-v${OPENVSCODE_VERSION}-linux-${A}.tar.gz" \
+      -o "$f"; \
+    mkdir -p /opt/openvscode-server /home/openvscode-server; \
+    tar xzf "$f" -C /opt/openvscode-server --strip-components=1; \
+    test -x /opt/openvscode-server/bin/openvscode-server; \
+    ln -sf /opt/openvscode-server/bin/openvscode-server /usr/local/bin/openvscode-server; \
+    ln -sf /opt/openvscode-server/bin/remote-cli/openvscode-server /usr/local/bin/code
 
 # инструменты для работы агентов
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \

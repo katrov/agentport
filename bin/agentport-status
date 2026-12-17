@@ -8,7 +8,7 @@
 #   agentport-status unknown   # сброс
 #
 # Сессию определяет сам (через tmux), API — sessions-сервис в том же
-# контейнере. Ошибки глушим: статус не должен ломать агента.
+# network namespace. Ошибки глушим: статус не должен ломать агента.
 
 state="${1:-unknown}"
 case "$state" in

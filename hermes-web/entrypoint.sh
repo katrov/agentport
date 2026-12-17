@@ -2,6 +2,19 @@
 # Hermes Webapp: gateway с браузерным рабочим столом агента.
 set -eu
 
+# Hermes теперь живёт в общем agenthome. Один раз переносим данные старого
+# отдельного тома hermeshome, не затирая то, что уже есть в общем HOME.
+if [ ! -f /root/.agentport/migrated-hermeshome ]; then
+  mkdir -p /root/.agentport
+  if [ -d /legacy-hermes/.hermes ]; then
+    if cp -an /legacy-hermes/.hermes /root/ 2>/dev/null; then
+      touch /root/.agentport/migrated-hermeshome
+    fi
+  else
+    touch /root/.agentport/migrated-hermeshome
+  fi
+fi
+
 : "${HERMES_PUBLIC_URL:?}"
 : "${HERMES_WEB_PASSWORD:?}"
 

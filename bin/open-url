@@ -22,18 +22,20 @@ open_cdp() {
   curl -fsS --max-time 8 -X PUT "$_base/json/new?$encoded" >/dev/null 2>&1
 }
 
-if [ -n "${BROWSER_CDP_URL:-}" ] && open_cdp "$BROWSER_CDP_URL"; then
-  exit 0
-fi
-if open_cdp "http://browser:9223"; then
-  exit 0
-fi
-if open_cdp "http://caddy:9223"; then
-  exit 0
-fi
+# Агентские контейнеры и VS Code делят network namespace с браузером,
+# поэтому Chrome доступен на 127.0.0.1:9222. Через Caddy ходят только
+# инструменты вне пода (например, GUI-рабочий стол).
+for _cdp in "${BROWSER_CDP_URL:-}" "http://127.0.0.1:9222" "http://caddy:9223"; do
+  [ -n "$_cdp" ] || continue
+  if open_cdp "$_cdp"; then
+    exit 0
+  fi
+done
 
-if curl -fsS --max-time 8 "http://desktop:8090/launch?app=browser&url=$encoded" >/dev/null 2>&1; then
-  exit 0
-fi
+for _launcher in "http://desktop:8090" "http://caddy:38090"; do
+  if curl -fsS --max-time 8 "$_launcher/launch?app=browser&url=$encoded" >/dev/null 2>&1; then
+    exit 0
+  fi
+done
 echo "open-url: общий браузер (CDP) и desktop недоступны" >&2
 exit 1

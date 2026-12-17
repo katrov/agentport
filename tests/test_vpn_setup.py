@@ -111,6 +111,8 @@ default            198.51.100.1       UGSc           en0
     def test_generates_dns_networks_and_marker(self):
         self.run_script()
         text = self.generated()
+        self.assertIn("  agent-net:", text)
+        self.assertNotIn("  shell:", text)
         self.assertIn("      - 192.0.2.53", text)
         self.assertIn("      - 192.0.2.54", text)
         self.assertIn("      - 198.51.100.1", text)
@@ -175,7 +177,7 @@ default            198.51.100.1       UGSc           en0
         self.run_script()
         text = self.generated()
         self.assertNotIn("antigravity", text)
-        self.assertIn("  shell:", text)
+        self.assertNotIn("  shell:", text)
         self.assertIn("        - subnet: 198.18.1.0/24", text)
 
     def test_require_vpn_errors_when_absent(self):

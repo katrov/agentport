@@ -15,10 +15,11 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
+- **Общее окружение** — shell, DSH, Hermes и VS Code работают в одном образе и делят `HOME`, `/workspace`, tmux, PID namespace и `localhost`: логин в CLI, запущенный в одном инструменте, виден остальным, а dev-сервер на `localhost` открывается в браузере и доступен всем агентам.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium; отдельный браузер открывается single-app сеансом Selkies без рабочего стола.
 - **Общий браузер** — отдельный Chromium без рабочего стола; агенты управляют им по CDP, а `open-url` и `xdg-open` открывают в нём ссылки.
-- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes видят общий `/workspace` (Hermes работает в нём по умолчанию).
-- **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, открывает тот же `/workspace`, что и агенты.
+- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes работают в общем окружении агентов (Hermes по умолчанию использует `/workspace`).
+- **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, установлен в тот же образ: его терминал видит все CLI-агенты, tmux-сессии, логины и `localhost`, а `/workspace` общий.
 - **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
 - **Один вход** — Authelia с паролем и TOTP на все поддомены.
 - **Портал** — статусы сервисов, кнопки питания, тумблеры агентов, сортировка
@@ -61,13 +62,14 @@ Self-hosted браузерное рабочее место для AI-агент�
   контейнеров, портов, hosts, CA.
 
 Слои: **host-адаптер** (platform.sh) → **Docker/Compose** → **Caddy + auth-proxy +
-Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **агенты**;
-данные — в volume'ах (`agenthome`, `workspace`, `caddy_data`).
+Authelia** → **агентский под** (`agent-net`: shell/ttyd/tmux, DSH, Hermes,
+VS Code, браузер) → **портал (workspace)** → **агенты**; данные — в
+volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 
 ## Качество и тесты
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
-  (`sessions`/`power`/`git`/`projects`), **ruff**, **28 unittest**, **проверка JS**
+  (`sessions`/`power`/`git`/`projects`), **ruff**, **86 unittest**, **проверка JS**
   портала/страниц и service worker, actionlint, whitespace, hadolint для всех
   Dockerfile, buildx; `compat` — macOS; `e2e` — на PR (portal/compose/
   Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
@@ -76,7 +78,7 @@ Authelia** → **shell/ttyd/tmux** → **портал (workspace)** → **аге
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
 - Release: `VERSION`, семвер-теги `vX.Y.Z` у образов, SBOM+provenance (buildx),
   GitHub Actions запинены по SHA (Dependabot обновляет).
-- Локально: `make test` и `python3 -m unittest discover -s tests -v` (28).
+- Локально: `make test` и `python3 -m unittest discover -s tests -v` (86).
 - Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
   e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
@@ -119,9 +121,9 @@ printf '@AGENTS.md\n' > CLAUDE.md
 
 В корне `/workspace` при старте shell автоматически создаются `AGENTS.md` и
 `CLAUDE.md` (`@AGENTS.md`) с общими подсказками: общая папка `/workspace`,
-общий браузер (`open-url`, адрес CDP в `BROWSER_CDP_URL`) и Git/SSH. Эти файлы
-видят все агентские контейнеры (`shell`, `dsh`, `hermes`), VS Code и GUI,
-поэтому базовые правила не нужно дублировать в каждом проекте.
+общий браузер (`open-url`, адрес CDP в `BROWSER_CDP_URL`), общий `localhost` и
+Git/SSH. Эти файлы видят все агентские контейнеры (`shell`, `dsh`, `hermes`),
+VS Code и GUI, поэтому базовые правила не нужно дублировать в каждом проекте.
 
 ### Страница «Проекты»
 
@@ -199,16 +201,58 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
                        │                                 dsh / files / hermes│
                        └───────┬───────────────┬───────────────┬────────────┘
                                │               │               │
-                          shell (ttyd)     desktop         dsh / hermes
-                          tmux + агенты    XFCE + Chromium  веб-интерфейсы
-                               │               │               │
-                          workspace         desktop_home    dshhome / hermeshome
+                 ┌──── agent pod (net_edge) ────┐        desktop        files
+                 │ agent-net — общий netns/PID  │        XFCE +         /workspace
+                 │ shell + tmux + CLI            │        Chromium
+                 │ DSH / Hermes / VS Code        │
+                 │ browser + browser-cdp (netns) │
+                 └──────────────┬───────────────┘
+                                │
+                agenthome / workspace / codehome / tmuxrun
 ```
 
 Authelia проверяет пользователя до того, как запрос попадёт в сервис.
-Сессии агентов живут в tmux внутри `shell`; состояние — в volume'ах.
+Агентские контейнеры подключены к якорю `agent-net` через `network_mode`
+(shell/dsh/hermes/code — ещё и к его PID namespace), поэтому у них один
+`localhost`, один `HOME` и общий tmux. Браузер тоже в сети пода, но с отдельной
+файловой системой. Сессии агентов живут в tmux; состояние — в volume'ах.
 `power` — отдельный маленький контейнер (Docker CLI + API); `hermes` — профиль
 `hermes` и вариант образа `shell-hermes`.
+
+### Общее окружение агентов
+
+`shell`, `dsh`, `hermes` и `code` — отдельные контейнеры одного образа
+`SHELL_IMAGE`. Они подключены к якорю `agent-net` и поэтому:
+
+- **общий `localhost`** — `network_mode: service:agent-net`. Dev-сервер,
+  запущенный в shell, DSH, Hermes или терминале VS Code, доступен по
+  `http://localhost:<порт>` во всех инструментах и в общем браузере;
+- **общие процессы** — `pid: service:agent-net`; `ps` и `tmux ls` из любого
+  инструмента видят остальные;
+- **общий `HOME`** — `agenthome` смонтирован в `/root` у всех четырёх:
+  логины Claude/Codex/`gh`/`glab`, история, хуки статусов и настройки
+  `~/.dsh`/`~/.hermes` общие;
+- **общий tmux** — volume `tmuxrun` и `TMUX_TMPDIR=/run/agentport-tmux`;
+- **VS Code** — OpenVSCode Server установлен в тот же образ и работает от root
+  с `HOME=/root`; его настройки/extensions лежат в `codehome`, а терминал
+  наследует общее окружение и `open-url`;
+- **браузер** — отдельный контейнер с отдельной файловой системой, но в том же
+  network namespace (CDP на `127.0.0.1:9222`); `browser-cdp` остаётся мостом
+  `:9223` для desktop/Caddy.
+
+Старые `dshhome`/`hermeshome` один раз переносятся в `agenthome` при первом
+старте новых контейнеров; исходные тома не удаляются. Если compose пересоздал
+якорь `agent-net`, `scripts/pod-sync.sh` переподключает к нему остальные
+контейнеры (это делают `install.sh` и `update.sh`).
+
+Внутренние порты пода: `22` (SSH), `7681` (ttyd), `8091`/`3080` (DSH),
+`8092–8095` (API портала), `9120` (Hermes), `3010` (VS Code), `9222`/`9223`
+(CDP), `33100`/`33101` (Selkies). Типичные порты dev-серверов вроде `3000`,
+`5173`, `8000` свободны — их можно занимать в любом инструменте.
+
+DSH и Hermes остаются отдельными приложениями: их собственные чаты и сессии
+внутри интерфейсов не объединяются. Общими становятся окружение, файлы,
+логины, процессы, tmux, порты и localhost.
 
 ## Требования
 
@@ -245,11 +289,11 @@ Authelia проверяет пользователя до того, как за�
 
 | Что | Размер |
 |---|---|
-| Образ `shell` (все агенты, без Hermes, с GigaChat) | ~10.3 ГБ |
+| Образ `shell` (все агенты + OpenVSCode Server, без Hermes, с GigaChat) | ~10.5 ГБ |
 | Образ `shell-hermes` (с Hermes и GigaChat) | ~13.1 ГБ |
 | Образ `desktop` (XFCE + Chromium) | ~4–5 ГБ |
 | Образ `power` и остальные | ~0.5 ГБ |
-| Volume'ы (agenthome, hermeshome, dshhome, desktop_home, browserhome) | ~13 ГБ |
+| Volume'ы (agenthome, codehome, desktop_home, browserhome; legacy dshhome/hermeshome) | ~13 ГБ |
 | Docker и логи | 1–2 ГБ |
 | Один бэкап (сжатый) | ~5.5 ГБ |
 
@@ -551,7 +595,11 @@ HTTP-портал) или `make doctor`.
 
    ```sh
    docker compose -f compose.yaml -f compose.public.yaml -f compose.ssh.yaml up -d shell
+   bash scripts/pod-sync.sh
    ```
+
+   SSH-порт публикует якорь `agent-net` (shell делит с ним network namespace).
+   Если compose пересоздал якорь, `pod-sync.sh` переподключит остальной под.
 
    В локальном HTTP-режиме вместо `compose.public.yaml` укажи
    `compose.localhost.yaml`.
@@ -596,6 +644,8 @@ workspace-режим.
 Контейнеры `desktop` и `browser` монтируют тот же `workspace`, что и
 CLI-агенты: файловый менеджер Selkies у браузера тоже открывает `/workspace`.
 Браузер — отдельная single-app сессия Selkies по пути `/browser/` на GUI-хосте.
+Он подключён к `agent-net`, поэтому видит `localhost`-серверы агентов и
+доступен им через CDP.
 
 Файлы создаются от root, поэтому shell-контейнер при старте выдаёт uid 1000
 (`abc`) ACL на `/workspace` и default ACL на каталоги. Если файловая система
@@ -880,19 +930,25 @@ make purge            # то же + удалить каталог репозит
 ## Безопасность
 
 - вход через Authelia; по умолчанию `two_factor` (при `TWO_FACTOR=0` — только пароль);
-- агенты имеют root **внутри shell-контейнера**, но не на хосте;
+- агенты, DSH, Hermes и VS Code имеют root **внутри своих контейнеров**, но не
+  на хосте; это одна доверительная зона с общим `HOME`, сетью и PID;
 - глобальные переменные из `.env.global` (права `600`, в git не входят)
   подключаются к приложениям и CLI; как и другие env, видны в `docker inspect`;
 - `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
-- сети: `net_edge` (caddy+shell+cli-proxy), `net_front` (caddy+files/code/hermes/dsh/desktop/browser),
+- сети: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power);
-  агенты не видят Authelia/files/code напрямую;
+  агенты не видят Authelia/files/desktop напрямую;
+- общий `localhost`: shell, DSH, Hermes, VS Code, браузер и CDP-мост подключены
+  к `agent-net`; веб-страницы браузера поэтому могут обращаться к внутренним
+  портам пода (DSH, Hermes, VS Code, dev-серверы). Не размещай в поде сервисы,
+  которые нельзя показывать браузеру;
 - `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
   containers/start/stop/images/networks/volumes; без exec/build/swarm/system);
   монтирует только `compose.yaml`/`.env`/`scripts`/`authelia`/`portal` (ro) и
   `portal/hosts.js` (rw); лимиты/healthcheck; API — start/stop и env;
-- `code` — non-root (`1000:1000`); `code-init` делает chown workspace/codehome,
-  агенты пишут как root, workspace доступен 1000 через ACL (entrypoint shell);
+- VS Code работает от root в общем `HOME` и с `--without-connection-token`
+  (вход даёт Caddy/Authelia); его настройки лежат в `codehome`, а `/workspace`
+  доступен и GUI/uid 1000 через ACL;
 - мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
   требуют заголовок `X-Agentport: 1` (CSRF); cookie Authelia — `SameSite=Lax`;
   rate limit 60/мин (power/git/projects) и 300/мин (sessions) на пользователя/IP,
@@ -1097,15 +1153,16 @@ HTTP(S), когда не хочется прокидывать VPN-DNS в Docker
 `compose.vpn.yaml` — он в `.gitignore` и в репозиторий не попадает. Затем
 настройки применяются через `./update.sh`. В `compose.vpn.yaml`:
 
-- агентские контейнеры (`shell`, `desktop`, `browser`, `hermes`, `code`, `dsh`)
-  получают DNS VPN и публичный fallback;
+- якорь `agent-net` получает DNS VPN и публичный fallback; весь под
+  (`shell`, `browser`, `hermes`, `code`, `dsh`) наследует его
+  `/etc/resolv.conf`, а `desktop` задаётся отдельно (у него свой namespace);
 - сети `net_edge`, `net_front`, `net_auth`, `net_power` переносятся в
   зарезервированный диапазон (`198.18.0.0/15`, при пересечении — `198.19` или
   `100.64.252.0/22`), чтобы Docker-мост не перехватывал трафик к внутренним
   адресам.
 
 Если изменился DNS VPN или состав сервисов, просто повтори `./vpn.sh`.
-Первый запуск может пересоздать сети Docker и контейнеры — портал, DSH и
+Изменение состава `compose.vpn.yaml` пересоздаёт стек целиком — портал, DSH и
 остальные сервисы на время перезапустятся. Если в `shell` активны tmux-сессии,
 обновление откажется их завершать: сохрани работу и запусти `FORCE=1 ./vpn.sh`.
 
@@ -1156,6 +1213,16 @@ VPN-клиент внутри Linux-ВМ, где работает Docker.
 open-url https://github.com/katrov/agentport
 ```
 
+Из shell, DSH, Hermes и терминала VS Code работает и `localhost`:
+
+```sh
+open-url http://localhost:5173
+```
+
+Все они делят network namespace с браузером, поэтому сервер, слушающий
+`127.0.0.1` или `localhost` в любом инструменте, доступен по тому же адресу
+остальным.
+
 Если общий браузер недоступен, команда откроет Chromium на GUI-рабочем столе
 (для этого нужен запущенный `desktop`).
 
@@ -1164,33 +1231,29 @@ open-url https://github.com/katrov/agentport
 Плитка «Браузер» открывает отдельный Chromium без XFCE. Другие агенты могут
 управлять им через Chrome DevTools Protocol:
 
-- контейнеры сети `net_front` (`dsh`, `hermes`, `code`, `desktop`) —
-  `http://browser:9223`;
-- CLI-агенты в `shell` (сеть `net_edge`) — через внутренний прокси Caddy
-  `http://caddy:9223` (этот порт не публикуется на хост);
-- в этих контейнерах уже задана переменная `BROWSER_CDP_URL`.
+- в shell, DSH, Hermes и VS Code — `BROWSER_CDP_URL=http://127.0.0.1:9222`;
+- с GUI-рабочего стола — через внутренний прокси Caddy `http://caddy:9223`
+  (этот порт не публикуется на хост).
 
-Chromium слушает CDP только на loopback `127.0.0.1:9222` внутри контейнера
-`browser`. Внутренний nginx-мост `browser-cdp` (тот же network namespace)
-публикует его как `browser:9223`, переписывает `Host` для Chrome и подменяет
-возвращаемые WebSocket-URL на адрес, по которому пришёл клиент.
+Chromium слушает CDP только на loopback `127.0.0.1:9222` в общем network
+namespace пода, поэтому агенты ходят туда напрямую. Nginx-мост `browser-cdp`
+в том же namespace публикует `:9223` для desktop/Caddy, переписывает `Host`
+для Chrome и подменяет возвращаемые WebSocket-URL на адрес, по которому пришёл
+клиент.
 
 Проверка и открытие вкладки:
 
 ```sh
-curl -s http://browser:9223/json/version
-curl -s -X PUT 'http://browser:9223/json/new?https%3A%2F%2Fexample.com'
+curl -s http://127.0.0.1:9222/json/version
+curl -s -X PUT 'http://127.0.0.1:9222/json/new?https%3A%2F%2Fexample.com'
 ```
 
-Из `shell` используй `http://caddy:9223` вместо `http://browser:9223`.
-Для Playwright/Puppeteer достаточно `connectOverCDP('http://browser:9223')`.
+Для Playwright/Puppeteer достаточно `connectOverCDP('http://127.0.0.1:9222')`.
 
-У CDP нет отдельной аутентификации: порт 9223 доступен только внутри
-Docker-сетей (`9222` — только loopback внутри `browser`), поэтому не публикуй
-их на хост. Ссылки из GUI-приложений на
-рабочем столе тоже сначала пробуют открыться в общем
-браузере через `xdg-open`, а при его недоступности открываются в Chromium
-рабочего стола.
+У CDP нет отдельной аутентификации: `9222` — loopback в поде, `9223` — только
+внутренний порт, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
+рабочем столе тоже сначала пробуют открыться в общем браузере через
+`xdg-open`, а при его недоступности открываются в Chromium рабочего стола.
 
 ## Структура
 
@@ -1200,7 +1263,7 @@ Caddyfile.localhost    HTTP-маршруты локального режима (
 compose.yaml           сервисы
 compose.public.yaml    публикация 80/443
 compose.localhost.yaml публикация localhost-портов на 127.0.0.1
-Dockerfile             multi-stage: base / shell / shell-hermes
+Dockerfile             multi-stage: base (+ OpenVSCode Server) / shell / shell-hermes
 tools.conf             какие агенты собирать
 initial.sh             подготовка чистого хоста
 deploy-remote.sh       деплой на удалённый сервер одной командой
@@ -1212,7 +1275,7 @@ backup.sh / restore.sh бэкап и восстановление
 portal/                портал (PWA), workspace, projects.html, env/2fa/status
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
-browser-cdp/           nginx-мост CDP (browser:9223 → loopback Chrome 9222)
+browser-cdp/           nginx-мост CDP (:9223 → loopback Chrome 9222 в поде)
 cli-proxy/             nginx перед ttyd: отключает системное контекстное меню браузера
 desktop/               webtop + Chromium + xdg-open/launcher
 sessions/              API статуса и управления tmux (+ проекты сессий)

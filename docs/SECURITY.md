@@ -3,8 +3,14 @@
 - **Docker socket**: доступен только `power` (API `/api/power`, `/api/env`).
   power получает `no-new-privileges` и `cap_drop: ALL`; API закрыт Authelia.
 - **caddy**: `cap_drop: ALL` + `NET_BIND_SERVICE`, `no-new-privileges`.
-- **shell**: без Docker socket; агенты — в непривилегированных tmux-сессиях;
+- **shell**: без Docker socket; агенты — в tmux-сессиях;
   `?arg` ограничен белым списком (`agent-launcher`).
+- **Агентский под**: shell, DSH, Hermes и VS Code работают от root в одном
+  образе и делят `agenthome`, network namespace, PID namespace и tmux. Это одна
+  доверительная зона: агент одного инструмента может видеть и завершать
+  процессы другого, читать общие логины и ходить на localhost-порты остальных.
+  VS Code больше не non-root и не имеет `cap_drop` — ему нужен общий HOME и
+  доступ к workspace; его данные лежат в `codehome`, но терминал работает от root.
 - **Секреты**: `.env` в `.gitignore` и с правами `600` (install/migrate/env apply); env-редактор маскирует поля; Authorization
   Key GigaChat — password-поле; `tools.conf` локальный и игнорируется.
 - **Глобальные env-переменные**: `.env.global` с правами `600`, в `.gitignore`
@@ -23,20 +29,24 @@
 
 ## Сеть и изоляция
 
-- `net_edge` — caddy + shell; `net_front` — caddy + files/code/hermes/dsh/desktop/browser;
+- `net_edge` — caddy + cli-proxy + якорь `agent-net`; `net_front` — caddy + files/desktop;
   `net_auth` (internal) — caddy + auth-proxy + authelia; `net_power` (internal) —
-  caddy + power. Агенты в shell не видят Authelia/files/code напрямую.
-- CDP браузера: Chromium слушает `127.0.0.1:9222` только внутри контейнера
-  `browser`; nginx-мост `browser-cdp` (тот же network namespace) публикует его
-  как `browser:9223` в `net_front` и переписывает Host/WebSocket URL. Для
-  `shell` Caddy слушает внутренний `:9223` и проксирует только CDP. Порты не
-  публикуются на хост, но собственной аутентификации у CDP нет — управлять
-  браузером может любой процесс в агентских контейнерах.
+  caddy + power. Агенты не видят Authelia/files/desktop напрямую.
+- **Общий localhost**: shell, DSH, Hermes, VS Code, браузер и CDP-мост
+  подключаются к `agent-net` через `network_mode`. Это даёт им один localhost
+  (dev-серверы видны браузеру и всем агентам), но и означает, что процессы
+  пода видят порты друг друга, а веб-страницы в браузере могут обращаться к
+  внутренним портам DSH/Hermes/VS Code и dev-серверов без Authelia. Не
+  размещай в поде сервисы, которые нельзя показывать браузеру.
+- CDP браузера: Chromium слушает `127.0.0.1:9222` в общем network namespace;
+  агенты и VS Code ходят туда напрямую. nginx-мост `browser-cdp` публикует
+  `:9223` в том же namespace для desktop/Caddy и переписывает Host/WebSocket.
+  Порты не публикуются на хост, но собственной аутентификации у CDP нет.
 - `power` не монтирует весь репозиторий: только `compose.yaml`, `.env`, `scripts/`,
   `authelia/`, `portal/` (ro) и `portal/hosts.js` (rw); плюс лимиты и healthcheck.
-- `code` остаётся root + без токена (нужен доступ к workspace), но изолирован
-  сетью и получил `no-new-privileges`/`cap_drop: ALL`; следующий шаг — единая
-  UID/GID-политика workspace.
+- VS Code работает root + без токена входа (доступ даёт Authelia/Caddy) и в
+  общем namespace пода; `no-new-privileges` сохранён, `cap_drop` снят, чтобы
+  root мог писать в `codehome` и общий HOME.
 - `authelia`/`files` — `no-new-privileges` (files ещё `cap_drop: ALL`); caddy
   ждёт `service_healthy` для authelia/auth-proxy/shell.
 

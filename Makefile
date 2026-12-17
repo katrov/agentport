@@ -10,6 +10,7 @@ start:
 up:
 	$(ENV_GUARD)
 	docker compose up -d --build
+	bash scripts/pod-sync.sh
 
 down:
 	$(ENV_GUARD)
@@ -94,3 +95,4 @@ deploy:
 gui:
 	$(ENV_GUARD)
 	docker compose --profile gui up -d --build
+	POD_SYNC_GUI=1 bash scripts/pod-sync.sh

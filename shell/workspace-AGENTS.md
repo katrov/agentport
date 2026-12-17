@@ -18,12 +18,21 @@
   ```
 
 - Браузер доступен и по Chrome DevTools Protocol (CDP). Адрес CDP лежит в
-  переменной окружения `BROWSER_CDP_URL`:
-  - в контейнере `shell` — `http://caddy:9223`;
-  - в остальных агентских контейнерах — `http://browser:9223`.
+  переменной окружения `BROWSER_CDP_URL` (`http://127.0.0.1:9222`).
 - Предпочитай `open-url`; не поднимай собственный headless-браузер без явной
   необходимости. Для управления вкладками через CDP используй
   `$BROWSER_CDP_URL` (например, `curl -X PUT "$BROWSER_CDP_URL/json/new?<urlencoded>"`).
+
+## Localhost и другие инструменты
+
+- CLI-агенты в shell, DSH, Hermes и VS Code, а также общий браузер работают
+  в одном network namespace. Сервер, запущенный на `localhost:<порт>` в любом
+  из этих инструментов, доступен по тому же адресу во всех остальных,
+  включая `open-url http://localhost:<порт>`.
+- VS Code подключён к тому же окружению: в его терминале доступны те же CLI,
+  логины, tmux-сессии и `open-url`.
+- `tmux` общий для shell, DSH, Hermes и VS Code: `tmux ls` показывает сессии
+  всех инструментов.
 
 ## Git и SSH
 

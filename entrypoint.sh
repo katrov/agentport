@@ -206,6 +206,10 @@ setup_push_keys() {
 }
 setup_push_keys
 
+# Общий tmux-сервер должен жить в shell: здесь у panes полный набор монтирований
+# (sessions/git/projects, launcher), а DSH/Hermes/VS Code подключаются к сокету.
+tmux start-server >/dev/null 2>&1 || true
+
 # ---- авто-восстановление сессий после рестарта ----
 # Поднимает сохранённый набор сессий и запускает агентов с resume-командами.
 # Отключить: AGENTPORT_AUTO_RESTORE=0.

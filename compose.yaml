@@ -17,6 +17,38 @@ x-host-gateway: &host-gateway
     - "host.docker.internal:host-gateway"
 
 services:
+  # Якорь общего network namespace для агентского пода. Shell, DSH, Hermes,
+  # VS Code, браузер и CDP-мост подключаются к нему через network_mode, поэтому
+  # у них один localhost; shell/dsh/hermes/code дополнительно делят PID и tmux.
+  # Якорь владеет /etc/hosts и /etc/resolv.conf пода: host-gateway и DNS VPN
+  # (compose.vpn.yaml) задаются здесь, остальные контейнеры их наследуют.
+  # Образ закреплён digest'ом: пересоздание якоря требует пересоздания всего пода.
+  agent-net:
+    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    init: true
+    # Joiners наследуют hostname якоря; фиксируем его, чтобы он не менялся
+    # вместе с ID контейнера при пересоздании.
+    hostname: agentport
+    command: ["tail", "-f", "/dev/null"]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 32m
+    cpus: "0.1"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      # Совместимость со старым /workspace/AGENTS.md: CDP-мост пода на :9223.
+      - "browser:127.0.0.1"
+    networks:
+      - net_edge
+
   power:
     security_opt:
       - no-new-privileges:true
@@ -228,11 +260,14 @@ services:
     networks:
       - net_auth
   shell:
-    <<: *host-gateway
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
+    network_mode: "service:agent-net"
+    pid: "service:agent-net"
+    depends_on:
+      - agent-net
     env_file: .env.global
     restart: unless-stopped
     logging:
@@ -260,7 +295,8 @@ services:
       SSH_SHARED_GID: "1000"
       GH_HOST: ${GH_HOST:-github.com}
       GLAB_HOST: ${GLAB_HOST:-gitlab.com}
-      BROWSER_CDP_URL: http://caddy:9223
+      BROWSER_CDP_URL: http://127.0.0.1:9222
+      TMUX_TMPDIR: /run/agentport-tmux
     volumes:
       - workspace:/workspace
       - agenthome:/root
@@ -273,8 +309,7 @@ services:
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
       - ./ssh:/opt/ssh:ro
-    networks:
-      - net_edge
+      - tmuxrun:/run/agentport-tmux
   desktop:
     <<: *host-gateway
     profiles: ["gui"]
@@ -303,7 +338,7 @@ services:
       PUID: "1000"
       PGID: "1000"
       TZ: ${TZ:-Europe/Moscow}
-      BROWSER_CDP_URL: http://browser:9223
+      BROWSER_CDP_URL: http://caddy:9223
     volumes:
       - desktop_home:/config
       - sshkeys:/config/.ssh
@@ -313,9 +348,11 @@ services:
     networks:
       - net_front
   browser:
-    <<: *host-gateway
     profiles: ["gui"]
     image: lscr.io/linuxserver/chromium:latest
+    network_mode: "service:agent-net"
+    depends_on:
+      - agent-net
     env_file: .env.global
     restart: unless-stopped
     logging:
@@ -324,7 +361,7 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/browser/"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:33100/browser/"]
       interval: 30s
       timeout: 6s
       retries: 3
@@ -332,13 +369,15 @@ services:
     mem_limit: "2g"
     cpus: "1"
     shm_size: "1gb"
-    expose:
-      - "9223"
     environment:
       <<: *git-ssh
       PUID: "1000"
       PGID: "1000"
       TZ: ${TZ:-Europe/Moscow}
+      # В общем network namespace нельзя занимать типичные порты dev-серверов
+      # (3000/3001). Selkies слушает высокие порты, Caddy ходит на 33100.
+      CUSTOM_PORT: "33100"
+      CUSTOM_HTTPS_PORT: "33101"
       SUBFOLDER: /browser/
       SELKIES_DESKTOP: "false|locked"
       NO_DECOR: "true"
@@ -348,20 +387,21 @@ services:
       - browserhome:/config
       - sshkeys:/config/.ssh
       - workspace:/workspace
-    networks:
-      - net_front
-  # Chrome слушает CDP только на loopback; мост отдаёт его агентам на browser:9223.
+  # Chrome слушает CDP только на loopback; мост публикует его как :9223 в общем
+  # network namespace. Агенты ходят на 127.0.0.1:9222 напрямую, а desktop —
+  # через Caddy:9223.
   browser-cdp:
     profiles: ["gui"]
     image: nginx:1.31.10-alpine3.24
+    network_mode: "service:agent-net"
     restart: unless-stopped
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-    network_mode: "service:browser"
     depends_on:
+      - agent-net
       - browser
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9223/json/version"]
@@ -403,11 +443,14 @@ services:
     networks:
       - net_front
   hermes:
-    <<: *host-gateway
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
+    network_mode: "service:agent-net"
+    pid: "service:agent-net"
+    depends_on:
+      - agent-net
     env_file: .env.global
     profiles: ["hermes"]
     restart: unless-stopped
@@ -430,22 +473,37 @@ services:
       HERMES_PUBLIC_URL: ${HERMES_PUBLIC_URL:-https://${HERMES_HOST}}
       HERMES_WEB_USER: agentport
       HERMES_WEB_PASSWORD: ${HERMES_WEB_PASSWORD:?set HERMES_WEB_PASSWORD in .env}
-      BROWSER_CDP_URL: http://browser:9223
+      BROWSER_CDP_URL: http://127.0.0.1:9222
+      TMUX_TMPDIR: /run/agentport-tmux
     volumes:
-      - hermeshome:/root
+      - agenthome:/root
+      - hermeshome:/legacy-hermes:ro
       - sshkeys:/root/.ssh
       - workspace:/workspace
       - ./hermes-web:/opt/hermes-web:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
-    networks:
-      - net_front
+      - ./tmux.conf:/etc/tmux.conf:ro
+      - tmuxrun:/run/agentport-tmux
   code:
-    <<: *host-gateway
-    image: gitpod/openvscode-server:1.105.1
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    network_mode: "service:agent-net"
+    pid: "service:agent-net"
+    depends_on:
+      - agent-net
     env_file: .env.global
     restart: unless-stopped
-    user: "1000:1000"
-    command: ["--host", "0.0.0.0", "--port", "3000", "--without-connection-token", "--disable-telemetry"]
+    # VS Code берёт бинарники и CLI-логины из общего образа и общего HOME.
+    # Настройки/extensions остаются в отдельном codehome.
+    entrypoint: ["/usr/bin/tini", "--", "/opt/openvscode-server/bin/openvscode-server"]
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "3010"
+      - "--without-connection-token"
+      - "--disable-telemetry"
+      - "--server-data-dir"
+      - "/home/openvscode-server/.openvscode-server"
     working_dir: /workspace
     logging:
       driver: json-file
@@ -453,7 +511,7 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3000'"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3010'"]
       interval: 30s
       timeout: 6s
       retries: 3
@@ -462,49 +520,29 @@ services:
     cpus: "2"
     environment:
       <<: *git-ssh
-      HOME: /home/openvscode-server
+      HOME: /root
       TZ: ${TZ:-Europe/Moscow}
-      BROWSER_CDP_URL: http://browser:9223
+      BROWSER_CDP_URL: http://127.0.0.1:9222
+      TMUX_TMPDIR: /run/agentport-tmux
     volumes:
       - workspace:/workspace
+      - agenthome:/root
       - codehome:/home/openvscode-server
-      - sshkeys:/home/openvscode-server/.ssh
+      - sshkeys:/root/.ssh
+      - ./tmux.conf:/etc/tmux.conf:ro
+      - ./bin/open-url:/usr/local/bin/open-url:ro
+      - tmuxrun:/run/agentport-tmux
     security_opt:
       - no-new-privileges:true
-    cap_drop:
-      - ALL
-    depends_on:
-      code-init:
-        condition: service_completed_successfully
-    networks:
-      - net_front
-
-  code-init:
-    image: alpine:3.20
-    # Общая /workspace остаётся под управлением shell (root) и ACL для uid 1000,
-    # чтобы ей могли пользоваться ВСЕ инструменты (root-инструменты и GUI/uid 1000).
-    # Chown только домашний каталог VS Code.
-    command: ["sh", "-c", "chown -R 1000:1000 /home/openvscode-server"]
-    user: "0:0"
-    network_mode: none
-    volumes:
-      - workspace:/workspace
-      - codehome:/home/openvscode-server
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-    restart: "no"
   dsh:
-    <<: *host-gateway
     image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
     build:
       context: .
       target: ${SHELL_TARGET:-shell}
+    network_mode: "service:agent-net"
+    pid: "service:agent-net"
+    depends_on:
+      - agent-net
     env_file: .env.global
     restart: unless-stopped
     logging:
@@ -527,15 +565,17 @@ services:
       DSH_PUBLIC_URL: ${DSH_PUBLIC_URL:-https://${DSH_HOST}}
       DSH_TRUSTED_HOST: ${DSH_TRUSTED_HOST:-${DSH_HOST}}
       TZ: ${TZ:-Europe/Moscow}
-      BROWSER_CDP_URL: http://browser:9223
+      BROWSER_CDP_URL: http://127.0.0.1:9222
+      TMUX_TMPDIR: /run/agentport-tmux
     volumes:
-      - dshhome:/root
+      - agenthome:/root
+      - dshhome:/legacy-dsh:ro
       - sshkeys:/root/.ssh
       - workspace:/workspace
       - ./dsh:/opt/dsh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
-    networks:
-      - net_front
+      - ./tmux.conf:/etc/tmux.conf:ro
+      - tmuxrun:/run/agentport-tmux
 volumes:
   hermeshome:
   sshkeys:
@@ -547,6 +587,7 @@ volumes:
   browserhome:
   codehome:
   dshhome:
+  tmuxrun:
   authelia_data:
 
 networks:
