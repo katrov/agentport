@@ -57,7 +57,11 @@ case "$tool" in
         exit 1
       fi
     fi
-    start "bash -lc '$tool'"
+    # Если агент сразу завершился (нет кредов/авторизации, нет сети и т.п.) —
+    # не оставляем мёртвую панель [exited], а открываем shell, чтобы видно было
+    # сообщение об ошибке и можно было выполнить вход вручную.
+    cmd="bash -lc '${tool}; echo; echo \"[${tool}] завершился — открываю shell (см. вывод выше).\"; exec bash'"
+    start "$cmd"
     ;;
   hermes)
     session="${session:-hermes}"
