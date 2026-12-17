@@ -24,7 +24,7 @@ services:
   # (compose.vpn.yaml) задаются здесь, остальные контейнеры их наследуют.
   # Образ закреплён digest'ом: пересоздание якоря требует пересоздания всего пода.
   agent-net:
-    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     init: true
     # Joiners наследуют hostname якоря; фиксируем его, чтобы он не менялся
     # вместе с ID контейнера при пересоздании.
@@ -151,7 +151,7 @@ services:
       - net_power
 
   docker-proxy:
-    image: tecnativa/docker-socket-proxy:0.2.0@sha256:083bd0ed8783e366d745f332f0e4489816dd35d984bef8f16e6d89484a22c082
+    image: tecnativa/docker-socket-proxy:3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/version || exit 1"]
@@ -254,7 +254,7 @@ services:
       - net_power
 
   auth-proxy:
-    image: nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -281,7 +281,7 @@ services:
       - net_auth
 
   cli-proxy:
-    image: nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     restart: unless-stopped
     logging:
       driver: json-file
@@ -474,7 +474,7 @@ services:
   # через Caddy:9223.
   browser-cdp:
     profiles: ["gui"]
-    image: nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     network_mode: "service:agent-net"
     restart: unless-stopped
     logging:
