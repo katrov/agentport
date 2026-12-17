@@ -880,6 +880,27 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsSavePanes();
   }
 
+  // Клик внутрь iframe не всплывает в родительский документ, поэтому фокус по
+  // самому окну (а не только по шапке) ловим через document.activeElement:
+  // при фокусе внутри iframe он становится активным элементом страницы.
+  let wsFocusEl = null;
+  function wsSyncFocusPane() {
+    const ae = document.activeElement;
+    if (ae === wsFocusEl) return;
+    wsFocusEl = ae;
+    if (!ae || ae.tagName !== "IFRAME") return;
+    const pane = ae.closest(".ws-pane");
+    if (!pane) return;
+    const idx = Number(pane.dataset.pane);
+    if (Number.isInteger(idx) && idx >= 0 && idx < wsLayout && idx !== wsActivePane) {
+      wsActivatePane(idx);
+    }
+  }
+  window.addEventListener("blur", () => setTimeout(wsSyncFocusPane, 0));
+  window.addEventListener("focus", wsSyncFocusPane);
+  document.addEventListener("focusin", wsSyncFocusPane);
+  setInterval(wsSyncFocusPane, 150);
+
   function wsSavePanes() {
     try {
       const data = wsPanes.slice(0, wsLayout).map((p) => p ? { tool: p.toolKey, session: p.session, project: p.project } : null);
