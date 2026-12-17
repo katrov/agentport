@@ -27,7 +27,7 @@
    `/notifications.html`, `/network.html`, `/docker.html`, `/ops.html`;
    общий `app.css`. Обслуживание идёт через `power` API (`/api/power/*`),
    сессии и Web Push — через `shell` API (`/api/sessions/*`, `/api/push/*`).
-   Общие проверки Origin/CSRF и запись аудита вынесены в `agentport_http.py`.
+   Общие проверки Origin/CSRF и запись аудита вынесены в `shared/agentport_http.py`.
 6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
    CDP), DSH, Hermes, VS Code.
 7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`

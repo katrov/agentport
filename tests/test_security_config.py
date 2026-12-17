@@ -22,10 +22,9 @@ class SecurityConfigTest(unittest.TestCase):
     def test_power_code_is_read_only(self):
         block = self.service("power")
         self.assertIn("./:${AGENTPORT_REPO_PATH:-/opt/agentport}:rw", block)
-        for path in ("scripts", "sessions", "git", "projects", "power"):
+        for path in ("scripts", "sessions", "git", "projects", "power", "shared"):
             self.assertIn(f"./{path}:${{AGENTPORT_REPO_PATH:-/opt/agentport}}/{path}:ro", block)
-        for path in ("compose.yaml", "entrypoint.sh", "backup.sh", "Caddyfile", "Dockerfile",
-                     "agentport_http.py"):
+        for path in ("compose.yaml", "entrypoint.sh", "backup.sh", "Caddyfile", "Dockerfile"):
             self.assertIn(f"./{path}:${{AGENTPORT_REPO_PATH:-/opt/agentport}}/{path}:ro", block)
         # Writable dirs нужны env apply/backup и не перекрываются ro.
         self.assertNotIn("./authelia:${AGENTPORT_REPO_PATH:-/opt/agentport}/authelia:ro", block)
@@ -40,10 +39,10 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("http://127.0.0.1:8095/healthz", self.service("shell"))
         self.assertIn("wget -q -O /dev/null http://127.0.0.1:2375/version",
                       self.service("docker-proxy"))
-        self.assertIn("agentport_http.py:/opt/power/agentport_http.py:ro", self.service("power"))
-        for target in ("sessions", "git", "projects"):
-            self.assertIn(f"agentport_http.py:/opt/{target}/agentport_http.py:ro",
-                          self.service("shell"))
+        self.assertIn("PYTHONPATH: /opt", self.service("power"))
+        self.assertIn("PYTHONPATH: /opt", self.service("shell"))
+        self.assertIn("./shared:/opt/shared:ro", self.service("power"))
+        self.assertIn("./shared:/opt/shared:ro", self.service("shell"))
 
     def test_backup_checksums_and_e2e_main(self):
         backup = (ROOT / "backup.sh").read_text(encoding="utf-8")

@@ -8,7 +8,7 @@
   диск), healthcheck API в shell и healthcheck `docker-proxy`; бэкапы получают
   `SHA256SUMS`, `restore.sh` проверяет суммы до восстановления; e2e запускается
   и на push в `main`; CI получил coverage-гейт (44%), mypy для API и общий
-  `agentport_http.py` с проверками Origin/аудитом.
+  `shared/agentport_http.py` с проверками Origin/аудитом.
 
 - Безопасность: Caddy удаляет клиентские `Remote-*` до `forward_auth`, а API
   проверяют `Origin`/`Sec-Fetch-Site`; код в `power` перекрыт read-only

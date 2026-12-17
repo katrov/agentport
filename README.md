@@ -78,7 +78,7 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 ## Качество и тесты
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
-  (`sessions`/`power`/`git`/`projects`/`agentport_http`), **ruff**, **mypy**,
+  (`sessions`/`power`/`git`/`projects`/`shared`), **ruff**, **mypy**,
   **coverage-гейт**, **unittest**, **проверка JS** портала/страниц и service
   worker, actionlint, whitespace, hadolint для всех Dockerfile, hadolint/
   buildx; `compat` — macOS; `e2e` — на PR и push в `main` (portal/compose/

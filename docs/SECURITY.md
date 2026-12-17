@@ -119,7 +119,7 @@
   `Sec-Fetch-Site`.
 - Аудит: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
   `/var/log/agentport/audit.log` (пользователь — `Remote-User` от Caddy);
-  общий писатель — `agentport_http.py`, файл лежит в volume `auditlog`.
+  общий писатель — `shared/agentport_http.py`, файл лежит в volume `auditlog`.
 - Authelia cookie: `same_site: lax`; сессия 1h, inactivity 5m — в
   `authelia/configuration.yml.tpl`.
 

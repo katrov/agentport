@@ -15,7 +15,7 @@ on:
       - "projects/**"
       - "tests/e2e/**"
       - "scripts/**"
-      - "agentport_http.py"
+      - "shared/**"
       - "Dockerfile"
       - ".github/workflows/e2e.yml"
   push:
@@ -33,7 +33,7 @@ on:
       - "projects/**"
       - "tests/e2e/**"
       - "scripts/**"
-      - "agentport_http.py"
+      - "shared/**"
       - ".github/workflows/e2e.yml"
       - "Dockerfile"
       - "desktop/**"

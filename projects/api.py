@@ -10,8 +10,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from agentport_http import audit as audit_write
-from agentport_http import same_origin
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
 
 PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 PORT = int(os.environ.get("AGENTPORT_PROJECTS_PORT", "8095"))

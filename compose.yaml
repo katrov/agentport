@@ -75,6 +75,7 @@ services:
     environment:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-${COMPOSE_PROJECT:-agentport}}
       TZ: ${TZ:-Europe/Moscow}
+      PYTHONPATH: /opt
       SLEEP_AT: ${SLEEP_AT:-03:00}
       SLEEP_SERVICES: ${SLEEP_SERVICES:-desktop,browser,dsh,hermes}
       AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
@@ -82,7 +83,7 @@ services:
       DOCKER_HOST: http://docker-proxy:2375
     volumes:
       - ./power:/opt/power:ro
-      - ./agentport_http.py:/opt/power/agentport_http.py:ro
+      - ./shared:/opt/shared:ro
       - auditlog:/var/log/agentport
       # Каталог, а не отдельный файл: file-bind-mount .env ненадёжен на macOS.
       - ./:${AGENTPORT_REPO_PATH:-/opt/agentport}:rw
@@ -132,7 +133,7 @@ services:
       - ./deploy-remote.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/deploy-remote.sh:ro
       - ./entrypoint.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/entrypoint.sh:ro
       - ./glm:${AGENTPORT_REPO_PATH:-/opt/agentport}/glm:ro
-      - ./agentport_http.py:${AGENTPORT_REPO_PATH:-/opt/agentport}/agentport_http.py:ro
+      - ./shared:${AGENTPORT_REPO_PATH:-/opt/agentport}/shared:ro
       - ./initial.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/initial.sh:ro
       - ./install.sh:${AGENTPORT_REPO_PATH:-/opt/agentport}/install.sh:ro
       - ./pyproject.toml:${AGENTPORT_REPO_PATH:-/opt/agentport}/pyproject.toml:ro
@@ -359,6 +360,7 @@ services:
     environment:
       <<: *git-ssh
       TZ: ${TZ:-Europe/Moscow}
+      PYTHONPATH: /opt
       GLM_API_KEY: ${GLM_API_KEY:-}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -377,11 +379,9 @@ services:
       - agenthome:/root
       - sshkeys:/opt/agentport-ssh
       - ./sessions:/opt/sessions:ro
-      - ./agentport_http.py:/opt/sessions/agentport_http.py:ro
       - ./git:/opt/git:ro
-      - ./agentport_http.py:/opt/git/agentport_http.py:ro
       - ./projects:/opt/projects:ro
-      - ./agentport_http.py:/opt/projects/agentport_http.py:ro
+      - ./shared:/opt/shared:ro
       - ./tmux.conf:/etc/tmux.conf:ro
       - ./agent-launcher:/usr/local/bin/agent-launcher:ro
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro

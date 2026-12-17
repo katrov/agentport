@@ -36,7 +36,7 @@ jobs:
 
       - name: Python syntax
         run: |
-          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py agentport_http.py dsh/gate.py desktop/app-launcher.py
+          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py shared/agentport_http.py dsh/gate.py desktop/app-launcher.py
 
       - name: Ruff
         run: |
@@ -45,7 +45,7 @@ jobs:
 
       - name: Type check
         run: |
-          python3 -m mypy agentport_http.py power/api.py sessions/api.py git/api.py projects/api.py
+          python3 -m mypy shared/agentport_http.py power/api.py sessions/api.py git/api.py projects/api.py
 
       - name: Secret scan
         run: |
@@ -58,7 +58,7 @@ jobs:
 
       - name: Python tests
         run: |
-          python3 -m coverage run --source=power,sessions,git,projects,agentport_http -m unittest discover -s tests -v
+          python3 -m coverage run --source=power,sessions,git,projects,shared -m unittest discover -s tests -v
           python3 -m coverage report --fail-under=44
 
       - name: Portal JS syntax

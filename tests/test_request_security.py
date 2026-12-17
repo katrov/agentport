@@ -25,7 +25,7 @@ class RequestSecurityTest(unittest.TestCase):
                 self.assertIn("request_header -" + header, text, name)
 
     def test_shared_audit_writes_to_configured_file(self):
-        import agentport_http
+        from shared import agentport_http
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "audit.log")
             with mock.patch.object(agentport_http, "AUDIT_LOG", path):

@@ -29,8 +29,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from agentport_http import audit as audit_write
-from agentport_http import same_origin
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
 
 SSH_DIR = os.environ.get("SSH_DIR") or os.path.expanduser("~/.ssh")
 KEY_PATH = os.path.join(SSH_DIR, "id_ed25519")

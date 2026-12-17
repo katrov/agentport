@@ -23,8 +23,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
-from agentport_http import audit as audit_write
-from agentport_http import same_origin
+from shared.agentport_http import audit as audit_write
+from shared.agentport_http import same_origin
 
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
