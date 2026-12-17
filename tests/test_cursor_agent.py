@@ -20,17 +20,20 @@ class CursorWrapperTest(unittest.TestCase):
         self.opt.mkdir()
         self.versions.mkdir()
 
-    def fake_binary(self, path, output):
+    def fake_binary(self, path, output, cursor_wrapper=False):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"#!/bin/sh\necho {output}\n", encoding="utf-8")
+        marker = "export CURSOR_INVOKED_AS=cursor-agent\n" if cursor_wrapper else ""
+        path.write_text(f"#!/bin/sh\n{marker}echo {output}\n", encoding="utf-8")
         path.chmod(0o755)
 
     def set_image(self, version):
-        self.opt.joinpath(".agentport-version").write_text(version + "\n", encoding="utf-8")
         self.fake_binary(self.opt / "cursor-agent", "image")
 
     def set_volume(self, version):
-        self.fake_binary(self.versions / version / "cursor-agent", "volume")
+        self.fake_binary(self.versions / version / "cursor-agent", "volume", cursor_wrapper=True)
+
+    def set_corrupt_volume(self, version):
+        self.fake_binary(self.versions / version / "cursor-agent", "corrupt")
 
     def run_wrapper(self):
         env = os.environ.copy()
@@ -44,19 +47,19 @@ class CursorWrapperTest(unittest.TestCase):
             timeout=15,
         )
 
-    def test_newer_image_beats_old_volume_copy(self):
+    def test_image_beats_volume_copy(self):
         self.set_image("2026.12.15-99da7c2")
         self.set_volume("2026.04.08-a41fba1")
         result = self.run_wrapper()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "image")
 
-    def test_newer_volume_copy_beats_old_image(self):
+    def test_newer_volume_copy_does_not_shadow_image(self):
         self.set_image("2026.12.15-99da7c2")
         self.set_volume("2027.01.01-deadbeef")
         result = self.run_wrapper()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "volume")
+        self.assertEqual(result.stdout.strip(), "image")
 
     def test_volume_is_used_when_image_has_no_binary(self):
         self.set_volume("2026.04.08-a41fba1")
@@ -65,6 +68,12 @@ class CursorWrapperTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "volume")
 
     def test_missing_binary_is_reported(self):
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 127)
+        self.assertIn("installed binary not found", result.stderr)
+
+    def test_corrupt_volume_wrapper_is_not_executed(self):
+        self.set_corrupt_volume("2026.12.15-99da7c2")
         result = self.run_wrapper()
         self.assertEqual(result.returncode, 127)
         self.assertIn("installed binary not found", result.stderr)

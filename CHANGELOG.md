@@ -4,8 +4,8 @@
 
 - Cursor Agent: Cursor CLI обновлён до `2026.12.15-99da7c2`. Старые копии из
   `~/.local/bin` и volume больше не перекрывают образ: PATH и wrapper выбирают
-  каноническую команду `/usr/local/bin/cursor-agent`, а wrapper — самую новую
-  версию среди образа и `~/.local/share/cursor-agent/versions`. В контейнере
+  каноническую команду `/usr/local/bin/cursor-agent`, а wrapper всегда
+  запускает CLI из `/opt/cursor-agent`. В контейнере
   логин хранит токены в файле (`AGENT_CLI_CREDENTIAL_STORE=file`); launcher
   также учитывает `CURSOR_API_KEY`/`CURSOR_AUTH_TOKEN` и legacy auth-файл.
 

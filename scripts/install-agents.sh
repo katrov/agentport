@@ -53,11 +53,11 @@ if [ "$(get cursor-agent)" = "1" ]; then
   mkdir -p /opt/cursor-agent
   # Ставим напрямую в /opt, а не в /root: в рантайме /root перекрывается
   # volume agenthome, и установленные туда бинарники пропадают.
-  rm -f /opt/cursor-agent/.agentport-version
   if curl -fsSL "https://downloads.cursor.com/lab/${V}/linux/${A}/agent-cli-package.tar.gz" \
-      | tar xzf - -C /opt/cursor-agent --strip-components=1 \
-      && [ -x /opt/cursor-agent/cursor-agent ]; then
-    printf '%s\n' "$V" > /opt/cursor-agent/.agentport-version
+      | tar xzf - -C /opt/cursor-agent --strip-components=1; then
+    if [ ! -x /opt/cursor-agent/cursor-agent ]; then
+      echo "WARN: cursor-agent binary missing after download" >&2
+    fi
   else
     echo "WARN: cursor-agent download failed" >&2
   fi

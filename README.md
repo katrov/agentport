@@ -71,7 +71,7 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 ## Качество и тесты
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
-  (`sessions`/`power`/`git`/`projects`), **ruff**, **94 unittest**, **проверка JS**
+  (`sessions`/`power`/`git`/`projects`), **ruff**, **95 unittest**, **проверка JS**
   портала/страниц и service worker, actionlint, whitespace, hadolint для всех
   Dockerfile, buildx; `compat` — macOS; `e2e` — на PR (portal/compose/
   Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
@@ -80,7 +80,7 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 - `dependabot`: обновления GitHub Actions и Python-зависимостей.
 - Release: `VERSION`, семвер-теги `vX.Y.Z` у образов, SBOM+provenance (buildx),
   GitHub Actions запинены по SHA (Dependabot обновляет).
-- Локально: `make test` и `python3 -m unittest discover -s tests -v` (94).
+- Локально: `make test` и `python3 -m unittest discover -s tests -v` (95).
 - Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
   e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
@@ -1072,7 +1072,7 @@ Cursor Agent — это **Cursor CLI** (пакет `agent-cli-runtime`, кома
 использует файловое хранилище (`AGENT_CLI_CREDENTIAL_STORE=file`), токены
 лежат в `~/.config/cursor/auth.json`. Старые копии из
 `~/.local/share/cursor-agent/versions` и `~/.local/bin` больше не перекрывают
-версию из образа: wrapper выбирает самую новую из установленных.
+версию из образа: wrapper всегда запускает CLI из `/opt/cursor-agent`.
 
 ### SSH и Git CLI
 
@@ -1370,7 +1370,7 @@ agentport watch                                 # SSE-поток статусо�
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **Cursor Agent сразу выходит в shell** — это Cursor CLI (`agent`/`cursor-agent`), а не Cursor IDE. Выполни `agent login` (ссылка откроется в общем браузере) или задай `CURSOR_API_KEY`; проверь `agent about` и `which -a cursor-agent`. Старые копии из `~/.local/bin` и `~/.local/share/cursor-agent/versions` больше не перекрывают версию из образа.
+- **Cursor Agent сразу выходит в shell** — это Cursor CLI (`agent`/`cursor-agent`), а не Cursor IDE. Выполни `agent login` (ссылка откроется в общем браузере) или задай `CURSOR_API_KEY`; проверь `agent about` и `which -a cursor-agent`. Если `agent` зависает без вывода, в старом volume могла остаться самодельная рекурсивная обёртка: `docker compose exec shell sh -lc 'mv ~/.local/share/cursor-agent/versions ~/.local/share/cursor-agent/versions.broken'`.
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в workspace; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.
