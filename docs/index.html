@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agentport — рабочее место для AI-агентов</title>
-<meta name="description" content="Self-hosted браузерное рабочее место для AI-агентов: Claude Code, Codex, Kimi, Cursor CLI, GUI и один вход по TOTP.">
+<meta name="description" content="Self-hosted браузерное рабочее место для AI-агентов: Claude Code, Codex, Kimi, GUI, VS Code, DSH/Hermes и один вход по TOTP.">
 <meta name="theme-color" content="#26262b">
 <link rel="icon" href="assets/logo.png">
 <style>
@@ -278,8 +278,8 @@
     <p class="tagline">Рабочее место для AI-агентов в браузере</p>
     <p class="sub">
       Self-hosted: CLI-агенты, GUI с Chromium, VS Code в браузере, веб-интерфейсы
-      и один вход с 2FA. Workspace с сайдбаром и до 4 панелей, статусы агентов, PWA/Web Push
-      и правка <code>.env</code> и глобальных переменных из интерфейса.
+      DSH/Hermes и один вход с 2FA. Workspace с сайдбаром и до 4 панелей, страница
+      «Управление», статусы агентов, PWA/Web Push и правка <code>.env</code> из интерфейса.
     </p>
     <div class="actions">
       <a class="btn btn--primary" href="https://github.com/katrov/agentport">GitHub</a>
@@ -287,7 +287,7 @@
     </div>
   </header>
 
-  <img class="shot" src="screenshots/workspace-4-panes.png" alt="Портал agentport: workspace с четырьмя панелями">
+  <img class="shot" src="screenshots/workspace-management.webp" alt="Портал agentport: workspace, страница «Управление» и терминал Claude Code">
 
   <section class="mode">
     <div class="mode__copy">
@@ -296,31 +296,36 @@
       <p>
         Слева — все агенты и приложения, справа — до 4 панелей с инструментами.
         Каждая панель занимает всю свою зону, переключение не перезагружает терминал.
-        Служебные кнопки — внизу сайдбара.
+        Служебные действия — в «Управлении»: уведомления, PWA, буфер, статус,
+        логи, окружение, 2FA, Git/SSH и выход.
       </p>
       <ul>
-        <li> сайдбар сворачивается до иконок; </li>
-        <li> поиск, статусы и кнопки питания; </li>
+        <li> сайдбар сворачивается до иконок и прячется за узкую полоску; </li>
+        <li> статусы, «Выключить/Включить», «Вывод» и «Файл» — в шапке панели; </li>
         <li> до 4 инструментов одновременно, раскладки 1/2/3/4; </li>
       </ul>
       <a class="btn btn--primary" href="https://github.com/katrov/agentport#портал-и-страницы">Как включить</a>
     </div>
-    <img class="mode__shot" src="mockups/workspace-vscode.png" alt="agentport в режиме workspace: сайдбар и активный терминал">
+    <img class="mode__shot" src="screenshots/workspace-4-panes.png" alt="agentport в режиме workspace: сайдбар и четыре панели с инструментами">
   </section>
 
 
   <section class="features">
     <div class="card">
       <h3>CLI-агенты</h3>
-      <p>Claude Code, Codex, Kimi, OpenCode и другие — каждый в своей tmux-сессии.</p>
+      <p>Claude Code, Codex, Kimi, OpenCode, DSH, Hermes и другие — каждый в своей tmux-сессии; логины и tmux общие.</p>
     </div>
     <div class="card">
-      <h3>GUI в браузере</h3>
-      <p>XFCE-рабочий стол с Chromium и отдельный браузер, плюс VS Code в браузере.</p>
+      <h3>GUI и VS Code</h3>
+      <p>XFCE-рабочий стол с Chromium, отдельный общий браузер и VS Code в браузере; dev-серверы на <code>localhost</code> видны всем.</p>
     </div>
     <div class="card">
       <h3>Один вход</h3>
       <p>Authelia и 2FA (TOTP) на все поддомены. Docker-сокет изолирован от агентов.</p>
+    </div>
+    <div class="card">
+      <h3>Управление</h3>
+      <p>Уведомления, PWA, буфер, статус сервера, логи контейнеров, окружение, 2FA, Git/SSH и выход — на одной странице.</p>
     </div>
     <div class="card">
       <h3>Статусы</h3>
