@@ -181,6 +181,14 @@ class SessionsApiTest(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("VAPID", result["error"])
 
+    def test_session_mouse_state(self):
+        with mock.patch.object(self.api, "tmux",
+                               return_value=mock.Mock(returncode=0, stdout="mouse off\n")):
+            self.assertEqual(self.api.session_mouse("claude"), "off")
+        with mock.patch.object(self.api, "tmux",
+                               return_value=mock.Mock(returncode=0, stdout="")):
+            self.assertEqual(self.api.session_mouse("claude"), "on")
+
     def test_session_ok_multiple_instances(self):
         self.assertTrue(self.api.session_ok("claude"))
         self.assertTrue(self.api.session_ok("claude-2"))

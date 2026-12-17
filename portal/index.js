@@ -519,7 +519,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   let wsBuilt = false;
   let wsPanesBuilt = false;
-  let wsStatus = { sessions: [], available: null, services: {}, serviceHealth: {}, statuses: {}, projects: [], sessionProjects: {}, requirements: {} };
+  let wsStatus = { sessions: [], available: null, services: {}, serviceHealth: {}, statuses: {}, projects: [], sessionProjects: {}, requirements: {}, mouse: {} };
   let wsLayout = Number(localStorage.getItem(WS_LAYOUT_KEY) || 1);
   if (![1, 2, 3, 4].includes(wsLayout)) wsLayout = 1;
   let wsColPct = Number(localStorage.getItem(WS_COL_KEY) || 50);
@@ -1148,6 +1148,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const power = document.getElementById("ws-power");
     const open = document.getElementById("ws-open");
     const close = document.getElementById("ws-close");
+    const select = document.getElementById("ws-select");
     if (!t) {
       badge.hidden = true;
       power.hidden = true;
@@ -1155,6 +1156,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       close.hidden = true;
       document.getElementById("ws-output").hidden = true;
       document.getElementById("ws-upload-label").hidden = true;
+      select.hidden = true;
       document.getElementById("ws-keys").classList.remove("is-on");
       return;
     }
@@ -1181,6 +1183,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const isCli = t.kind === "cli";
     document.getElementById("ws-output").hidden = !isCli;
     document.getElementById("ws-upload-label").hidden = !isCli;
+    select.hidden = !isCli;
+    const selectionOn = isCli && session && wsStatus.mouse && wsStatus.mouse[session] === "off";
+    select.classList.toggle("is-on", !!selectionOn);
+    select.textContent = selectionOn ? "Выделять ✓" : "Выделять";
+    select.title = selectionOn
+      ? "Режим выделения включён: мышь tmux отключена — выделяй текст мышью и копируй (Ctrl+Shift+C / Cmd+C)"
+      : "Режим выделения: отключить мышь tmux, чтобы выделять текст мышью без Shift";
     document.getElementById("ws-keys").classList.toggle("is-on", isCli);
     document.getElementById("ws-app-title").textContent = t.name;
     const inst = session ? wsSessionLabel(t, session) : "";
@@ -1200,7 +1209,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       statuses: data.statuses || {},
       projects: Array.isArray(data.projects) ? data.projects : [],
       sessionProjects: data.session_projects || {},
-      requirements: data.requirements || {}
+      requirements: data.requirements || {},
+      mouse: data.mouse || {}
     };
     handleServiceNotifications(data.serviceHealth);
     wsReconcilePowerPending();
@@ -1725,6 +1735,26 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   });
   document.getElementById("ws-output-close").addEventListener("click", () => {
     document.getElementById("ws-modal").hidden = true;
+  });
+  document.getElementById("ws-select").addEventListener("click", async () => {
+    if (!wsActive || wsActive.kind !== "cli" || !wsActiveSession) return;
+    const session = wsActiveSession;
+    const current = wsStatus.mouse && wsStatus.mouse[session] === "off";
+    const next = current ? "on" : "off";
+    try {
+      const res = await agentportApi("/api/sessions/mouse?name=" + encodeURIComponent(session) +
+        "&state=" + next, {method: "POST", headers: {"X-Agentport": "1"}});
+      if (res.ok) {
+        wsStatus.mouse = wsStatus.mouse || {};
+        wsStatus.mouse[session] = next;
+        updateActiveChrome();
+        wsToast(next === "off"
+          ? "Режим выделения включён — выделяй текст мышью, затем Ctrl+Shift+C (Cmd+C)"
+          : "Режим выделения выключен — мышь снова управляет tmux");
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    }
   });
   document.getElementById("ws-modal").addEventListener("click", (event) => {
     if (event.target.id === "ws-modal") document.getElementById("ws-modal").hidden = true;

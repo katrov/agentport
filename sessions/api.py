@@ -374,6 +374,17 @@ def emit(kind, payload=None):
             pass
 
 
+def session_mouse(name):
+    """Состояние режима мыши у tmux-сессии: off = режим выделения текста."""
+    res = tmux("show-options", "-t", name, "mouse")
+    if res is None or res.returncode != 0:
+        return "on"
+    out = (res.stdout or "").strip()
+    if not out:
+        return "on"
+    return "off" if out.endswith("off") else "on"
+
+
 def status_payload():
     sessions = running_sessions()
     _persist_running(sessions)
@@ -385,6 +396,7 @@ def status_payload():
         "projects": project_list(),
         "session_projects": session_projects(),
         "requirements": missing_credentials(),
+        "mouse": {name: session_mouse(name) for name in sessions},
     }
 
 
@@ -749,6 +761,15 @@ class Handler(BaseHTTPRequestHandler):
         name = (q.get("name") or [""])[0]
         if not session_ok(name):
             self._send({"status": "error", "message": "unknown agent"}, 400)
+            return
+
+        if path == "/mouse":
+            state = (q.get("state") or [""])[0]
+            if state not in ("on", "off"):
+                self._send({"status": "error", "message": "unknown state"}, 400)
+                return
+            tmux("set-option", "-t", name, "mouse", state)
+            self._send({"status": "ok", "name": name, "mouse": state})
             return
 
         if path == "/status":
