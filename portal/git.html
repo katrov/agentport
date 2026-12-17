@@ -139,16 +139,15 @@
     <a class="btn btn--ghost" href="#" onclick="history.back();return false">← Назад</a>
   </div>
   <p class="sub">SSH-ключ для git-операций и вход в GitHub / GitLab. У каждого хоста — свой токен; GitHub также поддерживает device-code.</p>
+  <div class="grass"></div>
 </header>
-
-<div class="grass"></div>
 
 <main class="wrap">
 
   <section class="card" id="ssh-card">
     <div class="card__head">
       <div class="card__title"><span class="dot" id="ssh-dot"></span>SSH-ключ</div>
-      <span class="status" id="ssh-status"></span>
+      <span class="status" id="ssh-status">Загрузка…</span>
     </div>
     <p class="hint" id="ssh-hint">Ключ ed25519 хранится в <code>~/.ssh</code> контейнера агентов и общий для всех агентов и приложений: CLI, DSH, Hermes, VS Code, GUI и браузера.</p>
     <div class="row" id="ssh-fingerprint" hidden></div>
@@ -163,7 +162,7 @@
   <section class="card" id="gh-card">
     <div class="card__head">
       <div class="card__title"><span class="dot" id="gh-dot"></span>GitHub</div>
-      <span class="status" id="gh-status"></span>
+      <span class="status" id="gh-status">Загрузка…</span>
     </div>
     <div class="hosts" id="gh-hosts"></div>
     <div class="actions">
@@ -176,7 +175,7 @@
   <section class="card" id="glab-card">
     <div class="card__head">
       <div class="card__title"><span class="dot" id="glab-dot"></span>GitLab</div>
-      <span class="status" id="glab-status"></span>
+      <span class="status" id="glab-status">Загрузка…</span>
     </div>
     <div class="hosts" id="glab-hosts"></div>
     <div class="actions">

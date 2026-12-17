@@ -186,20 +186,26 @@ def valid_host(host):
 
 # ---------- статусы/логин ----------
 
+# Статус авторизации проверяем быстро: если API-хост недоступен (например, из-за
+# VPN), ждать 15 секунд на каждый хост слишком долго — страница «Git · SSH»
+# выглядела бы зависшей.
+STATUS_TIMEOUT = 8
+
+
 def auth_status(provider, host):
     """True, если CLI авторизован для хоста. False, если нет или CLI недоступен."""
     if provider == "gh":
-        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=15)
+        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=STATUS_TIMEOUT)
     else:
-        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=15)
+        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=STATUS_TIMEOUT)
     return bool(r and r.returncode == 0)
 
 
 def auth_login(provider, host):
     if provider == "gh":
-        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=15)
+        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=STATUS_TIMEOUT)
     else:
-        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=15)
+        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=STATUS_TIMEOUT)
     if r and r.returncode == 0:
         name = r.stdout.strip()
         return name or None
@@ -375,11 +381,12 @@ def full_status():
     for provider in PROVIDERS:
         provider_hosts = []
         for host in load_hosts()[provider]:
-            authed = auth_status(provider, host)
+            # Один вызов CLI вместо двух: и факт авторизации, и логин.
+            login = auth_login(provider, host)
             provider_hosts.append({
                 "host": host,
-                "authed": authed,
-                "login": auth_login(provider, host) if authed else None,
+                "authed": login is not None,
+                "login": login,
                 "flow": flow_snapshot(_flows.get(flow_key(provider, host))),
             })
         result[provider] = {"default": default_hosts()[provider][0], "hosts": provider_hosts}
