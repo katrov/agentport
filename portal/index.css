@@ -490,7 +490,6 @@
   }
   .ws-badge {
     display: inline-flex; align-items: center; gap: 6px;
-    justify-self: center;
     font-size: .7rem; color: var(--accent);
     border: 2px solid #3f5a1e; background: rgba(147,200,79,.1);
     border-radius: 3px; padding: 3px 8px; white-space: nowrap;

@@ -31,28 +31,28 @@
           <span id="ws-app-sub">слева — все агенты и приложения</span>
         </div>
       </div>
-      <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
+      <div class="ws-layout" id="ws-layout" role="group" aria-label="Панели">
+        <button type="button" data-layout="1" class="is-on" title="1 инструмент" aria-label="1 инструмент">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" fill="currentColor"/></svg>
+        </button>
+        <button type="button" data-layout="2" title="2 инструмента" aria-label="2 инструмента">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="8" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="8" fill="currentColor"/></svg>
+        </button>
+        <button type="button" data-layout="3" title="3 инструмента" aria-label="3 инструмента">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="1" y="5.5" width="8" height="3.5" fill="currentColor"/></svg>
+        </button>
+        <button type="button" data-layout="4" title="4 инструмента" aria-label="4 инструмента">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="1" y="5.5" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="5.5" width="3.5" height="3.5" fill="currentColor"/></svg>
+        </button>
+      </div>
       <div class="ws-actions">
-        <div class="ws-layout" id="ws-layout" role="group" aria-label="Панели">
-          <button type="button" data-layout="1" class="is-on" title="1 инструмент" aria-label="1 инструмент">
-            <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" fill="currentColor"/></svg>
-          </button>
-          <button type="button" data-layout="2" title="2 инструмента" aria-label="2 инструмента">
-            <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="8" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="8" fill="currentColor"/></svg>
-          </button>
-          <button type="button" data-layout="3" title="3 инструмента" aria-label="3 инструмента">
-            <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="1" y="5.5" width="8" height="3.5" fill="currentColor"/></svg>
-          </button>
-          <button type="button" data-layout="4" title="4 инструмента" aria-label="4 инструмента">
-            <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="1" y="5.5" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="5.5" width="3.5" height="3.5" fill="currentColor"/></svg>
-          </button>
-        </div>
         <button class="ws-btn" id="ws-close" type="button" hidden title="Закрыть активную панель" aria-label="Закрыть активную панель">✕</button>
         <button class="ws-btn" id="ws-output" type="button" hidden title="Вывод" aria-label="Вывод">☰</button>
         <button class="ws-btn" id="ws-select" type="button" hidden title="Режим выделения" aria-label="Режим выделения">⌶</button>
         <label class="ws-btn" id="ws-upload-label" hidden title="Загрузить файл" aria-label="Загрузить файл">⬆<input id="ws-upload" type="file" hidden></label>
         <button class="ws-btn" id="ws-power" type="button" hidden title="Питание" aria-label="Питание">⏻</button>
         <a class="ws-btn" id="ws-open" href="#" target="_blank" rel="noopener" hidden title="Открыть в новой вкладке" aria-label="Открыть в новой вкладке">↗</a>
+        <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
       </div>
     </header>
     <div class="ws-body">
