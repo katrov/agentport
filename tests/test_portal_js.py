@@ -122,6 +122,13 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("agentport:ws-hidden-tools", page)
         self.assertIn('href="/controls.html"', page)
 
+    def test_internal_pages_hide_service_controls(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('const isInternal = t.kind === "gui" && !t.service;', js)
+        self.assertIn("close.hidden = isInternal;", js)
+        self.assertIn("badge.hidden = isInternal;", js)
+        self.assertIn("open.hidden = isInternal;", js)
+
     def test_git_ssh_not_in_sidebar(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertIn('["УПРАВЛЕНИЕ", ["app:controls", "app:projects"]]', js)

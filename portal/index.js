@@ -1260,10 +1260,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       document.getElementById("ws-keys").classList.remove("is-on");
       return;
     }
-    close.hidden = false;
+    // Служебные страницы портала (Проекты, Управление, Git) не являются
+    // сервисами: у них нет статуса остановлено и не нужны кнопки
+    // «открыть в новой вкладке» / «закрыть панель».
+    const isInternal = t.kind === "gui" && !t.service;
+    close.hidden = isInternal;
     const on = t.kind === "cli" ? wsIsSessionOn(session) : wsIsOn(t);
     const pending = wsPendingFor(t, session);
-    badge.hidden = false;
+    badge.hidden = isInternal;
     badge.classList.toggle("is-off", !on);
     const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[session] : null;
     const stLabel = stInfo ? (STATUS_LABEL[stInfo.state] || "") : "";
@@ -1279,7 +1283,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       : (on ? "Выключить" : "Включить");
     power.title = powerLabel;
     power.setAttribute("aria-label", powerLabel);
-    open.hidden = false;
+    open.hidden = isInternal;
     open.href = wsToolHref(t, session, project);
 
     const isCli = t.kind === "cli";
