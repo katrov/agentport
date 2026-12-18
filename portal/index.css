@@ -469,7 +469,6 @@
     align-items: center; gap: 10px;
     padding: 0 14px;
     background: #2b2b31;
-    border-bottom: 3px solid var(--line);
   }
   .ws-top__left { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .ws-iconbtn {
