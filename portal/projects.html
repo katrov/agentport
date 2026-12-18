@@ -21,9 +21,9 @@
   .badge--rule{color:#b9c0cc}
   .project-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
   .project-actions .btn{font-size:.7rem;padding:5px 8px}
-  .modal{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:18px}
+  .modal{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.6);padding:48px 18px 18px}
   .modal[hidden]{display:none}
-  .modal__box{width:min(520px,100%);max-height:calc(100vh - 36px);overflow:auto;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:8px 8px 0 rgba(0,0,0,.35);padding:18px;animation:pop .14s ease-out}
+  .modal__box{width:min(520px,100%);max-height:calc(100vh - 66px);overflow:auto;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:8px 8px 0 rgba(0,0,0,.35);padding:18px;animation:pop .14s ease-out}
   @keyframes pop{from{transform:translateY(6px) scale(.985);opacity:0}to{transform:none;opacity:1}}
   .modal__head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
   .modal__head h3{margin:0;font-family:var(--font)}
@@ -38,8 +38,8 @@
   .form input{background:#1d1d22;color:var(--ink);border:2px solid var(--line);border-radius:3px;padding:8px 9px;font: .9rem var(--font-body)}
   .form input:focus{outline:none;border-color:var(--accent)}
   .form .hint{color:#8b93a7;font-size:.7rem}
-  .check{flex-direction:row;align-items:center;gap:8px;font-size:.82rem;color:var(--ink)}
-  .check input{width:auto}
+  .form label.check{flex-direction:row;align-items:center;gap:8px;font-size:.82rem;color:var(--ink)}
+  .form label.check input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;padding:0;margin:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
   .modal__note{color:var(--muted);font-size:.72rem;margin:14px 0 0;line-height:1.45}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--panel);border:3px solid var(--line);border-radius:4px;padding:9px 13px;color:var(--ink);z-index:50;box-shadow:4px 4px 0 rgba(0,0,0,.35);font-size:.85rem}
   .toast[hidden]{display:none}
