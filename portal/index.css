@@ -473,7 +473,7 @@
   body.ws-collapsed .ws-new, body.ws-collapsed .ws-instances,
   body.ws-hidden .ws-new, body.ws-hidden .ws-instances { display: none; }
   .ws-session-pop {
-    position: fixed; z-index: 36; width: 232px;
+    position: fixed; z-index: 36; width: 184px;
     background: #2f2f36; border: 3px solid var(--line); border-radius: 4px;
     box-shadow: 6px 6px 0 rgba(0,0,0,.35); padding: 8px;
   }
@@ -488,14 +488,16 @@
     background: transparent; color: var(--muted); font: .9rem var(--font); cursor: pointer;
   }
   .ws-session-pop__new:hover { background: var(--panel); color: var(--ink); }
+  .ws-session-pop__head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ws-session-pop .ws-instances,
   body.ws-collapsed .ws-session-pop .ws-instances,
   body.ws-hidden .ws-session-pop .ws-instances {
     display: flex; flex-direction: column; align-items: stretch; gap: 4px;
     width: auto; padding: 0;
   }
-  .ws-session-pop .ws-chip { width: 100%; }
-  .ws-session-pop .ws-chip__open { flex: 1 1 auto; justify-content: flex-start; width: auto; }
+  .ws-session-pop .ws-chip { width: 100%; min-width: 0; }
+  .ws-session-pop .ws-chip__open { flex: 1 1 auto; justify-content: flex-start; width: auto; min-width: 0; }
+  .ws-session-pop .ws-chip__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   body.ws-collapsed .ws-item,
   body.ws-hidden .ws-item { justify-content: center; padding: 10px 0; }
