@@ -410,6 +410,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         }
       }
       const live = new Set(data.sessions || []);
+      if (Array.isArray(data.available)) {
+        try {
+          localStorage.setItem(WS_AVAILABLE_KEY, JSON.stringify(data.available));
+        } catch (e) { /* ignore */ }
+      }
       const avail = Array.isArray(data.available) ? new Set(data.available) : null;
       const statuses = data.statuses || {};
 
@@ -1360,9 +1365,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   const WS_ORDER_KEY = "agentport:ws-order";
   const WS_HIDDEN_KEY = "agentport:ws-hidden-tools";
+  const WS_AVAILABLE_KEY = "agentport:ws-available";
   let cliOrder = cliTools.map((t) => t[0]);
   let appOrder = guiAppsAll.map((a) => a[0]);
   let wsHiddenTools = new Set();
+
+  function loadAvailableCache() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WS_AVAILABLE_KEY) || "null");
+      if (Array.isArray(saved)) wsStatus.available = new Set(saved);
+    } catch (e) { /* ignore */ }
+  }
 
   function loadHiddenTools() {
     try {
@@ -1398,6 +1411,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
   loadOrder();
   loadHiddenTools();
+  loadAvailableCache();
   window.addEventListener("storage", (event) => {
     if (event.key === WS_HIDDEN_KEY) {
       loadHiddenTools();
@@ -1543,6 +1557,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         b.type = "button";
         b.className = "ws-item";
         b.dataset.key = key;
+        b.dataset.missing = tool.kind === "cli" && wsStatus.available &&
+          !wsStatus.available.has(tool.id) ? "1" : "";
         b.title = tool.name;
         b.innerHTML = iconSvg(tool.id) +
           '<span class="ws-item__label">' + tool.name + '</span>' +
@@ -1595,6 +1611,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (title === "ТЕРМИНАЛ") enableGroupReordering(wrap, "cli");
       else if (title === "ПРИЛОЖЕНИЯ") enableGroupReordering(wrap, "app");
     });
+    filterWorkspace();
   }
 
   function setView() {

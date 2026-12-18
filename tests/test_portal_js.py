@@ -122,6 +122,14 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("agentport:ws-hidden-tools", page)
         self.assertIn('href="/controls.html"', page)
 
+    def test_interface_missing_markers_and_prepaint_filter(self):
+        page = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
+        self.assertIn("не установлен", page)
+        self.assertIn("/api/sessions", page)
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("agentport:ws-available", js)
+        self.assertIn("loadAvailableCache", js)
+
     def test_internal_pages_hide_service_controls(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertIn('const isInternal = t.kind === "gui" && !t.service;', js)

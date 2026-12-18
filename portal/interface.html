@@ -17,6 +17,8 @@
   .interface-item{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px;border:2px solid transparent;border-radius:4px;cursor:pointer;font-size:.86rem}
   .interface-item:hover{background:var(--panel)}
   .interface-item span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .interface-item.is-missing{opacity:.7}
+  .interface-note{flex:none;margin-left:auto;color:var(--warn);font-size:.64rem;white-space:nowrap}
   .interface-item input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent);cursor:pointer}
   .interface-actions{display:flex;justify-content:flex-end;margin-top:16px}
   .interface-count{font-family:var(--font);font-size:.72rem;color:var(--muted)}
@@ -89,15 +91,40 @@
     const listEl = document.getElementById("interface-list");
     const countEl = document.getElementById("interface-count");
     let hidden = new Set();
+    let available = null;
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
       if (Array.isArray(saved)) hidden = new Set(saved.filter(function (key) { return typeof key === "string"; }));
     } catch (e) { /* пустой набор */ }
+    try {
+      const cached = JSON.parse(localStorage.getItem("agentport:ws-available") || "null");
+      if (Array.isArray(cached)) available = new Set(cached);
+    } catch (e) { /* нет кеша */ }
 
     function save() {
       localStorage.setItem(KEY, JSON.stringify(Array.from(hidden)));
       countEl.textContent = "Скрыто: " + hidden.size;
     }
+    function applyAvailability() {
+      if (!available) return;
+      listEl.querySelectorAll(".interface-item").forEach(function (label) {
+        const key = label.dataset.key || "";
+        if (!key.startsWith("cli:")) return;
+        const missing = !available.has(key.slice(4));
+        label.classList.toggle("is-missing", missing);
+        let note = label.querySelector(".interface-note");
+        if (missing && !note) {
+          note = document.createElement("small");
+          note.className = "interface-note";
+          note.textContent = "не установлен";
+          note.title = "Бинарник не найден в образе — инструмент скрыт автоматически";
+          label.appendChild(note);
+        } else if (!missing && note) {
+          note.remove();
+        }
+      });
+    }
+
     function render() {
       listEl.replaceChildren();
       groups.forEach(function (group) {
@@ -108,6 +135,7 @@
         group[1].forEach(function (item) {
           const label = document.createElement("label");
           label.className = "interface-item";
+          label.dataset.key = item[0];
           const input = document.createElement("input");
           input.type = "checkbox";
           input.checked = hidden.has(item[0]);
@@ -124,6 +152,21 @@
         });
       });
       countEl.textContent = "Скрыто: " + hidden.size;
+      applyAvailability();
+    }
+    async function loadAvailability() {
+      try {
+        const res = await agentportApi("/api/sessions", {cache: "no-store"}, {silent: true});
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.available)) {
+          available = new Set(data.available);
+          try {
+            localStorage.setItem("agentport:ws-available", JSON.stringify(data.available));
+          } catch (e) { /* ignore */ }
+          applyAvailability();
+        }
+      } catch (e) { /* оставляем кеш */ }
     }
     document.getElementById("interface-show-all").addEventListener("click", function () {
       hidden.clear();
@@ -139,6 +182,7 @@
       render();
     });
     render();
+    loadAvailability();
   })();
 </script>
 </body>
