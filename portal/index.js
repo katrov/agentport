@@ -534,6 +534,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsActiveProject = null;
   let wsPowerPending = {};
   let wsSideCollapseDir = "closing";
+  let wsSessionPop = null;
+  let wsSessionPopTool = null;
+  let wsSessionPopHideTimer = null;
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -1148,6 +1151,95 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     });
   }
 
+  function wsIsIconSidebar() {
+    return window.matchMedia("(min-width: 761px)").matches &&
+      (document.body.classList.contains("ws-collapsed") ||
+       document.body.classList.contains("ws-hidden"));
+  }
+
+  function wsEnsureSessionPopover() {
+    if (wsSessionPop) return wsSessionPop;
+    const pop = document.createElement("div");
+    pop.id = "ws-session-pop";
+    pop.className = "ws-session-pop";
+    pop.hidden = true;
+    pop.addEventListener("mouseenter", () => clearTimeout(wsSessionPopHideTimer));
+    pop.addEventListener("mouseleave", wsScheduleHideSessionPopover);
+    pop.addEventListener("click", (event) => {
+      const tool = wsSessionPopTool;
+      if (!tool) return;
+      if (event.target.closest(".ws-session-pop__new")) {
+        event.stopPropagation();
+        wsHideSessionPopover();
+        wsPickProject(tool, (project) => wsNewSession(tool, project));
+        return;
+      }
+      const chip = event.target.closest(".ws-chip");
+      if (!chip || !chip.dataset.session) return;
+      const session = chip.dataset.session;
+      if (event.target.closest(".ws-chip__kill")) {
+        event.stopPropagation();
+        wsHideSessionPopover();
+        wsKillSession(session);
+        return;
+      }
+      if (event.target.closest(".ws-chip__open")) {
+        wsOpenTool(tool.key, session);
+        wsHideSessionPopover();
+      }
+    });
+    document.body.appendChild(pop);
+    wsSessionPop = pop;
+    return pop;
+  }
+
+  function wsShowSessionPopover(row, tool) {
+    const box = row.querySelector(".ws-instances");
+    if (!box || box.hidden) return;
+    const pop = wsEnsureSessionPopover();
+    clearTimeout(wsSessionPopHideTimer);
+    wsSessionPopHideTimer = null;
+    wsSessionPopTool = tool;
+    pop.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "ws-session-pop__head";
+    const title = document.createElement("span");
+    title.textContent = tool.name;
+    head.appendChild(title);
+    if (tool.kind === "cli" && tool.id !== "shell") {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "ws-session-pop__new";
+      add.textContent = "＋";
+      add.title = "Новый экземпляр";
+      add.setAttribute("aria-label", "Новый экземпляр");
+      head.appendChild(add);
+    }
+    const list = box.cloneNode(true);
+    list.hidden = false;
+    list.classList.add("ws-instances--pop");
+    pop.append(head, list);
+    pop.hidden = false;
+    const rowRect = row.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const top = Math.max(8, Math.min(rowRect.top,
+      window.innerHeight - popRect.height - 8));
+    pop.style.left = Math.round(rowRect.right + 6) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function wsHideSessionPopover() {
+    clearTimeout(wsSessionPopHideTimer);
+    wsSessionPopHideTimer = null;
+    if (wsSessionPop) wsSessionPop.hidden = true;
+    wsSessionPopTool = null;
+  }
+
+  function wsScheduleHideSessionPopover() {
+    clearTimeout(wsSessionPopHideTimer);
+    wsSessionPopHideTimer = setTimeout(wsHideSessionPopover, 260);
+  }
+
   function updateActiveChrome() {
     const t = wsActive;
     const session = t && t.kind === "cli" ? wsActiveSession : null;
@@ -1524,6 +1616,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
           '<span class="ws-item__label">' + tool.name + '</span>' +
           '<span class="ws-dot"></span>';
         b.addEventListener("click", () => {
+          if (tool.kind === "cli" && wsIsIconSidebar() && wsToolSessions(tool).length) {
+            wsShowSessionPopover(row, tool);
+            return;
+          }
           if (tool.kind === "cli") {
             const missing = wsMissingHardReqs(tool);
             if (missing) { wsShowRequirements(tool, missing); return; }
@@ -1532,6 +1628,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
             wsOpenTool(key);
           }
         });
+        if (tool.kind === "cli") {
+          row.addEventListener("mouseenter", () => {
+            if (wsIsIconSidebar() && wsToolSessions(tool).length) {
+              wsShowSessionPopover(row, tool);
+            }
+          });
+          row.addEventListener("mouseleave", () => {
+            if (wsIsIconSidebar()) wsScheduleHideSessionPopover();
+          });
+        }
         row.appendChild(b);
         if (tool.kind === "cli" && tool.id !== "shell") {
           const add = document.createElement("button");
@@ -1615,6 +1721,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     document.body.classList.toggle("ws-hidden", state === 2);
     localStorage.setItem(WS_COLLAPSE_KEY, String(state));
     updateSidebarToggle();
+    wsHideSessionPopover();
   }
 
   function toggleSidebar() {
@@ -1891,6 +1998,15 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   refreshSessions();
   setInterval(refreshSessions, 3000);
+  document.addEventListener("pointerdown", (event) => {
+    if (wsSessionPop && !wsSessionPop.hidden &&
+        !event.target.closest(".ws-session-pop") &&
+        !event.target.closest(".ws-tool")) {
+      wsHideSessionPopover();
+    }
+  }, true);
+  document.getElementById("ws-nav").addEventListener("scroll", wsHideSessionPopover, {passive: true});
+  window.addEventListener("resize", wsHideSessionPopover);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refreshSessions();
   });

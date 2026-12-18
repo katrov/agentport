@@ -472,6 +472,30 @@
   .ws-chip__kill:hover { color: #ff9c9c; }
   body.ws-collapsed .ws-new, body.ws-collapsed .ws-instances,
   body.ws-hidden .ws-new, body.ws-hidden .ws-instances { display: none; }
+  .ws-session-pop {
+    position: fixed; z-index: 36; width: 232px;
+    background: #2f2f36; border: 3px solid var(--line); border-radius: 4px;
+    box-shadow: 6px 6px 0 rgba(0,0,0,.35); padding: 8px;
+  }
+  .ws-session-pop[hidden] { display: none; }
+  .ws-session-pop__head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px; font-family: var(--font); font-size: .72rem;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  .ws-session-pop__new {
+    width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px;
+    background: transparent; color: var(--muted); font: .9rem var(--font); cursor: pointer;
+  }
+  .ws-session-pop__new:hover { background: var(--panel); color: var(--ink); }
+  .ws-session-pop .ws-instances,
+  body.ws-collapsed .ws-session-pop .ws-instances,
+  body.ws-hidden .ws-session-pop .ws-instances {
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+    width: auto; padding: 0;
+  }
+  .ws-session-pop .ws-chip { width: 100%; }
+  .ws-session-pop .ws-chip__open { flex: 1 1 auto; justify-content: flex-start; width: auto; }
 
   body.ws-collapsed .ws-item,
   body.ws-hidden .ws-item { justify-content: center; padding: 10px 0; }
