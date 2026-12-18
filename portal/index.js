@@ -1182,9 +1182,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const powerable = t.kind === "cli" || ["desktop", "browser", "dsh", "hermes"].includes(t.service);
     power.hidden = !powerable;
     power.disabled = !!pending;
-    power.textContent = pending
+    const powerLabel = pending
       ? (pending.action === "stop" ? "Выключение…" : "Включение…")
       : (on ? "Выключить" : "Включить");
+    power.title = powerLabel;
+    power.setAttribute("aria-label", powerLabel);
     open.hidden = false;
     open.href = wsToolHref(t, session, project);
 
@@ -1194,10 +1196,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     select.hidden = !isCli;
     const selectionOn = isCli && session && wsStatus.mouse && wsStatus.mouse[session] === "off";
     select.classList.toggle("is-on", !!selectionOn);
-    select.textContent = selectionOn ? "Выделять ✓" : "Выделять";
     select.title = selectionOn
       ? "Режим выделения включён: мышь tmux отключена — выделяй текст мышью и копируй (Ctrl+Shift+C / Cmd+C)"
       : "Режим выделения: отключить мышь tmux, чтобы выделять текст мышью без Shift";
+    select.setAttribute("aria-label", select.title);
     document.getElementById("ws-keys").classList.toggle("is-on", isCli);
     document.getElementById("ws-app-title").textContent = t.name;
     const inst = session ? wsSessionLabel(t, session) : "";
