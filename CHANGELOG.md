@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Desktop: образ переведён с полного `linuxserver/webtop:debian-xfce` на
+  `baseimage-selkies` + минимальный XFCE (панель, сессия, настройки, Thunar,
+  Chromium). Убраны atril, mousepad, ristretto, xarchiver, pavucontrol,
+  xfce4-taskmanager, screenshooter, xterm/xfce4-terminal/foot/x11-apps и
+  build-essential/pkg-config/git-lfs; образ должен стать заметно легче.
 - 2FA: убрана кнопка «Enter Authelia» из инструкции; команды в карточке
   «Если телефона нет рядом» переносятся по строкам и больше не создают
   горизонтальный скролл на странице.

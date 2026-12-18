@@ -64,7 +64,7 @@ Self-hosted браузерное рабочее место для AI-агент�
   (`scripts/lib/platform.sh`) ставят CA в Keychain, правят hosts и открывают URL нативно.
 - **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
   multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64,
-  база webtop — multi-arch.
+  базовый Selkies-образ multi-arch.
 - **Статус macOS: beta.** Проверено статически (адаптеры, CA/hosts, doctor,
   multi-arch, CI shellcheck); полный install/стек на реальном Mac ещё не
   прогонялся. GNU-утилиты заменены портативными обёртками в `platform.sh`.
@@ -310,7 +310,7 @@ DSH и Hermes остаются отдельными приложениями: и
 |---|---|
 | Образ `shell` (все агенты + OpenVSCode Server, без Hermes, с GigaChat) | ~10.5 ГБ |
 | Образ `shell-hermes` (с Hermes и GigaChat) | ~13.1 ГБ |
-| Образ `desktop` (XFCE + Chromium) | ~4–5 ГБ |
+| Образ `desktop` (минимальный XFCE + Chromium) | ~2–3 ГБ |
 | Образ `power` и остальные | ~0.5 ГБ |
 | Volume'ы (agenthome, codehome, desktop_home, browserhome; legacy dshhome/hermeshome) | ~13 ГБ |
 | Docker и логи | 1–2 ГБ |
