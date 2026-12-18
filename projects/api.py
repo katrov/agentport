@@ -5,8 +5,10 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -17,6 +19,7 @@ PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 PORT = int(os.environ.get("AGENTPORT_PROJECTS_PORT", "8095"))
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
 MAX_BODY = 1024 * 1024
+MAX_UPLOAD = 1024 * 1024 * 1024
 CLONE_TIMEOUT = 600
 
 AGENTS_TEMPLATE = """# {name}
@@ -162,6 +165,74 @@ def delete_project(slug):
     shutil.rmtree(path)
 
 
+def upload_project(slug, zip_path):
+    """Распаковывает zip-архив в projects/<slug>, защищаясь от path traversal."""
+    slug = safe_slug(slug)
+    path = os.path.join(PROJECTS_DIR, slug)
+    if os.path.exists(path):
+        raise ProjectError("проект уже существует", 409)
+    try:
+        archive = zipfile.ZipFile(zip_path)
+    except (zipfile.BadZipFile, OSError):
+        raise ProjectError("некорректный zip-архив", 400) from None
+
+    def norm(name):
+        name = name.replace("\\", "/")
+        while name.startswith("./"):
+            name = name[2:]
+        return name
+
+    files = []
+    single_root = True
+    root_name = None
+    for info in archive.infolist():
+        if info.is_dir() or norm(info.filename).endswith("/"):
+            continue
+        if (info.external_attr >> 16) & 0o170000 == 0o120000:
+            continue  # симлинки не распаковываем
+        name = norm(info.filename)
+        parts = name.split("/")
+        if ".." in parts:
+            archive.close()
+            raise ProjectError("архив содержит недопустимые пути", 400)
+        if len(parts) == 1:
+            single_root = False
+        elif root_name is None:
+            root_name = parts[0]
+        elif parts[0] != root_name:
+            single_root = False
+        files.append(info)
+    if not files:
+        archive.close()
+        raise ProjectError("архив пуст", 400)
+    strip = (root_name + "/") if (single_root and root_name) else ""
+
+    dest_root = os.path.realpath(path)
+    os.makedirs(path, exist_ok=True)
+    try:
+        for info in files:
+            name = norm(info.filename)
+            if strip:
+                if not name.startswith(strip):
+                    continue
+                name = name[len(strip):]
+            if not name:
+                continue
+            target = os.path.realpath(os.path.join(path, name))
+            if target != dest_root and not target.startswith(dest_root + os.sep):
+                raise ProjectError("архив содержит недопустимые пути", 400)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with archive.open(info) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+    except Exception:
+        archive.close()
+        shutil.rmtree(path, ignore_errors=True)
+        raise
+    archive.close()
+    write_rules(path, slug, slug)
+    return project_meta(slug)
+
+
 
 RATE_LIMIT = 60
 RATE_WINDOW = 60
@@ -257,6 +328,47 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"ok": False, "error": str(exc)}, 500)
             return
         self._audit("project.create" if mode == "empty" else "project.clone", "slug=" + str(project.get("slug")))
+        self._send({"ok": True, "project": project})
+
+    def do_PUT(self):  # noqa: N802
+        if not self._rate():
+            return
+        if not self._csrf():
+            return
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/projects/upload":
+            self.send_error(404)
+            return
+        slug = (parse_qs(parsed.query).get("slug") or [""])[0]
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            self._send({"ok": False, "error": "пустое тело"}, 411)
+            return
+        if length > MAX_UPLOAD:
+            self._send({"ok": False, "error": "архив слишком большой"}, 413)
+            return
+        tmp_path = None
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix="agentport-upload-", suffix=".zip")
+            with os.fdopen(fd, "wb") as tmp:
+                shutil.copyfileobj(self.rfile, tmp, length)
+            project = upload_project(slug, tmp_path)
+        except ProjectError as exc:
+            self._send({"ok": False, "error": exc.message}, exc.status)
+            return
+        except Exception as exc:  # noqa: BLE001
+            self._send({"ok": False, "error": str(exc)}, 500)
+            return
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+        self._audit("project.upload", "slug=" + slug)
         self._send({"ok": True, "project": project})
 
     def do_DELETE(self):  # noqa: N802

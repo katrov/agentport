@@ -73,6 +73,7 @@
     <div class="tabs">
       <button class="tab is-on" data-tab="clone" type="button">Клонировать репозиторий</button>
       <button class="tab" data-tab="empty" type="button">Пустой проект</button>
+      <button class="tab" data-tab="upload" type="button">Загрузить с диска</button>
     </div>
     <p class="modal__error" id="modal-error" role="alert" hidden></p>
     <form class="form" id="clone-form">
@@ -86,6 +87,14 @@
       <label>Slug<input name="slug" placeholder="my-app" required></label>
       <label class="check"><input type="checkbox" name="init_git"> инициализировать git</label>
       <button class="btn btn--accent" type="submit">Создать</button>
+    </form>
+    <form class="form" id="upload-form" hidden>
+      <label>ZIP-архив проекта
+        <input type="file" name="archive" accept=".zip,application/zip" required>
+        <span class="hint">Запакуй папку проекта на хосте в .zip и выбери его.</span>
+      </label>
+      <label>Slug <span class="hint">(пусто — возьмётся из имени архива)</span><input name="slug" placeholder="my-app"></label>
+      <button class="btn btn--accent" type="submit">Загрузить</button>
     </form>
     <p class="modal__note">Уже созданные папки в <code>/workspace/projects</code> появляются в списке автоматически — их не нужно добавлять.</p>
   </div>
@@ -219,6 +228,7 @@
       document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("is-on", t === tab); });
       document.getElementById("clone-form").hidden = tab.dataset.tab !== "clone";
       document.getElementById("empty-form").hidden = tab.dataset.tab !== "empty";
+      document.getElementById("upload-form").hidden = tab.dataset.tab !== "upload";
     });
   });
 
@@ -269,6 +279,46 @@
       load();
     } catch (e) {
       showModalError(errorMessage(e, "Не удалось создать проект"));
+    }
+  });
+
+  document.getElementById("upload-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const file = form.archive.files && form.archive.files[0];
+    if (!file) { showModalError("Выбери ZIP-архив"); return; }
+    let slug = form.slug.value.trim();
+    if (!slug) {
+      slug = file.name.replace(/\.zip$/i, "").toLowerCase()
+        .replace(/[^a-z0-9.-]+/g, "-")
+        .replace(/^[.-]+|[.-]+$/g, "");
+    }
+    if (!slug) { showModalError("Укажи slug проекта"); return; }
+    const btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    btn.textContent = "Загружаю…";
+    showModalError("");
+    const controller = new AbortController();
+    const timeout = setTimeout(function () { controller.abort(); }, 30 * 60 * 1000);
+    try {
+      const res = await agentportApi("/api/projects/upload?slug=" + encodeURIComponent(slug), {
+        method: "PUT",
+        headers: {"X-Agentport": "1", "Content-Type": "application/zip"},
+        body: file,
+        signal: controller.signal
+      }, {silent: true});
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      toast("Загружен: " + slug);
+      closeModal();
+      form.reset();
+      load();
+    } catch (e) {
+      showModalError(errorMessage(e, "Не удалось загрузить проект"));
+    } finally {
+      clearTimeout(timeout);
+      btn.disabled = false;
+      btn.textContent = "Загрузить";
     }
   });
 

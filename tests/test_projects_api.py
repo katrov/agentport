@@ -3,6 +3,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -42,6 +43,27 @@ class ProjectsApiTest(unittest.TestCase):
     def test_clone_rejects_bad_url(self):
         with self.assertRaises(self.api.ProjectError):
             self.api.clone_project("file:///etc", "x")
+
+    def test_upload_project_extracts_zip(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(self.api, "PROJECTS_DIR", d):
+                zpath = pathlib.Path(d) / "proj.zip"
+                with zipfile.ZipFile(zpath, "w") as archive:
+                    archive.writestr("my-app/src/main.py", "print('hi')\n")
+                    archive.writestr("my-app/README.md", "# hi\n")
+                project = self.api.upload_project("my-app", str(zpath))
+                self.assertEqual(project["slug"], "my-app")
+                self.assertTrue((pathlib.Path(d) / "my-app" / "src" / "main.py").is_file())
+                self.assertTrue((pathlib.Path(d) / "my-app" / "README.md").is_file())
+
+    def test_upload_project_rejects_traversal(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(self.api, "PROJECTS_DIR", d):
+                zpath = pathlib.Path(d) / "bad.zip"
+                with zipfile.ZipFile(zpath, "w") as archive:
+                    archive.writestr("../evil.txt", "x")
+                with self.assertRaises(self.api.ProjectError):
+                    self.api.upload_project("bad", str(zpath))
 
     def test_clone_is_full_and_allows_dotted_slug(self):
         with tempfile.TemporaryDirectory() as d:

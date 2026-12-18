@@ -21,7 +21,7 @@
 http://:{$APP_PORT} {
 	import secure
 	request_body {
-		max_size 25MB
+		max_size 1GB
 	}
 	handle /api/power* {
 		reverse_proxy power:8093

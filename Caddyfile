@@ -29,7 +29,7 @@
 {$APP_HOST} {
 	import secure
 	request_body {
-		max_size 25MB
+		max_size 1GB
 	}
 	forward_auth authelia:9091 {
 		uri /api/authz/forward-auth

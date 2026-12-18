@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Проекты: на странице «Проекты» добавлена загрузка проекта с диска хоста —
+  `.zip` папки распаковывается в `projects/<slug>` через `PUT /api/projects/upload`
+  с проверкой slug и защитой от path traversal; лимит тела для загрузки поднят
+  до 1 ГБ в Caddy.
+
 - Надёжность/качество: аудит теперь пишется в persistent volume `auditlog`
   (`/var/log/agentport/audit.log`) и переживает пересоздание контейнеров;
   добавлены `/healthz` у API и глубокий healthcheck `power` (Docker-proxy,
