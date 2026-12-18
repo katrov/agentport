@@ -112,13 +112,15 @@ class PortalJsTest(unittest.TestCase):
 
     def test_sidebar_hidden_tools_settings(self):
         html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('id="ws-side-settings"', html)
+        self.assertNotIn('id="ws-side-settings"', html)
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertIn("WS_HIDDEN_KEY", js)
-        self.assertIn("wsShowSidebarSettings", js)
         self.assertIn("ws-hidden-tools", js)
-        css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
-        self.assertIn(".ws-side-settings", css)
+        self.assertNotIn("wsShowSidebarSettings", js)
+        page = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
+        self.assertIn('id="interface-list"', page)
+        self.assertIn("agentport:ws-hidden-tools", page)
+        self.assertIn('href="/controls.html"', page)
 
     def test_git_ssh_not_in_sidebar(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")

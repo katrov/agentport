@@ -1394,84 +1394,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
   loadOrder();
   loadHiddenTools();
-
-  function renderSidebarSettingsList(modal) {
-    const box = modal.querySelector(".ws-hide-list");
-    if (!box) return;
-    box.replaceChildren();
-    const groups = [
-      ["ТЕРМИНАЛ", cliTools.map((t) => ["cli:" + t[0], t[1]])],
-      ["ПРИЛОЖЕНИЯ", guiApps.map((a) => ["app:" + a[0], a[1]])]
-    ];
-    groups.forEach(([title, items]) => {
-      const heading = document.createElement("div");
-      heading.className = "ws-hide-group";
-      heading.textContent = title;
-      box.appendChild(heading);
-      items.forEach(([key, name]) => {
-        const isCli = key.startsWith("cli:");
-        const id = isCli ? key.slice(4) : "";
-        const missing = isCli && wsStatus.available && !wsStatus.available.has(id);
-        const label = document.createElement("label");
-        label.className = "ws-hide-item" + (missing ? " is-missing" : "");
-        const input = document.createElement("input");
-        input.type = "checkbox";
-        input.checked = wsHiddenTools.has(key);
-        input.addEventListener("change", () => {
-          if (input.checked) wsHiddenTools.add(key);
-          else wsHiddenTools.delete(key);
-          saveHiddenTools();
-          filterWorkspace();
-        });
-        const span = document.createElement("span");
-        span.textContent = name;
-        span.title = name;
-        label.append(input, span);
-        if (missing) {
-          const note = document.createElement("small");
-          note.className = "ws-hide-note";
-          note.textContent = "не установлен";
-          note.title = "Бинарник не найден в образе — инструмент скрыт автоматически";
-          label.appendChild(note);
-        }
-        box.appendChild(label);
-      });
-    });
-  }
-
-  function wsShowSidebarSettings() {
-    let modal = document.getElementById("ws-side-settings-modal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "ws-side-settings-modal";
-      modal.className = "ws-modal";
-      modal.hidden = true;
-      modal.innerHTML =
-        '<div class="ws-modal__box ws-project-box">' +
-        '<button class="ws-project-close" type="button" title="Закрыть">×</button>' +
-        '<div class="ws-project-head"><div class="ws-project-heading"><h3>Настройки сайдбара</h3>' +
-        '<p class="ws-project-hint">Галочка отмечает скрытые инструменты. Настройка хранится в этом браузере. «Не установлен» скрыт автоматически, пока бинарник не появится в образе.</p></div></div>' +
-        '<div class="ws-hide-list"></div>' +
-        '<div class="ws-project-foot"><span class="ws-project-note">Скрытые инструменты можно вернуть в любой момент.</span>' +
-        '<button class="ws-btn" type="button" data-action="show-all">Показать все</button>' +
-        '<button class="ws-btn" type="button" data-action="close">Закрыть</button></div>' +
-        '</div>';
-      modal.querySelector(".ws-project-close").addEventListener("click", () => { modal.hidden = true; });
-      modal.querySelector('[data-action="close"]').addEventListener("click", () => { modal.hidden = true; });
-      modal.querySelector('[data-action="show-all"]').addEventListener("click", () => {
-        wsHiddenTools.clear();
-        saveHiddenTools();
-        filterWorkspace();
-        renderSidebarSettingsList(modal);
-      });
-      modal.addEventListener("click", (event) => {
-        if (event.target === modal) modal.hidden = true;
-      });
-      document.body.appendChild(modal);
+  window.addEventListener("storage", (event) => {
+    if (event.key === WS_HIDDEN_KEY) {
+      loadHiddenTools();
+      filterWorkspace();
     }
-    renderSidebarSettingsList(modal);
-    modal.hidden = false;
-  }
+  });
 
   function wsMissingReqs(tool) {
     if (!tool || tool.kind !== "cli") return null;
@@ -1982,8 +1910,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (event.target === projectModal) projectModal.hidden = true;
     });
   }
-  const sideSettingsBtn = document.getElementById("ws-side-settings");
-  if (sideSettingsBtn) sideSettingsBtn.addEventListener("click", wsShowSidebarSettings);
   buildWorkspace();
   wsLayoutButtons();
   const savedCollapse = localStorage.getItem(WS_COLLAPSE_KEY);

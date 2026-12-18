@@ -340,47 +340,6 @@
   .ws-nav { flex: 1; overflow-y: auto; padding: 10px 8px 8px; }
   .ws-nav::-webkit-scrollbar { width: 8px; }
   .ws-nav::-webkit-scrollbar-thumb { background: #4a4a53; border-radius: 4px; }
-  .ws-side-foot {
-    flex: 0 0 auto; border-top: 2px solid var(--line); padding: 8px;
-    display: flex; justify-content: flex-start;
-  }
-  .ws-side-settings { margin: 2px 0; }
-  .ws-side-settings svg { color: #9aa4b2; image-rendering: auto; }
-  body.ws-collapsed .ws-side-foot { justify-content: center; }
-  body.ws-hidden .ws-side-foot {
-    visibility: hidden; opacity: 0;
-    transition: opacity .15s ease, visibility .15s ease;
-    justify-content: center;
-  }
-  @media (min-width: 761px) and (hover: hover) {
-    body.ws-hidden .ws-side:hover .ws-side-foot { visibility: visible; opacity: 1; }
-  }
-  .ws-hide-list {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px;
-    max-height: 52vh; overflow-y: auto; margin-bottom: 12px; padding-right: 2px;
-  }
-  .ws-hide-group {
-    grid-column: 1 / -1;
-    font-family: var(--font); font-size: .7rem; letter-spacing: .1em;
-    color: var(--muted); margin: 10px 0 4px;
-  }
-  .ws-hide-item {
-    display: flex; align-items: center; gap: 8px; min-width: 0;
-    padding: 6px 8px; border: 2px solid transparent; border-radius: 4px;
-    cursor: pointer; font-size: .84rem;
-  }
-  .ws-hide-item:hover { background: var(--panel); }
-  .ws-hide-item span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ws-hide-item.is-missing { opacity: .7; }
-  .ws-hide-note { flex: none; margin-left: auto; color: var(--warn); font-size: .64rem; white-space: nowrap; }
-  .ws-hide-item input[type="checkbox"] {
-    flex: 0 0 16px; width: 16px; height: 16px; min-width: 0;
-    padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent;
-    accent-color: var(--accent); cursor: pointer;
-  }
-  @media (max-width: 640px) {
-    .ws-hide-list { grid-template-columns: 1fr; }
-  }
   .ws-group { margin: 8px 0 4px; }
   .ws-group__title {
     font-family: var(--font); font-size: .66rem; letter-spacing: .12em;
@@ -697,7 +656,6 @@
     }
     body.ws-hidden .ws-side::after { display: none; }
     body.ws-hidden .ws-nav { visibility: visible; opacity: 1; }
-    body.ws-hidden .ws-side-foot { visibility: visible; opacity: 1; }
     body.ws-mobile-open .ws-side { transform: none; }
     body.ws-collapsed .ws-side { width: 264px; flex-basis: 264px; }
     body.ws-collapsed .ws-item__label,

@@ -29,6 +29,7 @@
       <span class="logo" aria-hidden="true">🔄</span>
       <h1>Обновление</h1>
     </div>
+    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
   </div>
   <p class="sub">Кнопка обновляет репозиторий на хосте (<code>git pull --ff-only</code>), скачивает новые образы и пересоздаёт контейнеры. Обновление выполняется отдельным helper-контейнером, поэтому power может безопасно пересоздать сам себя.</p>
   <div class="grass"></div>
@@ -43,7 +44,6 @@
     <label class="update-check"><input type="checkbox" id="update-force"> Принудительно: пересоздать shell и завершить активные tmux-сессии</label>
     <div class="update-actions">
       <button class="btn btn--accent" id="update-start" type="button">Обновить систему</button>
-      <a class="btn btn--ghost" href="/controls.html">← Назад</a>
     </div>
     <p class="status" id="update-message">Загружаю состояние…</p>
     <pre id="update-log" hidden></pre>
