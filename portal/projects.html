@@ -73,7 +73,8 @@
     <div class="tabs">
       <button class="tab is-on" data-tab="clone" type="button">Клонировать репозиторий</button>
       <button class="tab" data-tab="empty" type="button">Пустой проект</button>
-      <button class="tab" data-tab="upload" type="button">Загрузить с диска</button>
+      <button class="tab" data-tab="folder" type="button">Загрузить папку</button>
+      <button class="tab" data-tab="upload" type="button">Загрузить ZIP</button>
     </div>
     <p class="modal__error" id="modal-error" role="alert" hidden></p>
     <form class="form" id="clone-form">
@@ -87,6 +88,14 @@
       <label>Slug<input name="slug" placeholder="my-app" required></label>
       <label class="check"><input type="checkbox" name="init_git"> инициализировать git</label>
       <button class="btn btn--accent" type="submit">Создать</button>
+    </form>
+    <form class="form" id="folder-form" hidden>
+      <label>Папка проекта
+        <input type="file" name="folder" webkitdirectory required>
+        <span class="hint">Выбери папку на диске хоста; файлы загружаются по одному (для больших проектов с node_modules лучше ZIP).</span>
+      </label>
+      <label>Slug <span class="hint">(пусто — возьмётся из имени папки)</span><input name="slug" placeholder="my-app"></label>
+      <button class="btn btn--accent" type="submit">Загрузить</button>
     </form>
     <form class="form" id="upload-form" hidden>
       <label>ZIP-архив проекта
@@ -228,6 +237,7 @@
       document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("is-on", t === tab); });
       document.getElementById("clone-form").hidden = tab.dataset.tab !== "clone";
       document.getElementById("empty-form").hidden = tab.dataset.tab !== "empty";
+      document.getElementById("folder-form").hidden = tab.dataset.tab !== "folder";
       document.getElementById("upload-form").hidden = tab.dataset.tab !== "upload";
     });
   });
@@ -279,6 +289,62 @@
       load();
     } catch (e) {
       showModalError(errorMessage(e, "Не удалось создать проект"));
+    }
+  });
+
+  document.getElementById("folder-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const files = Array.from(form.folder.files || []);
+    if (!files.length) { showModalError("Выбери папку"); return; }
+    let slug = form.slug.value.trim();
+    if (!slug) {
+      const rootName = (files[0].webkitRelativePath || files[0].name).split("/")[0] || "";
+      slug = rootName.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
+    }
+    if (!slug) { showModalError("Укажи slug проекта"); return; }
+    const btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    btn.textContent = "Загрузка 0/" + files.length;
+    showModalError("");
+    const controller = new AbortController();
+    const timeout = setTimeout(function () { controller.abort(); }, 60 * 60 * 1000);
+    let uploaded = 0;
+    try {
+      for (const file of files) {
+        let rel = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+        const parts = rel.split("/");
+        if (parts.length > 1) parts.shift();
+        rel = parts.join("/");
+        const res = await agentportApi("/api/projects/upload-file?slug=" + encodeURIComponent(slug) +
+          "&path=" + encodeURIComponent(rel), {
+            method: "PUT",
+            headers: {"X-Agentport": "1", "Content-Type": "application/octet-stream"},
+            body: file,
+            signal: controller.signal
+          }, {silent: true});
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+        uploaded++;
+        btn.textContent = "Загрузка " + uploaded + "/" + files.length;
+      }
+      const res = await agentportApi("/api/projects/upload-finish?slug=" + encodeURIComponent(slug), {
+        method: "POST",
+        headers: {"X-Agentport": "1"},
+        signal: controller.signal
+      }, {silent: true});
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      toast("Загружен: " + slug);
+      closeModal();
+      form.reset();
+      load();
+    } catch (e) {
+      showModalError(errorMessage(e, "Не удалось загрузить папку"));
+    } finally {
+      clearTimeout(timeout);
+      btn.disabled = false;
+      btn.textContent = "Загрузить";
     }
   });
 

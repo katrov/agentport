@@ -233,6 +233,52 @@ def upload_project(slug, zip_path):
     return project_meta(slug)
 
 
+def rel_path(value):
+    value = (value or "").replace("\\", "/")
+    if not value or value.startswith("/") or "\x00" in value:
+        raise ProjectError("некорректный путь", 400)
+    parts = [p for p in value.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise ProjectError("некорректный путь", 400)
+    return "/".join(parts)
+
+
+def write_project_file(slug, rel, source, length):
+    """Записывает один файл папки в projects/<slug>/<rel> (streaming)."""
+    slug = safe_slug(slug)
+    rel = rel_path(rel)
+    path = os.path.join(PROJECTS_DIR, slug)
+    if os.path.exists(path) and not os.path.isdir(path):
+        raise ProjectError("проект уже существует", 409)
+    dest_root = os.path.realpath(path)
+    os.makedirs(path, exist_ok=True)
+    target = os.path.realpath(os.path.join(path, rel))
+    if target != dest_root and not target.startswith(dest_root + os.sep):
+        raise ProjectError("некорректный путь", 400)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".upload-")
+    try:
+        with os.fdopen(fd, "wb") as dst:
+            shutil.copyfileobj(source, dst, length)
+        os.replace(tmp, target)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return target
+
+
+def finish_upload(slug):
+    slug = safe_slug(slug)
+    path = os.path.join(PROJECTS_DIR, slug)
+    if not os.path.isdir(path):
+        raise ProjectError("проект не найден", 404)
+    write_rules(path, slug, slug)
+    return project_meta(slug)
+
+
 
 RATE_LIMIT = 60
 RATE_WINDOW = 60
@@ -307,7 +353,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._csrf():
             return
-        if urlparse(self.path).path not in ("/api/projects", "/api/projects/"):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/projects/upload-finish":
+            slug = (parse_qs(parsed.query).get("slug") or [""])[0]
+            try:
+                project = finish_upload(slug)
+            except ProjectError as exc:
+                self._send({"ok": False, "error": exc.message}, exc.status)
+                return
+            self._audit("project.upload", "slug=" + slug)
+            self._send({"ok": True, "project": project})
+            return
+        if parsed.path not in ("/api/projects", "/api/projects/"):
             self.send_error(404)
             return
         body = self._json()
@@ -331,19 +388,39 @@ class Handler(BaseHTTPRequestHandler):
         self._send({"ok": True, "project": project})
 
     def do_PUT(self):  # noqa: N802
-        if not self._rate():
-            return
         if not self._csrf():
             return
         parsed = urlparse(self.path)
-        if parsed.path != "/api/projects/upload":
-            self.send_error(404)
-            return
-        slug = (parse_qs(parsed.query).get("slug") or [""])[0]
+        q = parse_qs(parsed.query)
         try:
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             length = 0
+        if parsed.path == "/api/projects/upload-file":
+            slug = (q.get("slug") or [""])[0]
+            rel = (q.get("path") or [""])[0]
+            if length <= 0:
+                self._send({"ok": False, "error": "пустое тело"}, 411)
+                return
+            if length > MAX_UPLOAD:
+                self._send({"ok": False, "error": "файл слишком большой"}, 413)
+                return
+            try:
+                write_project_file(slug, rel, self.rfile, length)
+            except ProjectError as exc:
+                self._send({"ok": False, "error": exc.message}, exc.status)
+                return
+            except Exception as exc:  # noqa: BLE001
+                self._send({"ok": False, "error": str(exc)}, 500)
+                return
+            self._send({"ok": True, "slug": slug, "path": rel, "size": length})
+            return
+        if not self._rate():
+            return
+        if parsed.path != "/api/projects/upload":
+            self.send_error(404)
+            return
+        slug = (q.get("slug") or [""])[0]
         if length <= 0:
             self._send({"ok": False, "error": "пустое тело"}, 411)
             return

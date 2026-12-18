@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import os
 import pathlib
 import tempfile
@@ -55,6 +56,24 @@ class ProjectsApiTest(unittest.TestCase):
                 self.assertEqual(project["slug"], "my-app")
                 self.assertTrue((pathlib.Path(d) / "my-app" / "src" / "main.py").is_file())
                 self.assertTrue((pathlib.Path(d) / "my-app" / "README.md").is_file())
+
+    def test_rel_path(self):
+        self.assertEqual(self.api.rel_path("src/main.py"), "src/main.py")
+        self.assertEqual(self.api.rel_path("src\\main.py"), "src/main.py")
+        self.assertEqual(self.api.rel_path("./src/a/"), "src/a")
+        for bad in ("../x", "/etc", "a/../b", ".."):
+            with self.assertRaises(self.api.ProjectError):
+                self.api.rel_path(bad)
+
+    def test_write_project_file_and_finish(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(self.api, "PROJECTS_DIR", d):
+                data = b"print('hi')\n"
+                self.api.write_project_file("my-app", "src/main.py", io.BytesIO(data), len(data))
+                self.api.finish_upload("my-app")
+                project = self.api.project_meta("my-app")
+                self.assertIn("AGENTS.md", project["rules"])
+                self.assertTrue((pathlib.Path(d) / "my-app" / "src" / "main.py").is_file())
 
     def test_upload_project_rejects_traversal(self):
         with tempfile.TemporaryDirectory() as d:
