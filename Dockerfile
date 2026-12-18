@@ -12,7 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-      tmux git curl ca-certificates ripgrep jq less nano sudo procps \
+      git curl ca-certificates ripgrep jq less nano sudo procps \
       openssh-client python3 python3-pip python3-venv unzip xz-utils \
       bash-completion tini locales acl openssh-server libatomic1
 
@@ -63,7 +63,26 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
     apt-get update && apt-get install -y --no-install-recommends \
-      build-essential pkg-config cmake ninja-build vim wget tree htop zip fzf sqlite3 git-lfs
+      build-essential pkg-config cmake ninja-build libevent-dev libncurses-dev bison \
+      vim wget tree htop zip fzf sqlite3 git-lfs
+
+# tmux 3.8a: synchronized output (DECSET 2026) избавляет TUI от мерцания
+# и «прыгающего» курсора в Cursor/Claude-агентах; Debian bookworm даёт 3.3a.
+ARG TMUX_VERSION=3.8a
+ARG TMUX_SHA256=fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    f="/root/.cache/agentport/tmux-${TMUX_VERSION}.tar.gz"; \
+    [ -f "$f" ] || curl -fsSL "https://github.com/tmux/tmux/releases/download/${TMUX_VERSION}/tmux-${TMUX_VERSION}.tar.gz" -o "$f"; \
+    printf '%s  %s\n' "$TMUX_SHA256" "$f" | sha256sum -c -; \
+    rm -rf /tmp/tmux-build; mkdir -p /tmp/tmux-build; \
+    tar xzf "$f" -C /tmp/tmux-build --strip-components=1; \
+    cd /tmp/tmux-build; \
+    ./configure --prefix=/usr/local; \
+    make -j"$(nproc)"; \
+    make install; \
+    rm -rf /tmp/tmux-build; \
+    /usr/local/bin/tmux -V | grep -q "tmux ${TMUX_VERSION}"
 
 # ble.sh — подсветка/автодополнение/история для bash
 ARG BLE_VERSION=0.4.0-devel3

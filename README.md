@@ -13,7 +13,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 ## Что умеет
 
-- **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux с большим scrollback и тёмной темой ttyd.
+- **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux 3.8 с большим scrollback, синхронизированным выводом (без мерцания TUI) и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **Общее окружение** — shell, DSH, Hermes и VS Code работают в одном образе и делят `HOME`, `/workspace`, tmux, PID namespace и `localhost`: логин в CLI, запущенный в одном инструменте, виден остальным, а dev-сервер на `localhost` открывается в браузере и доступен всем агентам.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium; отдельный браузер открывается single-app сеансом Selkies без рабочего стола.
