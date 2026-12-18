@@ -653,7 +653,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     close.title = "Закрыть";
     close.addEventListener("click", (event) => {
       event.stopPropagation();
-      wsClosePane(i);
+      wsClosePane(Number(pane.dataset.pane));
     });
     const reload = document.createElement("button");
     reload.type = "button";
@@ -662,12 +662,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     reload.title = "Перезапустить панель";
     reload.addEventListener("click", (event) => {
       event.stopPropagation();
-      const slot = wsPanes[i];
-      const pane = wsPaneEls[i];
-      if (!slot || !pane) return;
-      if (pane.iframe) {
-        pane.iframe.remove();
-        pane.iframe = null;
+      const idx = Number(pane.dataset.pane);
+      const slot = wsPanes[idx];
+      const paneEl = wsPaneEls[idx];
+      if (!slot || !paneEl) return;
+      if (paneEl.iframe) {
+        paneEl.iframe.remove();
+        paneEl.iframe = null;
       }
       wsOpenTool(slot.toolKey, slot.session, slot.project);
     });
@@ -693,16 +694,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     loadingRetry.textContent = "↻ Перезагрузить";
     loadingRetry.hidden = true;
     loadingRetry.addEventListener("click", () => {
-      const slot = wsPanes[i];
-      const pane = wsPaneEls[i];
-      if (!slot || !pane) return;
-      if (pane.iframe) { pane.iframe.remove(); pane.iframe = null; }
+      const idx = Number(pane.dataset.pane);
+      const slot = wsPanes[idx];
+      const paneEl = wsPaneEls[idx];
+      if (!slot || !paneEl) return;
+      if (paneEl.iframe) { paneEl.iframe.remove(); paneEl.iframe = null; }
       wsSyncPanes();
     });
     loading.append(spinner, loadingText, loadingRetry);
     body.appendChild(loading);
     pane.append(head, body);
-    pane.addEventListener("mousedown", () => wsActivatePane(i));
+    pane.addEventListener("mousedown", () => wsActivatePane(Number(pane.dataset.pane)));
     box.appendChild(pane);
     wsPaneEls[i] = { pane, head, name, close, body, empty, loading, loadingText, loadingRetry, iframe: null };
   }
@@ -1061,14 +1063,20 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsSavePanes();
       return;
     }
-    const remaining = wsPanes.filter((_, idx) => idx !== i).slice(0, wsLayout - 1);
     const closingActive = wsActivePane === i;
+    // Убираем только закрытую панель, не пересоздавая остальные iframe'ы:
+    // иначе открытые инструменты перезагружались, как будто их открыли заново.
+    if (wsPaneEls[i] && wsPaneEls[i].pane) wsPaneEls[i].pane.remove();
+    wsPaneEls.splice(i, 1);
+    wsPanes.splice(i, 1);
     if (wsActivePane > i) wsActivePane -= 1;
     wsLayout -= 1;
     localStorage.setItem(WS_LAYOUT_KEY, wsLayout);
     wsLayoutButtons();
-    wsBuildPanes();
-    remaining.forEach((slot, idx) => { if (slot) wsPanes[idx] = slot; });
+    for (let k = 0; k < wsPaneEls.length; k++) {
+      if (wsPaneEls[k] && wsPaneEls[k].pane) wsPaneEls[k].pane.dataset.pane = String(k);
+    }
+    wsCreateSplitters();
     if (closingActive) {
       const next = wsPanes.findIndex(Boolean);
       wsActivePane = next >= 0 ? next : 0;
