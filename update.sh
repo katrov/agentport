@@ -45,6 +45,12 @@ fi
 
 if [ "$BUILD" = 1 ]; then
   recreate_networks_if_needed
+  # Сначала поднимаем якорь agent-net и переподключаем к нему уже
+  # существующие контейнеры пода. Иначе после обновления образа alpine
+  # shell остаётся в старом network namespace, cli-proxy не проходит
+  # healthcheck, и общий compose up падает на зависимости caddy.
+  docker compose "${PROFILE_ARGS[@]}" up -d --no-deps agent-net
+  bash scripts/pod-sync.sh
   docker compose "${PROFILE_ARGS[@]}" up -d --build --remove-orphans
 else
   echo "Скачиваю ${SHELL_IMAGE:-shell} — прогресс по слоям ниже..."
@@ -53,6 +59,8 @@ else
   docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures shell || true
   docker compose "${PROFILE_ARGS[@]}" pull --ignore-pull-failures || true
   recreate_networks_if_needed
+  docker compose "${PROFILE_ARGS[@]}" up -d --no-deps agent-net
+  bash scripts/pod-sync.sh
   docker compose "${PROFILE_ARGS[@]}" up -d --remove-orphans
 fi
 
