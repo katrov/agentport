@@ -777,6 +777,31 @@ def _run_cmd(cmd, timeout=60):
         return False, str(exc)
 
 
+def compose_services():
+    """Сервисы, объявленные в текущем compose-проекте (для поиска orphans)."""
+    values = read_env()
+    base = ["docker", "compose", "--project-directory", REPO,
+            "--project-name", _project_name()]
+    if values.get("GUI", "0") == "1":
+        base += ["--profile", "gui"]
+    if values.get("HERMES", "0") == "1":
+        base += ["--profile", "hermes"]
+    for compose_file in (values.get("COMPOSE_FILE") or "compose.yaml").split(":"):
+        if not compose_file:
+            continue
+        path = compose_file if os.path.isabs(compose_file) else os.path.join(REPO, compose_file)
+        base += ["-f", path]
+    try:
+        proc = subprocess.run(base + ["config", "--services"], cwd=REPO,
+                              env=compose_env(), capture_output=True, text=True,
+                              timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return {line.strip() for line in (proc.stdout or "").splitlines() if line.strip()}
+
+
 def _disk_usage(path):
     try:
         use = shutil.disk_usage(path)
@@ -912,12 +937,36 @@ def _dir_size(path):
 
 def docker_usage_payload():
     """Сводка использования Docker и диска для обслуживания."""
-    containers = docker_json("/containers/json?all=1") or []
+    containers = docker_json("/containers/json?all=1&size=1") or []
     project = _project_from_items(containers)
     project_containers = [
         item for item in containers
         if (item.get("Labels") or {}).get("com.docker.compose.project") == project
     ]
+    services = compose_services()
+    cleanup_items = []
+    for item in project_containers:
+        labels = item.get("Labels") or {}
+        service = labels.get("com.docker.compose.service") or ""
+        if not service:
+            continue
+        state = item.get("State", "")
+        names = item.get("Names") or []
+        cleanup_items.append({
+            "id": item.get("Id", ""),
+            "name": names[0].lstrip("/") if names else "",
+            "service": service,
+            "state": state,
+            "status": item.get("Status", ""),
+            "image": item.get("Image", ""),
+            "created": item.get("Created", 0),
+            "size": item.get("SizeRw"),
+            "running": state == "running",
+            "orphan": bool(services is not None and service not in services),
+            "oneoff": str(labels.get("com.docker.compose.oneoff", "")).lower() == "true",
+            "removable": state != "running",
+        })
+    cleanup_items.sort(key=lambda c: (not c["orphan"], c["service"], c["name"]))
     images = docker_json("/images/json") or []
     dangling = 0
     image_size = 0
@@ -971,6 +1020,10 @@ def docker_usage_payload():
             "project": project_volumes,
         },
         "networks": {"project": len(_docker_networks())},
+        "cleanup": {
+            "compose_services": sorted(services) if services is not None else None,
+            "containers": cleanup_items,
+        },
         "backups": {
             "path": backups_dir,
             "exists": os.path.isdir(backups_dir),
@@ -994,6 +1047,50 @@ def prune_dangling_images():
         "space_reclaimed": data.get("SpaceReclaimed", 0),
         "deleted": len(data.get("ImagesDeleted") or []),
     }
+
+
+def remove_old_containers(ids=None, orphans=False):
+    """Удаляет только остановленные контейнеры проекта agentport.
+
+    ids — явный список container id; orphans=True — все остановленные
+    контейнеры с меткой compose-проекта, сервис которых отсутствует в текущем
+    compose-файле. Запущенные контейнеры никогда не удаляются.
+    """
+    ids = {cid for cid in (ids or []) if cid}
+    if not ids and not orphans:
+        return {"ok": False, "error": "не выбраны контейнеры"}
+    items = docker_json("/containers/json?all=1") or []
+    project = _project_from_items(items)
+    services = compose_services() if orphans else None
+    if orphans and services is None:
+        return {"ok": False, "error": "не удалось определить сервисы compose"}
+    allowed = []
+    skipped = []
+    for item in items:
+        labels = item.get("Labels") or {}
+        if labels.get("com.docker.compose.project") != project:
+            continue
+        cid = item.get("Id", "")
+        service = labels.get("com.docker.compose.service") or ""
+        if ids and cid not in ids:
+            continue
+        if orphans and (not service or service in services):
+            continue
+        names = item.get("Names") or []
+        name = names[0].lstrip("/") if names else cid
+        if item.get("State") == "running":
+            skipped.append({"name": name, "reason": "running"})
+            continue
+        allowed.append((cid, name))
+    deleted = []
+    errors = []
+    for cid, name in allowed:
+        status, _ = docker_request("DELETE", f"/containers/{cid}?v=0")
+        if 200 <= status < 300:
+            deleted.append(name)
+        else:
+            errors.append({"name": name, "error": f"Docker API: HTTP {status}"})
+    return {"ok": True, "deleted": deleted, "skipped": skipped, "errors": errors}
 
 
 def _site_list(values=None):
@@ -1612,6 +1709,18 @@ class Handler(BaseHTTPRequestHandler):
             if result.get("ok"):
                 self._audit("update.start", "force=" + ("1" if force else "0"))
             self._send(result, code)
+            return
+
+        if path == "/containers/cleanup":
+            raw_ids = (q.get("ids") or [""])[0]
+            ids = [cid for cid in raw_ids.split(",") if cid]
+            orphans = (q.get("orphans") or [""])[0] in ("1", "true", "yes")
+            result = remove_old_containers(ids, orphans)
+            if result.get("ok"):
+                self._audit("containers.cleanup",
+                            f"deleted={len(result.get('deleted') or [])} "
+                            f"orphans={int(orphans)}")
+            self._send(result, 200 if result.get("ok") else 400)
             return
 
         if path == "/cleanup":

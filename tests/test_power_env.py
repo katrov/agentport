@@ -424,7 +424,7 @@ class PowerEnvTest(unittest.TestCase):
         ]}
 
         def docker_json(path):
-            if path == "/containers/json?all=1":
+            if path == "/containers/json?all=1&size=1":
                 return containers
             if path == "/images/json":
                 return images
@@ -433,6 +433,7 @@ class PowerEnvTest(unittest.TestCase):
             return None
 
         with mock.patch.object(self.api, "docker_json", side_effect=docker_json), \
+                mock.patch.object(self.api, "compose_services", return_value={"shell"}), \
                 mock.patch.object(self.api, "_docker_networks", return_value=[]), \
                 mock.patch.object(self.api, "_disk_usage",
                                   return_value={"total": 100, "used": 50, "free": 50, "percent": 50}), \
@@ -442,6 +443,41 @@ class PowerEnvTest(unittest.TestCase):
         self.assertEqual(payload["images"]["dangling"], 1)
         self.assertEqual(payload["volumes"]["size"], 1000)
         self.assertEqual(payload["volumes"]["project"][0]["name"], "agentport_workspace")
+        self.assertEqual(payload["cleanup"]["compose_services"], ["shell"])
+        self.assertEqual(payload["cleanup"]["containers"][0]["service"], "shell")
+
+    def test_remove_old_containers_orphans(self):
+        containers = [
+            {"Id": "a" * 64, "Names": ["/agentport-shell-1"], "State": "exited",
+             "Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "shell"}},
+            {"Id": "b" * 64, "Names": ["/agentport-old-1"], "State": "exited",
+             "Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "old-service"}},
+            {"Id": "c" * 64, "Names": ["/agentport-old-2"], "State": "running",
+             "Labels": {"com.docker.compose.project": self.api.PROJECT,
+                        "com.docker.compose.service": "old-service"}},
+            {"Id": "d" * 64, "Names": ["/other-old-1"], "State": "exited",
+             "Labels": {"com.docker.compose.project": "other",
+                        "com.docker.compose.service": "old-service"}},
+        ]
+        calls = []
+
+        def docker_request(method, path, data=None):
+            calls.append((method, path))
+            return 204, b""
+
+        with mock.patch.object(self.api, "docker_json", return_value=containers), \
+                mock.patch.object(self.api, "compose_services", return_value={"shell"}), \
+                mock.patch.object(self.api, "docker_request", side_effect=docker_request):
+            result = self.api.remove_old_containers(orphans=True)
+        self.assertEqual(result["deleted"], ["agentport-old-1"])
+        self.assertEqual(result["skipped"][0]["reason"], "running")
+        self.assertEqual(calls, [("DELETE", "/containers/" + "b" * 64 + "?v=0")])
+
+    def test_remove_old_containers_requires_selection(self):
+        result = self.api.remove_old_containers([])
+        self.assertFalse(result["ok"])
 
     def test_prune_dangling_images(self):
         body = json.dumps({"SpaceReclaimed": 1024,

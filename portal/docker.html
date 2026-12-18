@@ -68,6 +68,15 @@
     border:3px solid var(--line);border-radius:4px;padding:9px 12px;box-shadow:5px 5px 0 rgba(0,0,0,.3)}
   .row__name{font-family:var(--mono);font-size:.76rem;overflow-wrap:anywhere}
   .row__meta{color:var(--muted);font-size:.78rem;margin-left:auto}
+  .container-row{cursor:pointer}
+  .container-row.is-running{cursor:default}
+  .container-row input[type="checkbox"]{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent);cursor:pointer}
+  .container-row input[type="checkbox"]:disabled{cursor:not-allowed;opacity:.55}
+  .container-tags{display:flex;gap:4px;flex-wrap:wrap}
+  .tag{font-family:var(--font);font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border:1px solid #45454e;border-radius:3px;color:var(--muted)}
+  .tag--orphan{color:#ffd27f;border-color:#8a6a2f}
+  .tag--running{color:var(--accent);border-color:#3f5a2e}
+  .tag--oneoff{color:#b9c0cc}
   .note{color:var(--muted);font-size:.8rem;line-height:1.55;margin-top:16px}
   footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
 </style>
@@ -105,12 +114,23 @@
   <h2>Docker</h2>
   <div class="grid" id="docker"></div>
 
+  <h2>Контейнеры проекта</h2>
+  <div class="toolbar">
+    <button class="btn btn--danger" id="cleanup-orphans" type="button" disabled>Удалить осиротевшие</button>
+    <button class="btn" id="cleanup-selected" type="button" disabled>Удалить выбранные</button>
+    <span class="toolbar__state" id="cleanup-state"></span>
+  </div>
+  <div class="list" id="containers"></div>
+
   <h2>Тома проекта</h2>
   <div class="list" id="volumes"></div>
 
   <p class="note">
     «Размер образов» — сумма размеров тегов, общие слои могут учитываться несколько раз.
     Очистка удаляет только dangling-образы (без тегов) и не трогает контейнеры, тома и данные.
+    Осиротевшие контейнеры — остановленные контейнеры проекта, сервис которых больше
+    не описан в compose. Запущенные контейнеры не удаляются; остановленные контейнеры
+    текущих сервисов можно убрать только явно выбранными.
   </p>
 </main>
 <footer>agentport · обслуживание</footer>
@@ -118,6 +138,7 @@
 <script src="/ui.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
+  let selectedContainers = new Set();
 
   function sizeText(bytes) {
     if (bytes == null) return "—";
@@ -152,6 +173,77 @@
       el.appendChild(bar);
     }
     return el;
+  }
+
+  function updateCleanupButtons(items) {
+    const canDelete = items.some(function (item) {
+      return item.removable && selectedContainers.has(item.id);
+    });
+    const canOrphans = items.some(function (item) {
+      return item.orphan && item.removable;
+    });
+    $("cleanup-selected").disabled = !canDelete;
+    $("cleanup-orphans").disabled = !canOrphans;
+  }
+
+  function renderContainers(cleanup) {
+    const listEl = $("containers");
+    const items = cleanup.containers || [];
+    const present = new Set(items.map(function (item) { return item.id; }));
+    selectedContainers = new Set(Array.from(selectedContainers).filter(function (id) {
+      return present.has(id);
+    }));
+    listEl.replaceChildren();
+    items.forEach(function (item) {
+      const row = document.createElement("label");
+      row.className = "row container-row" + (item.running ? " is-running" : "");
+      row.title = [item.image, item.id ? item.id.slice(0, 12) : ""].filter(Boolean).join(" · ");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.disabled = !item.removable;
+      checkbox.checked = selectedContainers.has(item.id);
+      checkbox.addEventListener("change", function () {
+        if (checkbox.checked) selectedContainers.add(item.id);
+        else selectedContainers.delete(item.id);
+        updateCleanupButtons(items);
+      });
+      const name = document.createElement("span");
+      name.className = "row__name";
+      name.textContent = item.name || item.id;
+      const tags = document.createElement("span");
+      tags.className = "container-tags";
+      function addTag(text, cls) {
+        const tag = document.createElement("span");
+        tag.className = "tag" + (cls ? " " + cls : "");
+        tag.textContent = text;
+        tags.appendChild(tag);
+      }
+      if (item.service) addTag(item.service, "");
+      if (item.orphan) addTag("осиротевший", "tag--orphan");
+      if (item.oneoff) addTag("one-off", "tag--oneoff");
+      if (item.running) addTag("запущен", "tag--running");
+      const meta = document.createElement("span");
+      meta.className = "row__meta";
+      const parts = [];
+      if (item.status) parts.push(item.status);
+      if (item.size != null) parts.push(sizeText(item.size));
+      if (item.created) {
+        const date = new Date(item.created * 1000);
+        if (!isNaN(date)) parts.push(date.toLocaleString("ru-RU"));
+      }
+      meta.textContent = parts.join(" · ");
+      row.append(checkbox, name, tags, meta);
+      listEl.appendChild(row);
+    });
+    if (!items.length) {
+      const empty = document.createElement("div");
+      empty.className = "row";
+      empty.textContent = "Контейнеры проекта не найдены";
+      listEl.appendChild(empty);
+    }
+    const orphans = items.filter(function (item) { return item.orphan && item.removable; }).length;
+    $("cleanup-state").textContent = "всего: " + items.length + " · осиротевших: " + orphans;
+    updateCleanupButtons(items);
   }
 
   function render(data) {
@@ -199,10 +291,12 @@
       empty.textContent = "Тома проекта не найдены";
       volEl.appendChild(empty);
     }
+    renderContainers(data.cleanup || {});
     $("state").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
   }
 
   async function load() {
+    selectedContainers.clear();
     try {
       const res = await agentportApi("/api/power/docker", { cache: "no-store" });
       const data = await res.json();
@@ -238,8 +332,41 @@
     }
   }
 
+  async function cleanupContainers(kind) {
+    const orphans = kind === "orphans";
+    const ids = Array.from(selectedContainers);
+    if (!orphans && !ids.length) return;
+    const message = orphans
+      ? "Удалить все остановленные осиротевшие контейнеры проекта? Запущенные не будут затронуты."
+      : "Удалить выбранные контейнеры (" + ids.length + ")? Запущенные не будут затронуты.";
+    if (!(await agentportConfirm(message, { danger: true, confirmLabel: "Удалить" }))) return;
+    const url = "/api/power/containers/cleanup?" +
+      (orphans ? "orphans=1" : "ids=" + encodeURIComponent(ids.join(",")));
+    try {
+      const res = await agentportApi(url, {
+        method: "POST",
+        headers: {"X-Agentport": "1"}
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось удалить контейнеры", true);
+        return;
+      }
+      const deleted = (data.deleted || []).length;
+      const errors = (data.errors || []).length;
+      agentportSnackbar("Удалено контейнеров: " + deleted +
+        (errors ? ", ошибок: " + errors : ""), errors > 0);
+      selectedContainers.clear();
+      load();
+    } catch (e) {
+      /* снекбар уже показан */
+    }
+  }
+
   $("refresh").addEventListener("click", load);
   $("cleanup").addEventListener("click", cleanup);
+  $("cleanup-orphans").addEventListener("click", function () { cleanupContainers("orphans"); });
+  $("cleanup-selected").addEventListener("click", function () { cleanupContainers("selected"); });
   load();
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
