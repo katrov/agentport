@@ -2,8 +2,10 @@
 """
 Управление питанием тяжёлых сервисов через Docker API.
 
-Работает через docker-socket-proxy (allowlist) и умеет только две операции:
-start/stop для сервисов из белого списка. Raw docker.sock в контейнер не монтируется.
+Работает через docker-socket-proxy (allowlist): start/stop сервисов из
+белого списка, env apply, бэкапы и обновление системы. Само обновление
+запускается отдельным одноразовым helper-контейнером, который переживает
+пересоздание power и получает raw docker.sock только на время запуска.
 
 Слушает только внутреннюю сеть powernet, куда не подключены контейнеры агентов.
 """
@@ -44,6 +46,9 @@ ENV_FILE = os.path.join(REPO, ".env")
 GLOBAL_ENV_FILE = os.path.join(REPO, ".env.global")
 COMPOSE_FILE = os.path.join(REPO, "compose.yaml")
 ENV_APPLY = os.environ.get("AGENTPORT_ENV_APPLY", "1") != "0"
+UPDATE_CONTAINER = "agentport-update"
+UPDATE_LOG = os.path.join(REPO, ".agentport-update.log")
+UPDATE_RC = os.path.join(REPO, ".agentport-update.rc")
 
 
 def compose_env():
@@ -406,9 +411,15 @@ def _dechunk(data):
     return out
 
 
-def docker_request(method, path):
+def docker_request(method, path, data=None):
     """HTTP-клиент к docker-socket-proxy (allowlist), без raw-socket."""
-    req = urllib.request.Request(DOCKER_HOST + path, method=method)
+    body = None
+    headers = {}
+    if data is not None:
+        body = json.dumps(data).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(DOCKER_HOST + path, data=body, headers=headers,
+                                 method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.status, resp.read()
@@ -431,6 +442,149 @@ def docker_json(path):
 def docker_post(path):
     status, _ = docker_request("POST", path)
     return 0 < status < 300
+
+
+def _self_container():
+    items = docker_json("/containers/json?all=1") or []
+    host = socket.gethostname()
+    for item in items:
+        if (item.get("Id") or "").startswith(host):
+            return item
+    for item in items:
+        if (item.get("Labels") or {}).get("com.docker.compose.service") == "power":
+            return item
+    return None
+
+
+def _host_repo_dir(item):
+    labels = (item or {}).get("Labels") or {}
+    path = labels.get("com.docker.compose.project.working_dir") or ""
+    if not path:
+        files = labels.get("com.docker.compose.project.config_files") or ""
+        if files:
+            path = os.path.dirname(files.split(",")[0])
+    return path if os.path.isabs(path) else ""
+
+
+def update_helper_body(item, force=False):
+    host_repo = _host_repo_dir(item)
+    if not host_repo:
+        raise ValueError("не удалось определить путь репозитория на хосте")
+    image = (item or {}).get("Image")
+    if not image:
+        raise ValueError("не удалось определить образ power")
+    try:
+        owner = os.stat(REPO)
+        uid, gid = owner.st_uid, owner.st_gid
+    except OSError:
+        uid, gid = 0, 0
+    force_value = "1" if force else "0"
+    script = (
+        f"cd {shlex.quote(host_repo)} || exit 1; "
+        "{ echo '== git pull =='; "
+        "git -c safe.directory='*' pull --ff-only || echo 'WARN: git pull failed, continuing'; "
+        "echo '== update.sh =='; ./update.sh; } > .agentport-update.log 2>&1; "
+        "rc=$?; "
+        f"chown -R {uid}:{gid} {shlex.quote(host_repo)} 2>/dev/null || true; "
+        "echo \"$rc\" > .agentport-update.rc; exit \"$rc\""
+    )
+    return {
+        "Image": image,
+        "Entrypoint": ["bash", "-c", script],
+        "WorkingDir": host_repo,
+        "Env": [
+            "DOCKER_HOST=unix:///var/run/docker.sock",
+            "FORCE=" + force_value,
+            "AGENTPORT_REPO=" + host_repo,
+            "TZ=" + os.environ.get("TZ", "Europe/Moscow"),
+            "HOME=/root",
+        ],
+        "Labels": {"agentport.update": "1"},
+        "HostConfig": {
+            "Binds": [
+                host_repo + ":" + host_repo + ":rw",
+                "/var/run/docker.sock:/var/run/docker.sock",
+            ],
+            "AutoRemove": True,
+            "NetworkMode": "bridge",
+        },
+    }
+
+
+def update_start(force=False):
+    status, body = docker_request("GET", f"/containers/{UPDATE_CONTAINER}/json")
+    if status == 200:
+        try:
+            state = (json.loads(body) or {}).get("State") or {}
+        except ValueError:
+            state = {}
+        if state.get("Running"):
+            return {"ok": False, "error": "обновление уже идёт", "running": True}, 409
+        # AutoRemove обычно уже удалил контейнер; если нет — пробуем убрать.
+        docker_request("DELETE", f"/containers/{UPDATE_CONTAINER}?force=1")
+    item = _self_container()
+    if item is None:
+        return {"ok": False, "error": "не удалось найти контейнер power"}, 500
+    try:
+        spec = update_helper_body(item, force)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    for path in (UPDATE_RC, UPDATE_LOG):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    status, body = docker_request(
+        "POST", f"/containers/create?name={UPDATE_CONTAINER}", spec)
+    if status not in (200, 201):
+        return {"ok": False, "error": f"Docker create failed: {status}"}, 502
+    try:
+        cid = (json.loads(body) or {}).get("Id")
+    except ValueError:
+        cid = None
+    if not cid:
+        return {"ok": False, "error": "Docker не вернул id контейнера"}, 502
+    status, _ = docker_request("POST", f"/containers/{cid}/start")
+    if status not in (200, 204, 304):
+        return {"ok": False, "error": f"Docker start failed: {status}"}, 502
+    return {"ok": True, "running": True, "container": UPDATE_CONTAINER}, 200
+
+
+def update_status():
+    running = False
+    exists = False
+    status, body = docker_request("GET", f"/containers/{UPDATE_CONTAINER}/json")
+    if status == 200:
+        exists = True
+        try:
+            state = (json.loads(body) or {}).get("State") or {}
+            running = bool(state.get("Running"))
+        except ValueError:
+            pass
+    rc = None
+    try:
+        with open(UPDATE_RC, encoding="utf-8") as fh:
+            rc = int(fh.read().strip())
+    except (OSError, ValueError):
+        pass
+    log = ""
+    try:
+        with open(UPDATE_LOG, encoding="utf-8", errors="replace") as fh:
+            log = fh.read()[-12000:]
+    except OSError:
+        pass
+    if running:
+        state_name = "running"
+    elif rc == 0:
+        state_name = "done"
+    elif rc is not None:
+        state_name = "failed"
+    elif exists:
+        state_name = "stopped"
+    else:
+        state_name = "idle"
+    return {"ok": True, "state": state_name, "running": running,
+            "rc": rc, "log": log}
 
 
 def _project_from_items(items):
@@ -1336,6 +1490,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send_file(fpath, fname)
             return
+        if path == "/api/power/update":
+            self._send(update_status())
+            return
         self.send_error(404)
 
     def do_PUT(self):  # noqa: N802
@@ -1447,6 +1604,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/backups":
             self._audit("backup.start")
             self._send(start_backup())
+            return
+
+        if path == "/update":
+            force = (q.get("force") or [""])[0] in ("1", "true", "yes")
+            result, code = update_start(force)
+            if result.get("ok"):
+                self._audit("update.start", "force=" + ("1" if force else "0"))
+            self._send(result, code)
             return
 
         if path == "/cleanup":

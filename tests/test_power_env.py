@@ -54,6 +54,33 @@ class PowerEnvTest(unittest.TestCase):
     def test_apply_disabled(self):
         self.assertFalse(self.api.apply_env()["applying"])
 
+    def test_update_helper_body(self):
+        item = {
+            "Image": "sha256:deadbeef",
+            "Labels": {"com.docker.compose.project.working_dir": "/srv/agentport"},
+        }
+        spec = self.api.update_helper_body(item, force=True)
+        self.assertEqual(spec["Image"], "sha256:deadbeef")
+        self.assertIn("FORCE=1", spec["Env"])
+        self.assertIn("/srv/agentport:/srv/agentport:rw", spec["HostConfig"]["Binds"])
+        self.assertIn("/var/run/docker.sock:/var/run/docker.sock",
+                      spec["HostConfig"]["Binds"])
+        self.assertIn("git -c safe.directory='*' pull --ff-only",
+                      spec["Entrypoint"][2])
+        with self.assertRaises(ValueError):
+            self.api.update_helper_body({"Image": "sha256:x", "Labels": {}})
+
+    def test_update_status_from_files(self):
+        pathlib.Path(self.api.UPDATE_RC).write_text("0", encoding="utf-8")
+        pathlib.Path(self.api.UPDATE_LOG).write_text("all good", encoding="utf-8")
+        with mock.patch.object(self.api, "docker_request", return_value=(404, b"")):
+            data = self.api.update_status()
+        self.assertEqual(data["state"], "done")
+        self.assertEqual(data["rc"], 0)
+        self.assertIn("all good", data["log"])
+        pathlib.Path(self.api.UPDATE_RC).unlink()
+        pathlib.Path(self.api.UPDATE_LOG).unlink()
+
     def test_project_from_own_container_label(self):
         items = [{"Id": "abcdef1234567890",
                   "Labels": {"com.docker.compose.project": "custom-project"}}]

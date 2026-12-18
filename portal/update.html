@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<title>Обновление — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .update-card{max-width:760px}
+  .update-state{font-family:var(--font);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border:2px solid #45454e;border-radius:3px;color:var(--muted)}
+  .update-state--running{color:var(--accent);border-color:#3f5a2e}
+  .update-state--done{color:var(--accent);border-color:#3f5a2e}
+  .update-state--failed{color:#ffb3b3;border-color:#8a3a3a}
+  .update-check{display:flex;align-items:center;gap:8px;margin:14px 0;color:var(--muted);font-size:.82rem}
+  .update-check input{width:18px;height:18px;flex:0 0 18px;margin:0;accent-color:var(--accent)}
+  .update-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+  #update-log{margin:12px 0 0;padding:12px;max-height:46vh;overflow:auto;background:#1d1d22;border:2px solid var(--line);border-radius:4px;color:#c3c7d1;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🔄</span>
+      <h1>Обновление</h1>
+    </div>
+  </div>
+  <p class="sub">Кнопка обновляет репозиторий на хосте (<code>git pull --ff-only</code>), скачивает новые образы и пересоздаёт контейнеры. Обновление выполняется отдельным helper-контейнером, поэтому power может безопасно пересоздать сам себя.</p>
+  <div class="grass"></div>
+</header>
+<main class="wrap">
+  <div class="card update-card">
+    <div class="card__head">
+      <div class="card__title">Система обновления</div>
+      <span class="update-state" id="update-state">…</span>
+    </div>
+    <p class="hint">Обычный запуск не тронет shell с активными tmux-сессиями: update.sh остановится и попросит принудительный режим. Лог и результат сохраняются в репозитории и переживают пересоздание power.</p>
+    <label class="update-check"><input type="checkbox" id="update-force"> Принудительно: пересоздать shell и завершить активные tmux-сессии</label>
+    <div class="update-actions">
+      <button class="btn btn--accent" id="update-start" type="button">Обновить систему</button>
+      <a class="btn" href="/controls.html">← Управление</a>
+    </div>
+    <p class="status" id="update-message">Загружаю состояние…</p>
+    <pre id="update-log" hidden></pre>
+  </div>
+</main>
+<footer>agentport · обновление</footer>
+<script src="/hosts.js"></script>
+<script src="/ui.js"></script>
+<script>
+  (function () {
+    "use strict";
+    const stateEl = document.getElementById("update-state");
+    const msgEl = document.getElementById("update-message");
+    const logEl = document.getElementById("update-log");
+    const btn = document.getElementById("update-start");
+    const force = document.getElementById("update-force");
+    let timer = null;
+    const labels = {running: "выполняется", done: "готово", failed: "ошибка", stopped: "остановлено", idle: "ожидание"};
+
+    function setState(state) {
+      stateEl.textContent = labels[state] || state;
+      stateEl.className = "update-state update-state--" + (state || "idle");
+    }
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(load, 2500);
+    }
+    function render(data) {
+      setState(data.state);
+      btn.disabled = !!data.running;
+      logEl.hidden = !data.log;
+      if (data.log) {
+        logEl.textContent = data.log;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+      if (data.running) {
+        msgEl.textContent = "Обновление идёт… можно закрыть страницу, процесс продолжится на хосте.";
+        schedule();
+      } else if (data.state === "done") {
+        msgEl.textContent = "Готово. Обнови страницу браузера, чтобы увидеть новую версию портала.";
+      } else if (data.state === "failed") {
+        msgEl.textContent = "Обновление завершилось ошибкой — смотри лог ниже.";
+      } else if (data.state === "stopped") {
+        msgEl.textContent = "Обновление не завершилось (нет кода возврата); смотри лог.";
+      } else {
+        msgEl.textContent = "Готово к обновлению.";
+      }
+    }
+    async function load() {
+      try {
+        const res = await agentportApi("/api/power/update", {cache: "no-store"}, {silent: true});
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        render(await res.json());
+      } catch (e) {
+        setState("running");
+        msgEl.textContent = "Power перезапускается… жду API.";
+        schedule();
+      }
+    }
+    btn.addEventListener("click", async function () {
+      const forced = force.checked;
+      const ok = await agentportConfirm(
+        forced
+          ? "Принудительно обновить agentport? Shell будет пересоздан, активные tmux-сессии завершатся."
+          : "Обновить agentport? Будут скачаны новые образы и пересозданы контейнеры.",
+        {danger: forced, confirmLabel: "Обновить"});
+      if (!ok) return;
+      btn.disabled = true;
+      setState("running");
+      msgEl.textContent = "Запускаю обновление…";
+      try {
+        const res = await agentportApi("/api/power/update?force=" + (forced ? "1" : "0"), {
+          method: "POST",
+          headers: {"X-Agentport": "1"}
+        }, {silent: true});
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+        msgEl.textContent = "Обновление запущено…";
+        schedule();
+      } catch (e) {
+        btn.disabled = false;
+        setState("failed");
+        msgEl.textContent = e.message || "Не удалось запустить обновление";
+      }
+    });
+    load();
+  })();
+</script>
+</body>
+</html>
