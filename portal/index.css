@@ -345,6 +345,7 @@
     display: flex; justify-content: flex-start;
   }
   .ws-side-settings { margin: 2px 0; }
+  .ws-side-settings svg { color: #9aa4b2; image-rendering: auto; }
   body.ws-collapsed .ws-side-foot { justify-content: center; }
   body.ws-hidden .ws-side-foot {
     visibility: hidden; opacity: 0;
