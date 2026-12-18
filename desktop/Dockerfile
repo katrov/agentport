@@ -8,12 +8,21 @@ FROM lscr.io/linuxserver/webtop:debian-xfce@sha256:7ee558c8882ad347a1ad35ed7bff0
 FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie@sha256:eb20152fcf002a3dcbe1af86277b42af9c03d6fad31d03666dac63ec793b4103
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    TITLE="Agentport Desktop"
+    TITLE="Agentport Desktop" \
+    LANG=ru_RU.UTF-8 \
+    LC_ALL=ru_RU.UTF-8 \
+    LANGUAGE=ru:en \
+    SELKIES_MANUAL_WIDTH=1280 \
+    SELKIES_MANUAL_HEIGHT=800 \
+    SELKIES_MANUAL_RESOLUTION=true \
+    SELKIES_ENABLE_RESIZE=false
 
-RUN sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
+RUN localedef -i ru_RU -c -f UTF-8 ru_RU.UTF-8 \
+ && sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
     apt-get update && apt-get install -y --no-install-recommends \
       chromium \
+      chromium-l10n \
       elementary-xfce-icon-theme \
       greybird-gtk-theme \
       gvfs \

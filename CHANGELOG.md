@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Desktop: язык интерфейса по умолчанию — русский (`LANG/LC_ALL=ru_RU.UTF-8`,
+  `LANGUAGE=ru:en`, `chromium-l10n`); разрешение по умолчанию уменьшено до
+  1280×800 и зафиксировано (`SELKIES_MANUAL_RESOLUTION=true`,
+  `SELKIES_ENABLE_RESIZE=false`).
 - Desktop: образ переведён с полного `linuxserver/webtop:debian-xfce` на
   `baseimage-selkies` + минимальный XFCE (панель, сессия, настройки, Thunar,
   Chromium). Убраны atril, mousepad, ristretto, xarchiver, pavucontrol,
