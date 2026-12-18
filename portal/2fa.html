@@ -48,7 +48,15 @@
   .card h2{font-family:var(--font);font-size:1.15rem;letter-spacing:.04em;margin:0 0 10px;color:var(--accent)}
   .card ol,.card ul{margin:0;padding-left:22px}
   .card li{margin:8px 0}
-  code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.85em;background:#3a3a42;padding:1px 5px;border-radius:3px;color:var(--ink)}
+  .card{min-width:0;overflow-wrap:anywhere}
+  code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.85em;background:#3a3a42;padding:1px 5px;border-radius:3px;color:var(--ink);overflow-wrap:anywhere}
+  .card pre{
+    margin:12px 0 0;padding:12px;max-width:100%;
+    background:#17171b;border:2px solid var(--line);border-radius:4px;
+    white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
+    font:12px/1.55 ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  .card pre code{background:transparent;padding:0;font:inherit;color:#d7dbe2;white-space:inherit}
   .note{color:var(--muted);font-size:.85rem;border-left:3px solid var(--grass);padding-left:12px;margin:12px 0 0}
   .warn{color:#ffb4b4;border-left-color:#b23a3a}
   footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
@@ -79,7 +87,7 @@
   <div class="card">
     <h2>1. Открой регистрацию</h2>
     <ol>
-      <li>Войди в <a class="btn btn--accent" id="auth-link" href="#" target="_blank" rel="noopener">Authelia</a>.</li>
+      <li>Войди в Authelia.</li>
       <li>Пароль → <b>One-Time Password</b> → <b>Register device</b> (или Settings → Two-Factor → Add).</li>
       <li>Authelia пришлёт код подтверждения. Письма нет — код лежит в файле:
         <br><code>make 2fa-code</code> или <code>docker compose exec authelia cat /config/notifications.txt</code>.</li>
@@ -136,14 +144,6 @@
   </div>
 </main>
 
-<script src="/hosts.js"></script>
-<script>
-  const hosts = window.AGENTPORT_HOSTS || {};
-  const auth = hosts.auth || "";
-  const authLink = document.getElementById("auth-link");
-  if (auth) authLink.href = auth.replace(/\/$/, "") + "/";
-  else authLink.hidden = true;
-</script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>
 </html>
