@@ -44,6 +44,7 @@
   }
   .btn:hover{background:var(--panel-hover)}
   .btn:disabled{opacity:.55;cursor:wait}
+  .cleanup-btn:disabled{cursor:not-allowed}
   .btn--danger{background:#6e2f2f}
   .btn--ghost{background:#3a3a42}
   .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
@@ -116,8 +117,8 @@
 
   <h2>Контейнеры проекта</h2>
   <div class="toolbar">
-    <button class="btn btn--danger" id="cleanup-orphans" type="button" disabled>Удалить осиротевшие</button>
-    <button class="btn" id="cleanup-selected" type="button" disabled>Удалить выбранные</button>
+    <button class="btn btn--danger cleanup-btn" id="cleanup-orphans" type="button" disabled>Удалить осиротевшие</button>
+    <button class="btn cleanup-btn" id="cleanup-selected" type="button" disabled>Удалить выбранные</button>
     <span class="toolbar__state" id="cleanup-state"></span>
   </div>
   <div class="list" id="containers"></div>
@@ -184,11 +185,28 @@
     });
     $("cleanup-selected").disabled = !canDelete;
     $("cleanup-orphans").disabled = !canOrphans;
+    $("cleanup-selected").title = canDelete
+      ? "Удалить выбранные остановленные контейнеры"
+      : "Отметь остановленные контейнеры выше";
+    $("cleanup-orphans").title = canOrphans
+      ? "Удалить все остановленные осиротевшие контейнеры"
+      : "Остановленных осиротевших контейнеров нет";
   }
 
   function renderContainers(cleanup) {
     const listEl = $("containers");
-    const items = cleanup.containers || [];
+    if (!cleanup || !Array.isArray(cleanup.containers)) {
+      listEl.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "row";
+      empty.textContent = "API power не вернул список контейнеров — перезапусти power и обнови страницу.";
+      listEl.appendChild(empty);
+      $("cleanup-state").textContent = "";
+      $("cleanup-selected").disabled = true;
+      $("cleanup-orphans").disabled = true;
+      return;
+    }
+    const items = cleanup.containers;
     const present = new Set(items.map(function (item) { return item.id; }));
     selectedContainers = new Set(Array.from(selectedContainers).filter(function (id) {
       return present.has(id);
@@ -201,6 +219,7 @@
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.disabled = !item.removable;
+      checkbox.title = item.running ? "Запущенный контейнер нельзя удалить — сначала останови сервис" : "";
       checkbox.checked = selectedContainers.has(item.id);
       checkbox.addEventListener("change", function () {
         if (checkbox.checked) selectedContainers.add(item.id);
@@ -241,8 +260,12 @@
       empty.textContent = "Контейнеры проекта не найдены";
       listEl.appendChild(empty);
     }
+    const stopped = items.filter(function (item) { return item.removable; }).length;
     const orphans = items.filter(function (item) { return item.orphan && item.removable; }).length;
-    $("cleanup-state").textContent = "всего: " + items.length + " · осиротевших: " + orphans;
+    $("cleanup-state").textContent = stopped
+      ? "всего: " + items.length + " · остановлено: " + stopped +
+        " · осиротевших: " + orphans
+      : "всего: " + items.length + " · остановленных контейнеров нет — удалять нечего";
     updateCleanupButtons(items);
   }
 
