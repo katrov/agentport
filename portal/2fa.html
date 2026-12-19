@@ -76,7 +76,7 @@
       </svg>
       <h1>2FA и Google Authenticator</h1>
     </div>
-    <a class="btn btn--ghost" href="#" onclick="history.back();return false">← Назад</a>
+    <a class="btn btn--ghost" href="/controls.html" onclick="return agentportBack('/controls.html')">← Назад</a>
   </div>
   <p class="sub">Как привязать agentport к Google Authenticator (или Aegis / 1Password) и что делать,
   если браузер не принимает код.</p>
@@ -144,6 +144,7 @@
   </div>
 </main>
 
+<script src="/ui.js"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>
 </html>

@@ -29,7 +29,7 @@
       <span class="logo" aria-hidden="true">🔄</span>
       <h1>Обновление</h1>
     </div>
-    <a class="btn btn--ghost" href="/controls.html">← Назад</a>
+    <a class="btn btn--ghost" href="/controls.html" onclick="return agentportBack('/controls.html')">← Назад</a>
   </div>
   <p class="sub">Кнопка обновляет репозиторий на хосте (<code>git pull --ff-only</code>), скачивает новые образы и пересоздаёт контейнеры. Перед обновлением создаётся бэкап, после — health-check; при ошибке helper откатывает код, конфиги из бэкапа и предыдущие образы. Обновление выполняется отдельным helper-контейнером, поэтому power может безопасно пересоздать сам себя.</p>
   <div class="grass"></div>

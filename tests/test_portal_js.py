@@ -44,6 +44,19 @@ class PortalJsTest(unittest.TestCase):
         css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
         self.assertIn(".ws-modal[hidden]", css)
 
+    def test_internal_back_uses_history_with_controls_fallback(self):
+        ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
+        self.assertIn("agentportBack", ui)
+        self.assertIn("window.history.back()", ui)
+        for name in ("2fa.html", "backups.html", "clipboard.html", "diagnostics.html",
+                     "docker.html", "env.html", "git.html", "interface.html",
+                     "logs.html", "network.html", "notifications.html", "ops.html",
+                     "services.html", "sessions.html", "status.html", "update.html"):
+            html = (ROOT / "portal" / name).read_text(encoding="utf-8")
+            self.assertIn("agentportBack('/controls.html')", html, name)
+            self.assertIn('href="/controls.html"', html, name)
+            self.assertIn('<script src="/ui.js"></script>', html, name)
+
     def test_internal_pages_use_single_column_main(self):
         for name in ("2fa.html", "clipboard.html", "env.html", "git.html"):
             html = (ROOT / "portal" / name).read_text(encoding="utf-8")

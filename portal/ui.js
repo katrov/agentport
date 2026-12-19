@@ -104,4 +104,24 @@
     }
     return res;
   };
+
+  // Назад: возвращает на предыдущую страницу, если она того же портала;
+  // при прямом открытии/новой вкладке — на fallback (по умолчанию «Управление»).
+  window.agentportBack = function (fallback) {
+    fallback = fallback || "/controls.html";
+    let sameOrigin = false;
+    if (document.referrer) {
+      try {
+        sameOrigin = new URL(document.referrer).origin === window.location.origin;
+      } catch (e) {
+        sameOrigin = false;
+      }
+    }
+    if (sameOrigin && window.history.length > 1) {
+      window.history.back();
+      return false;
+    }
+    window.location.href = fallback;
+    return false;
+  };
 })();
