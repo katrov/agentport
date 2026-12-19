@@ -44,6 +44,38 @@ class PortalJsTest(unittest.TestCase):
         css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
         self.assertIn(".ws-modal[hidden]", css)
 
+    def test_live_events_replace_polling(self):
+        for name in ("update.html", "backups.html", "services.html", "status.html"):
+            text = (ROOT / "portal" / name).read_text(encoding="utf-8")
+            self.assertIn("EventSource", text, name)
+            self.assertIn("/api/power/events?stream=", text, name)
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsConnectLiveEvents", index)
+        self.assertIn("/api/power/events?stream=status", index)
+        self.assertIn("/api/sessions/events", index)
+
+    def test_log_viewer_controls(self):
+        html = (ROOT / "portal" / "logs.html").read_text(encoding="utf-8")
+        for marker in ('id="search"', 'id="follow"', 'id="pause"', 'id="since"',
+                       'id="log-meta"', '&since=', 'aria-pressed="false"'):
+            self.assertIn(marker, html)
+
+    def test_command_palette_and_theme(self):
+        ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
+        self.assertIn("agentportCommandPalette", ui)
+        self.assertIn('key === "k"', ui)
+        self.assertIn("aria-modal", ui)
+        theme = (ROOT / "portal" / "theme.js").read_text(encoding="utf-8")
+        self.assertIn("agentport:theme", theme)
+        self.assertIn("prefers-color-scheme: light", theme)
+        tokens = (ROOT / "portal" / "tokens.css").read_text(encoding="utf-8")
+        self.assertIn('html[data-theme="light"]', tokens)
+        components = (ROOT / "portal" / "components.css").read_text(encoding="utf-8")
+        self.assertIn('html[data-theme="light"] .log-box', components)
+        for page in sorted((ROOT / "portal").glob("*.html")):
+            text = page.read_text(encoding="utf-8")
+            self.assertIn('<script src="/theme.js"></script>', text, page.name)
+
     def test_internal_back_uses_history_with_controls_fallback(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportBack", ui)

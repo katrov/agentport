@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
 <title>Логи — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -46,11 +47,15 @@
   .btn--accent{background:var(--grass-dark)}
   .btn--ghost{background:#3a3a42}
   .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
-  .toolbar select{
-    flex:1 1 260px;min-width:200px;padding:9px 11px;color:var(--ink);background:#232328;
+  .toolbar select, .toolbar input[type="search"]{
+    flex:1 1 220px;min-width:180px;padding:9px 11px;color:var(--ink);background:#232328;
     border:3px solid var(--line);border-radius:4px;font: .92rem var(--font-body);outline:none;
   }
-  .toolbar select:focus{border-color:var(--accent)}
+  .toolbar select#since{flex:0 1 180px;min-width:150px}
+  .toolbar select:focus, .toolbar input[type="search"]:focus{border-color:var(--accent)}
+  .toolbar__meta{color:var(--muted);font-size:.78rem;margin-left:auto}
+  .btn[aria-pressed="true"]{background:var(--grass-dark)}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
   .log-box{
     background:#17171b;border:3px solid var(--line);border-radius:4px;
     box-shadow:inset 3px 3px 0 rgba(0,0,0,.4);padding:14px 16px;min-height:340px;max-height:70vh;overflow:auto;
@@ -59,6 +64,13 @@
     margin:0;font:12px/1.55 var(--mono);color:#d7dbe2;white-space:pre-wrap;word-break:break-all;
   }
   .log-box .empty{color:var(--muted);font-size:.9rem}
+  .log-box .error{color:#ffb3b3;font-size:.9rem}
+  .log-box mark{background:var(--accent);color:#16260a;padding:0 1px;border-radius:2px}
+  @media (max-width:640px){
+    .toolbar{gap:8px}
+    .toolbar select, .toolbar input[type="search"], .toolbar select#since{flex:1 1 100%;width:100%;min-width:0}
+    .toolbar__meta{flex:1 1 100%;margin-left:0}
+  }
   footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
 </style>
 </head>
@@ -78,16 +90,26 @@
     </div>
     <a class="btn btn--ghost" href="/controls.html" onclick="return agentportBack('/controls.html')">← Назад</a>
   </div>
-  <p class="sub">Выбери контейнер — подгрузятся последние строки логов. Кнопка «Обновить» перечитывает их.</p>
+  <p class="sub">Выбери контейнер, период и при необходимости ищи по строкам; «Следить» обновляет лог автоматически, «Пауза» временно останавливает обновление.</p>
   <div class="grass"></div>
 </header>
 
 <main class="wrap">
   <div class="toolbar">
     <select id="container" aria-label="Контейнер"><option value="">Загрузка контейнеров…</option></select>
-    <button class="btn btn--accent" id="load" type="button">Подгрузить</button>
+    <select id="since" aria-label="Период">
+      <option value="0">За всё время</option>
+      <option value="300">За 5 минут</option>
+      <option value="900">За 15 минут</option>
+      <option value="3600">За час</option>
+      <option value="86400">За 24 часа</option>
+    </select>
+    <input id="search" type="search" placeholder="Поиск по строкам…" autocomplete="off" aria-label="Поиск по логам">
+    <button class="btn" id="follow" type="button" aria-pressed="false">Следить</button>
+    <button class="btn" id="pause" type="button" aria-pressed="false" disabled>Пауза</button>
     <button class="btn" id="refresh" type="button">Обновить</button>
     <button class="btn" id="download" type="button">Скачать</button>
+    <span class="toolbar__meta" id="log-meta" aria-live="polite"></span>
   </div>
   <div class="log-box" id="log-box">
     <pre id="log-text"><span class="empty">Выбери контейнер, чтобы посмотреть его логи.</span></pre>
@@ -97,88 +119,222 @@
 
 <script src="/ui.js"></script>
 <script>
-  const $ = (id) => document.getElementById(id);
-  const sel = $("container");
-  const text = $("log-text");
-  let containers = [];
+  (function () {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const sel = $("container");
+    const sinceEl = $("since");
+    const searchEl = $("search");
+    const followBtn = $("follow");
+    const pauseBtn = $("pause");
+    const metaEl = $("log-meta");
+    const box = $("log-box");
+    const text = $("log-text");
+    let containers = [];
+    let currentLogs = "";
+    let currentMessage = "";
+    let currentIsError = false;
+    let follow = false;
+    let paused = false;
+    let followTimer = null;
+    let requestSeq = 0;
 
-  function renderSelect(selected) {
-    sel.replaceChildren();
-    if (!containers.length) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "Контейнеры не найдены";
-      sel.appendChild(opt);
-      sel.disabled = true;
-      return;
+    function renderSelect(selected) {
+      sel.disabled = false;
+      sel.replaceChildren();
+      if (!containers.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Контейнеры не найдены";
+        sel.appendChild(opt);
+        sel.disabled = true;
+        return;
+      }
+      containers.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.service;
+        opt.textContent = c.service + (c.name ? " · " + c.name : "") + " · " + (c.state || "?");
+        sel.appendChild(opt);
+      });
+      if (selected) sel.value = selected;
+      if (!sel.value) sel.value = containers[0].service;
     }
-    containers.forEach((c) => {
-      const opt = document.createElement("option");
-      opt.value = c.service;
-      opt.textContent = c.service + (c.name ? " · " + c.name : "") + " · " + (c.state || "?");
-      sel.appendChild(opt);
+
+    function setMessage(message, isError) {
+      currentLogs = "";
+      currentMessage = message || "";
+      currentIsError = !!isError;
+      renderLogs();
+    }
+
+    function logsNearBottom() {
+      return box.scrollHeight - box.scrollTop - box.clientHeight < 32;
+    }
+
+    function appendHighlighted(target, line, lowerLine, query, lowerQuery) {
+      let start = 0;
+      while (query) {
+        const idx = lowerLine.indexOf(lowerQuery, start);
+        if (idx < 0) break;
+        if (idx > start) target.appendChild(document.createTextNode(line.slice(start, idx)));
+        const mark = document.createElement("mark");
+        mark.textContent = line.slice(idx, idx + query.length);
+        target.appendChild(mark);
+        start = idx + query.length;
+      }
+      if (start < line.length) target.appendChild(document.createTextNode(line.slice(start)));
+    }
+
+    function renderLogs() {
+      const query = searchEl.value.trim();
+      const lowerQuery = query.toLowerCase();
+      const lines = currentLogs ? currentLogs.replace(/\n$/, "").split("\n") : [];
+      const filtered = query
+        ? lines.filter((line) => line.toLowerCase().includes(lowerQuery))
+        : lines;
+      text.replaceChildren();
+      if (!lines.length) {
+        const span = document.createElement("span");
+        span.className = currentIsError ? "error" : "empty";
+        span.textContent = currentMessage || "(пусто)";
+        text.appendChild(span);
+        metaEl.textContent = "";
+        return;
+      }
+      if (query && !filtered.length) {
+        const span = document.createElement("span");
+        span.className = "empty";
+        span.textContent = "Ничего не найдено по запросу «" + query + "»";
+        text.appendChild(span);
+        metaEl.textContent = "строк: " + lines.length + " · показано: 0";
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      filtered.forEach((line) => {
+        if (query) appendHighlighted(frag, line, line.toLowerCase(), query, lowerQuery);
+        else frag.appendChild(document.createTextNode(line));
+        frag.appendChild(document.createTextNode("\n"));
+      });
+      text.appendChild(frag);
+      metaEl.textContent = "строк: " + lines.length +
+        (query ? " · показано: " + filtered.length : "");
+    }
+
+    async function loadContainers() {
+      try {
+        const res = await agentportApi("/api/power/containers", {cache: "no-store"});
+        const data = await res.json();
+        containers = data.containers || [];
+        renderSelect(sel.value);
+        if (sel.value) await loadLogs({scroll: true});
+        else setMessage("Контейнеры не найдены", false);
+      } catch (e) {
+        containers = [];
+        renderSelect();
+        setMessage("Не удалось получить список контейнеров", true);
+      }
+    }
+
+    async function loadLogs(opts) {
+      opts = opts || {};
+      const service = sel.value;
+      if (!service) {
+        setMessage("Выбери контейнер.", false);
+        return;
+      }
+      const silent = !!opts.silent;
+      const stick = follow && !paused && logsNearBottom();
+      if (!silent) {
+        currentLogs = "";
+        currentMessage = "Загрузка логов…";
+        currentIsError = false;
+        renderLogs();
+      }
+      let url = "/api/power/logs?service=" + encodeURIComponent(service) + "&tail=300";
+      const period = Number(sinceEl.value || 0);
+      if (period > 0) {
+        url += "&since=" + String(Math.floor(Date.now() / 1000) - period);
+      }
+      const seq = ++requestSeq;
+      try {
+        const res = await agentportApi(url, {cache: "no-store"}, {silent: true});
+        const data = await res.json().catch(function () { return {}; });
+        if (seq !== requestSeq) return;
+        if (!res.ok || data.ok === false) {
+          if (!silent || !currentLogs) setMessage(data.error || "Ошибка загрузки логов", true);
+          else metaEl.textContent = "не удалось обновить";
+          return;
+        }
+        const nextLogs = data.logs || "";
+        const changed = nextLogs !== currentLogs || currentMessage !== "";
+        currentLogs = nextLogs;
+        currentMessage = currentLogs ? "" : "(логов нет)";
+        currentIsError = false;
+        if (changed) renderLogs();
+        if (!silent && opts.scroll !== false) box.scrollTop = box.scrollHeight;
+        else if (follow && !paused && stick) box.scrollTop = box.scrollHeight;
+      } catch (e) {
+        if (seq !== requestSeq) return;
+        if (!silent || !currentLogs) setMessage("Не удалось получить логи", true);
+        else metaEl.textContent = "не удалось обновить";
+      }
+    }
+
+    function updateFollow() {
+      clearInterval(followTimer);
+      followTimer = null;
+      followBtn.textContent = follow ? "Слежу" : "Следить";
+      followBtn.setAttribute("aria-pressed", follow ? "true" : "false");
+      if (!follow) paused = false;
+      pauseBtn.disabled = !follow;
+      pauseBtn.textContent = paused ? "Продолжить" : "Пауза";
+      pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+      if (follow && !paused) {
+        followTimer = setInterval(function () {
+          if (!document.hidden) loadLogs({silent: true});
+        }, 2000);
+      }
+    }
+
+    sel.addEventListener("change", function () { loadLogs({scroll: true}); });
+    sinceEl.addEventListener("change", function () { loadLogs({scroll: true}); });
+    searchEl.addEventListener("input", renderLogs);
+    followBtn.addEventListener("click", function () {
+      follow = !follow;
+      if (!follow) paused = false;
+      updateFollow();
+      if (follow) loadLogs({silent: true});
     });
-    if (selected) sel.value = selected;
-  }
-
-  function setLogs(value, isError) {
-    text.innerHTML = "";
-    const span = document.createElement("span");
-    span.className = isError ? "" : "";
-    span.textContent = value || "(пусто)";
-    if (isError) span.style.color = "#ffb3b3";
-    text.appendChild(span);
-  }
-
-  async function loadContainers() {
-    try {
-      const res = await agentportApi("/api/power/containers", {cache: "no-store"});
-      const data = await res.json();
-      containers = data.containers || [];
-      renderSelect(sel.value);
-    } catch (e) {
-      containers = [];
-      renderSelect();
-      setLogs("Не удалось получить список контейнеров", true);
-    }
-  }
-
-  async function loadLogs() {
-    const service = sel.value;
-    if (!service) { setLogs("Выбери контейнер."); return; }
-    setLogs("Загрузка логов…");
-    try {
-      const res = await agentportApi("/api/power/logs?service=" + encodeURIComponent(service) + "&tail=300", {cache: "no-store"});
-      const data = await res.json();
-      if (!res.ok || data.ok === false) { setLogs(data.error || "Ошибка загрузки логов", true); return; }
-      setLogs(data.logs || "(логов нет)");
-    } catch (e) {
-      setLogs("Не удалось получить логи", true);
-    }
-  }
-
-  sel.addEventListener("change", loadLogs);
-  $("load").addEventListener("click", loadLogs);
-  $("refresh").addEventListener("click", async () => {
-    await loadContainers();
-    if (sel.value) loadLogs();
-  });
-  $("download").addEventListener("click", () => {
-    const service = sel.value;
-    if (!service) return;
-    const blob = new Blob([$("log-text").textContent || ""],
-      {type: "text/plain;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "agentport-" + service + "-logs.txt";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-
-  loadContainers();
+    pauseBtn.addEventListener("click", function () {
+      if (!follow) return;
+      paused = !paused;
+      updateFollow();
+      if (!paused) loadLogs({silent: true});
+    });
+    $("refresh").addEventListener("click", loadContainers);
+    $("download").addEventListener("click", function () {
+      const service = sel.value;
+      if (!service) return;
+      if (!currentLogs) {
+        agentportSnackbar("Нет логов для скачивания", true);
+        return;
+      }
+      const blob = new Blob([currentLogs], {type: "text/plain;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "agentport-" + service + "-logs.txt";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && follow && !paused) loadLogs({silent: true});
+    });
+    updateFollow();
+    loadContainers();
+  })();
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>

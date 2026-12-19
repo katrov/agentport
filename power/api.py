@@ -833,13 +833,15 @@ def services_payload():
     }
 
 
-def container_logs(service, tail=200):
+def container_logs(service, tail=200, since=None):
     """Хвост логов контейнера через docker-socket-proxy (без raw-socket)."""
     cid = container_id(service)
     if cid is None:
         return None
-    status, body = docker_request(
-        "GET", f"/containers/{cid}/logs?stdout=1&stderr=1&tail={tail}")
+    query = f"stdout=1&stderr=1&tail={int(tail)}"
+    if isinstance(since, int) and since > 0:
+        query += f"&since={since}"
+    status, body = docker_request("GET", f"/containers/{cid}/logs?{query}")
     if status < 200 or status >= 300 or not body:
         return ""
     return _demux_logs(body)
@@ -1249,6 +1251,26 @@ def docker_usage_payload():
             "size": _dir_size(backups_dir),
         },
     }
+
+
+POWER_EVENT_INTERVALS = {
+    "status": 3.0,
+    "services": 3.0,
+    "update": 1.0,
+    "backups": 1.5,
+}
+
+
+def power_event_snapshot(stream):
+    """Снимок для SSE-потока страниц управления."""
+    if stream == "update":
+        return update_status()
+    if stream == "backups":
+        return {"ok": True, "backups": list_backups(), "job": backup_job()}
+    if stream == "services":
+        return services_payload()
+    services, health = services_state()
+    return {"services": services, "health": health}
 
 
 def prune_dangling_images():
@@ -1782,6 +1804,7 @@ def rate_ok(key):
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
+    protocol_version = "HTTP/1.1"
 
     def _csrf(self):
         if self.headers.get("X-Agentport") == "1" and same_origin(self.headers):
@@ -1806,6 +1829,38 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _sse_power(self, stream):
+        """SSE-поток со снимками состояния; клиент получает изменения без polling."""
+        interval = POWER_EVENT_INTERVALS.get(stream, 3.0)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        last = None
+        last_sent = time.time()
+        try:
+            while True:
+                try:
+                    payload = power_event_snapshot(stream)
+                    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+                except Exception as exc:  # noqa: BLE001
+                    encoded = json.dumps({"ok": False, "error": str(exc)},
+                                         ensure_ascii=False)
+                if encoded != last:
+                    self.wfile.write(b"data: " + encoded.encode("utf-8") + b"\n\n")
+                    self.wfile.flush()
+                    last = encoded
+                    last_sent = time.time()
+                elif time.time() - last_sent >= 15:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    last_sent = time.time()
+                time.sleep(interval)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def _send_file(self, path, download_name):
         try:
@@ -1832,6 +1887,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/env":
             self._send({"ok": True, **env_payload()})
             return
+        if path == "/api/power/events":
+            q = parse_qs(urlparse(self.path).query)
+            stream = (q.get("stream") or ["status"])[0]
+            if stream not in POWER_EVENT_INTERVALS:
+                self._send({"ok": False, "error": "unknown stream"}, 400)
+                return
+            self._sse_power(stream)
+            return
         if path == "/api/power/status":
             services, health = services_state()
             self._send({"services": services, "health": health})
@@ -1850,7 +1913,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 tail = 200
             tail = max(10, min(tail, 2000))
-            logs = container_logs(service, tail)
+            try:
+                since = int((q.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            logs = container_logs(service, tail, since if since > 0 else None)
             if logs is None:
                 self._send({"ok": False, "error": "container not found"}, 404)
                 return

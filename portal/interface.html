@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
 <title>Настройки интерфейса — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -22,6 +23,9 @@
   .interface-item input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent);cursor:pointer}
   .interface-actions{display:flex;justify-content:flex-end;margin-top:16px}
   .interface-count{font-family:var(--font);font-size:.72rem;color:var(--muted)}
+  .interface-theme{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:.88rem}
+  .interface-theme select{padding:7px 9px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;font: .85rem var(--font-body);outline:none}
+  .interface-theme select:focus{border-color:var(--accent)}
   @media (max-width:640px){.interface-list{grid-template-columns:1fr}}
 </style>
 </head>
@@ -56,6 +60,20 @@
       <button class="btn btn--ghost" id="interface-show-all" type="button">Показать все</button>
     </div>
   </div>
+
+  <div class="card interface-card">
+    <div class="card__head">
+      <div class="card__title">Оформление</div>
+    </div>
+    <label class="interface-theme">Тема
+      <select id="interface-theme">
+        <option value="dark">Тёмная</option>
+        <option value="light">Светлая</option>
+        <option value="auto">Как в системе</option>
+      </select>
+    </label>
+    <p class="hint">Тема хранится в этом браузере. Ctrl+K (Cmd+K) открывает быстрый переход по разделам.</p>
+  </div>
 </main>
 <footer>agentport · настройки интерфейса</footer>
 <script src="/ui.js"></script>
@@ -88,6 +106,13 @@
         ["app:desktop", "Рабочий стол"]
       ]]
     ];
+    const themeSelect = document.getElementById("interface-theme");
+    if (themeSelect && window.agentportTheme) {
+      themeSelect.value = window.agentportTheme.get();
+      themeSelect.addEventListener("change", function () {
+        window.agentportTheme.set(themeSelect.value);
+      });
+    }
     const listEl = document.getElementById("interface-list");
     const countEl = document.getElementById("interface-count");
     let hidden = new Set();

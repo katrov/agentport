@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
 <title>Бэкапы — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -126,6 +127,7 @@
   const jobTitle = $("job-title");
   const jobOutput = $("job-output");
   let pollTimer = null;
+  const useEvents = !!window.EventSource;
 
   function sizeText(bytes) {
     if (!bytes) return "0 Б";
@@ -212,7 +214,9 @@
       card.appendChild(files);
       listEl.appendChild(card);
     });
-    if (job.running) startPoll(); else stopPoll();
+    if (!useEvents) {
+      if (job.running) startPoll(); else stopPoll();
+    }
   }
 
   function startPoll() {
@@ -273,9 +277,22 @@
     await load();
   }
 
+  function connectEvents() {
+    if (!useEvents) return;
+    const source = new EventSource("/api/power/events?stream=backups");
+    source.onmessage = function (event) {
+      try {
+        render(JSON.parse(event.data));
+      } catch (e) {
+        /* битое событие игнорируем */
+      }
+    };
+  }
+
   $("create").addEventListener("click", create);
   $("refresh").addEventListener("click", load);
   load();
+  connectEvents();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>

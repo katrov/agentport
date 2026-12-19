@@ -614,3 +614,28 @@ class PowerEnvTest(unittest.TestCase):
     def test_container_logs_not_found(self):
         with mock.patch.object(self.api, "container_id", return_value=None):
             self.assertIsNone(self.api.container_logs("missing"))
+
+    def test_container_logs_since_filter(self):
+        calls = []
+
+        def docker_request(method, path, data=None):
+            calls.append((method, path))
+            return 200, b""
+
+        with mock.patch.object(self.api, "container_id", return_value="cid"), \
+                mock.patch.object(self.api, "docker_request", side_effect=docker_request):
+            self.api.container_logs("shell", 100, 1700000000)
+        self.assertIn("tail=100", calls[0][1])
+        self.assertIn("since=1700000000", calls[0][1])
+
+    def test_power_event_snapshot(self):
+        with mock.patch.object(self.api, "update_status", return_value={"state": "idle"}):
+            self.assertEqual(self.api.power_event_snapshot("update")["state"], "idle")
+        with mock.patch.object(self.api, "list_backups", return_value=[]), \
+                mock.patch.object(self.api, "backup_job", return_value={"running": False}):
+            snap = self.api.power_event_snapshot("backups")
+        self.assertEqual(snap["backups"], [])
+        self.assertEqual(snap["job"], {"running": False})
+        with mock.patch.object(self.api, "services_state", return_value=({"shell": True}, {})):
+            snap = self.api.power_event_snapshot("status")
+        self.assertEqual(snap["services"], {"shell": True})

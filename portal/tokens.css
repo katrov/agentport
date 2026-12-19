@@ -4,7 +4,24 @@
   --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
   --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
   --line:#17171b; --accent:#93c84f;
+  --panel-card:#2b2b31; --well:#1d1d22; --control:#3a3a42;
+  --panel-alt:#2f2f36; --line-soft:#45454e; --dot:#6b6b75;
+  --scroll:#4a4a53; --on-accent:#1b2410;
+  --placeholder:#8b93a7; --soft:#8a8a95;
+  --page-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2326262b'/%3E%3Cg fill='%232f2f36'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
   --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
   --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+
+html[data-theme="light"] {
+  --bg:#eee9dc; --panel:#f7f3e8; --panel-hover:#fffdf5;
+  --panel-light:rgba(255,255,255,.78); --panel-dark:rgba(0,0,0,.12);
+  --ink:#222228; --muted:#5b5b66; --grass:#7fb238; --grass-dark:#4e7a29;
+  --line:#24242a; --accent:#4d7f25;
+  --panel-card:#f7f3e8; --well:#e3ddce; --control:#e8e2d4;
+  --panel-alt:#f0ebde; --line-soft:#b9b2a2; --dot:#9c978c;
+  --scroll:#c9c2b2; --on-accent:#fff;
+  --placeholder:#7a7f8c; --soft:#6b6b76;
+  --page-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23eee9dc'/%3E%3Cg fill='%23e1dbcb'%3E%3Crect x='1' y='2' width='2' height='1'/%3E%3Crect x='6' y='1' width='1' height='2'/%3E%3Crect x='11' y='4' width='2' height='1'/%3E%3Crect x='3' y='8' width='1' height='1'/%3E%3Crect x='9' y='10' width='2' height='1'/%3E%3Crect x='13' y='12' width='1' height='2'/%3E%3Crect x='5' y='13' width='2' height='1'/%3E%3C/g%3E%3C/svg%3E");
 }

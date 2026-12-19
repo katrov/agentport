@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
 <title>Статус — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -206,8 +207,29 @@
     }
   }
 
+  let reloadTimer = null;
+  function scheduleLoad() {
+    if (reloadTimer) clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(function () {
+      reloadTimer = null;
+      load();
+    }, 100);
+  }
+  function connectEvents() {
+    if (!window.EventSource) {
+      setInterval(load, 10000);
+      return;
+    }
+    const powerEvents = new EventSource("/api/power/events?stream=status");
+    powerEvents.onmessage = scheduleLoad;
+    const sessionEvents = new EventSource("/api/sessions/events");
+    ["hello", "status", "kill", "start", "restore", "type"].forEach(function (kind) {
+      sessionEvents.addEventListener(kind, scheduleLoad);
+    });
+    sessionEvents.onopen = scheduleLoad;
+  }
   load();
-  setInterval(load, 10000);
+  connectEvents();
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>

@@ -36,7 +36,9 @@
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
 	}
 	handle /api/power* {
-		reverse_proxy power:8093
+		reverse_proxy power:8093 {
+			flush_interval -1
+		}
 	}
 
 	handle /api/env* {
@@ -48,7 +50,9 @@
 	}
 
 	handle /api/sessions* {
-		reverse_proxy agent-net:8092
+		reverse_proxy agent-net:8092 {
+			flush_interval -1
+		}
 	}
 
 	handle /api/git* {

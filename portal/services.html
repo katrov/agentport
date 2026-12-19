@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
 <title>Сервисы — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -111,6 +112,7 @@
   const listEl = $("services");
   const stateEl = $("state");
   const pending = new Set();
+  const useEvents = !!window.EventSource;
   const STATE_LABEL = { running: "запущен", exited: "остановлен", created: "создан",
     restarting: "перезапуск", paused: "пауза", removing: "удаляется", dead: "остановлен" };
   const HEALTH_LABEL = { healthy: "healthy", starting: "стартует", unhealthy: "нездоров" };
@@ -239,8 +241,22 @@
     }
     load();
   });
+  function connectEvents() {
+    if (!useEvents) {
+      setInterval(load, 4000);
+      return;
+    }
+    const source = new EventSource("/api/power/events?stream=services");
+    source.onmessage = function (event) {
+      try {
+        render(JSON.parse(event.data));
+      } catch (e) {
+        /* битое событие игнорируем */
+      }
+    };
+  }
   load();
-  setInterval(load, 4000);
+  connectEvents();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>

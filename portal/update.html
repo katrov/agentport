@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
 <title>Обновление — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -61,6 +62,7 @@
     const btn = document.getElementById("update-start");
     const force = document.getElementById("update-force");
     let timer = null;
+    const useEvents = !!window.EventSource;
     const labels = {running: "выполняется", done: "готово", failed: "ошибка", stopped: "остановлено", idle: "ожидание"};
 
     function setState(state) {
@@ -81,7 +83,7 @@
       }
       if (data.running) {
         msgEl.textContent = "Обновление идёт… можно закрыть страницу, процесс продолжится на хосте.";
-        schedule();
+        if (!useEvents) schedule();
       } else if (data.state === "done") {
         msgEl.textContent = "Готово. Обнови страницу браузера, чтобы увидеть новую версию портала.";
       } else if (data.state === "failed") {
@@ -100,8 +102,22 @@
       } catch (e) {
         setState("running");
         msgEl.textContent = "Power перезапускается… жду API.";
-        schedule();
+        if (!useEvents) schedule();
       }
+    }
+    function connectEvents() {
+      if (!useEvents) {
+        schedule();
+        return;
+      }
+      const source = new EventSource("/api/power/events?stream=update");
+      source.onmessage = function (event) {
+        try {
+          render(JSON.parse(event.data));
+        } catch (e) {
+          /* битое событие игнорируем; EventSource переподключится */
+        }
+      };
     }
     btn.addEventListener("click", async function () {
       const forced = force.checked;
@@ -122,7 +138,7 @@
         const data = await res.json().catch(function () { return {}; });
         if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
         msgEl.textContent = "Обновление запущено…";
-        schedule();
+        if (!useEvents) schedule();
       } catch (e) {
         btn.disabled = false;
         setState("failed");
@@ -130,6 +146,7 @@
       }
     });
     load();
+    connectEvents();
   })();
 </script>
 </body>

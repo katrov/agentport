@@ -392,6 +392,31 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     lastServiceHealth = Object.assign({}, health);
   }
 
+  let sessionsRefreshTimer = null;
+  function wsScheduleSessionsRefresh() {
+    if (sessionsRefreshTimer) clearTimeout(sessionsRefreshTimer);
+    sessionsRefreshTimer = setTimeout(function () {
+      sessionsRefreshTimer = null;
+      refreshSessions();
+    }, 80);
+  }
+
+  function wsConnectLiveEvents() {
+    if (!window.EventSource) {
+      // Старые браузеры: оставляем прежний polling как fallback.
+      setInterval(refreshSessions, 3000);
+      return;
+    }
+    const powerEvents = new EventSource("/api/power/events?stream=status");
+    powerEvents.onmessage = wsScheduleSessionsRefresh;
+    powerEvents.onopen = wsScheduleSessionsRefresh;
+    const sessionEvents = new EventSource("/api/sessions/events");
+    ["hello", "status", "kill", "start", "restore", "type"].forEach(function (kind) {
+      sessionEvents.addEventListener(kind, wsScheduleSessionsRefresh);
+    });
+    sessionEvents.onopen = wsScheduleSessionsRefresh;
+  }
+
   async function refreshSessions() {
     try {
       const [res, powerRes] = await Promise.all([
@@ -1944,7 +1969,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   refreshSessions();
-  setInterval(refreshSessions, 3000);
+  wsConnectLiveEvents();
   document.addEventListener("pointerdown", (event) => {
     if (wsSessionPop && !wsSessionPop.hidden &&
         !event.target.closest(".ws-session-pop") &&

@@ -35,16 +35,20 @@
     return new Promise(function (resolve) {
       const existing = document.getElementById("agentport-confirm");
       if (existing) existing.remove();
+      const previousFocus = document.activeElement;
       const overlay = document.createElement("div");
       overlay.id = "agentport-confirm";
       overlay.className = "agentport-confirm";
       overlay.setAttribute("role", "alertdialog");
       overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", "Подтверждение действия");
       const box = document.createElement("div");
       box.className = "agentport-confirm__box";
       const text = document.createElement("p");
+      text.id = "agentport-confirm-text";
       text.className = "agentport-confirm__text";
       text.textContent = message;
+      overlay.setAttribute("aria-describedby", text.id);
       const row = document.createElement("div");
       row.className = "agentport-confirm__actions";
       const cancel = document.createElement("button");
@@ -63,11 +67,26 @@
       function done(value) {
         document.removeEventListener("keydown", onKey);
         overlay.remove();
+        if (previousFocus && typeof previousFocus.focus === "function" &&
+            document.contains(previousFocus)) {
+          previousFocus.focus();
+        }
         resolve(value);
       }
       function onKey(event) {
         if (event.key === "Escape") { event.preventDefault(); done(false); }
         else if (event.key === "Enter") { event.preventDefault(); done(true); }
+        else if (event.key === "Tab") {
+          const first = cancel;
+          const last = ok;
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
       }
       cancel.addEventListener("click", () => done(false));
       ok.addEventListener("click", () => done(true));
@@ -104,6 +123,171 @@
     }
     return res;
   };
+
+  // Быстрый переход по разделам портала (Ctrl+K / Cmd+K).
+  window.agentportCommandPalette = (function () {
+    const PAGES = [
+      ["Портал", "/"], ["Проекты", "/projects.html"], ["Управление", "/controls.html"],
+      ["Сервисы", "/services.html"], ["Статус", "/status.html"],
+      ["Диагностика", "/diagnostics.html"], ["Docker и диск", "/docker.html"],
+      ["Бэкапы", "/backups.html"], ["Обновление", "/update.html"],
+      ["Логи", "/logs.html"], ["Сессии", "/sessions.html"],
+      ["Быстрые операции", "/ops.html"], ["Сеть и сертификаты", "/network.html"],
+      ["Уведомления", "/notifications.html"], ["Переменные", "/env.html"],
+      ["Настройки интерфейса", "/interface.html"], ["2FA", "/2fa.html"],
+      ["Git · SSH", "/git.html"], ["Буфер обмена", "/clipboard.html"],
+      ["Рабочий стол", "/?app=desktop"], ["Браузер", "/?app=browser"],
+      ["VS Code", "/?app=code"], ["Файлы", "/?app=files"],
+      ["DeepSeek Harness", "/?app=dsh"]
+    ];
+    let overlay = null;
+    let input = null;
+    let list = null;
+    let empty = null;
+    let previousFocus = null;
+    let activeIndex = 0;
+    let visible = [];
+
+    function close() {
+      if (!overlay || overlay.hidden) return;
+      overlay.hidden = true;
+      document.removeEventListener("keydown", onKey);
+      if (previousFocus && typeof previousFocus.focus === "function" &&
+          document.contains(previousFocus)) {
+        previousFocus.focus();
+      }
+    }
+
+    function choose(item) {
+      if (!item) return;
+      close();
+      window.location.href = item[1];
+    }
+
+    function renderItems() {
+      if (!list || !input) return;
+      const query = input.value.trim().toLowerCase();
+      visible = PAGES.filter(function (item) {
+        return !query || (item[0] + " " + item[1]).toLowerCase().includes(query);
+      });
+      if (activeIndex >= visible.length) activeIndex = Math.max(0, visible.length - 1);
+      list.replaceChildren();
+      visible.forEach(function (item, index) {
+        const link = document.createElement("a");
+        link.className = "agentport-palette__item" + (index === activeIndex ? " is-active" : "");
+        link.href = item[1];
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
+        const label = document.createElement("span");
+        label.textContent = item[0];
+        const href = document.createElement("span");
+        href.className = "agentport-palette__hint";
+        href.textContent = item[1];
+        link.append(label, href);
+        link.addEventListener("click", function () { close(); });
+        list.appendChild(link);
+      });
+      empty.hidden = visible.length > 0;
+      if (list.children[activeIndex]) {
+        list.children[activeIndex].scrollIntoView({block: "nearest"});
+      }
+    }
+
+    function onKey(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        activeIndex = Math.min(visible.length - 1, activeIndex + 1);
+        renderItems();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        activeIndex = Math.max(0, activeIndex - 1);
+        renderItems();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        choose(visible[activeIndex]);
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+      }
+    }
+
+    function open() {
+      if (document.getElementById("agentport-confirm")) return;
+      if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.id = "agentport-palette";
+        overlay.className = "agentport-palette";
+        overlay.hidden = true;
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.setAttribute("aria-label", "Быстрый переход");
+        const box = document.createElement("div");
+        box.className = "agentport-palette__box";
+        input = document.createElement("input");
+        input.id = "agentport-palette-input";
+        input.type = "search";
+        input.className = "agentport-palette__input";
+        input.placeholder = "Перейти к разделу…";
+        input.autocomplete = "off";
+        input.setAttribute("aria-label", "Поиск раздела");
+        input.setAttribute("aria-controls", "agentport-palette-list");
+        input.setAttribute("role", "combobox");
+        input.setAttribute("aria-expanded", "true");
+        list = document.createElement("div");
+        list.id = "agentport-palette-list";
+        list.className = "agentport-palette__list";
+        list.setAttribute("role", "listbox");
+        empty = document.createElement("div");
+        empty.className = "agentport-palette__empty";
+        empty.textContent = "Ничего не найдено";
+        empty.hidden = true;
+        box.append(input, list, empty);
+        overlay.appendChild(box);
+        overlay.addEventListener("click", function (event) {
+          if (event.target === overlay) close();
+        });
+        input.addEventListener("input", function () {
+          activeIndex = 0;
+          renderItems();
+        });
+        document.body.appendChild(overlay);
+      }
+      previousFocus = document.activeElement;
+      overlay.hidden = false;
+      activeIndex = 0;
+      input.value = "";
+      renderItems();
+      document.addEventListener("keydown", onKey);
+      input.focus();
+    }
+
+    function toggle() {
+      if (overlay && !overlay.hidden) close();
+      else open();
+    }
+
+    return {open: open, close: close, toggle: toggle};
+  })();
+
+  document.addEventListener("keydown", function (event) {
+    const key = (event.key || "").toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
+      event.preventDefault();
+      window.agentportCommandPalette.toggle();
+    }
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    const palette = document.getElementById("agentport-palette");
+    if (document.getElementById("agentport-confirm") || (palette && !palette.hidden)) return;
+    const modal = Array.from(document.querySelectorAll(".ws-modal")).find(function (el) {
+      return !el.hidden;
+    });
+    if (modal) modal.hidden = true;
+  });
 
   // Назад: возвращает на предыдущую страницу, если она того же портала;
   // при прямом открытии/новой вкладке — на fallback (по умолчанию «Управление»).
