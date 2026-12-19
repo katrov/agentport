@@ -65,8 +65,12 @@ class PowerEnvTest(unittest.TestCase):
         self.assertIn("/srv/agentport:/srv/agentport:rw", spec["HostConfig"]["Binds"])
         self.assertIn("/var/run/docker.sock:/var/run/docker.sock",
                       spec["HostConfig"]["Binds"])
-        self.assertIn("git -c safe.directory='*' pull --ff-only",
-                      spec["Entrypoint"][2])
+        script = spec["Entrypoint"][2]
+        self.assertIn("git -c safe.directory='*' pull --ff-only", script)
+        self.assertIn("./backup.sh", script)
+        self.assertIn("scripts/update-health.sh", script)
+        self.assertIn("AGENTPORT_UPDATE_STARTED_MARKER", script)
+        self.assertIn("rollback", script)
         with self.assertRaises(ValueError):
             self.api.update_helper_body({"Image": "sha256:x", "Labels": {}})
 
@@ -411,17 +415,35 @@ class PowerEnvTest(unittest.TestCase):
     def test_docker_usage_payload(self):
         containers = [{
             "State": "running",
+            "ImageID": "sha256:img1",
             "Labels": {"com.docker.compose.project": self.api.PROJECT,
                        "com.docker.compose.service": "shell"},
         }]
-        images = [{"Size": 100, "RepoTags": ["agentport/shell:latest"]},
-                  {"Size": 50, "RepoTags": []}]
+        images = [{"Id": "sha256:img1", "Size": 100, "RepoTags": ["agentport/shell:latest"],
+                   "Containers": 1},
+                  {"Id": "sha256:img2", "Size": 50, "RepoTags": [], "Containers": 0},
+                  {"Id": "sha256:img3", "Size": 25, "RepoTags": ["old:1"], "Containers": 0}]
         volumes = {"Volumes": [
             {"Name": "agentport_workspace", "Labels": {
                 "com.docker.compose.project": self.api.PROJECT},
              "UsageData": {"Size": 1000}},
             {"Name": "other", "Labels": {}},
         ]}
+        system = {
+            "ImageUsage": {"Reclaimable": 75},
+            "BuildCacheUsage": {"TotalSize": 300, "Reclaimable": 200,
+                                "TotalCount": 2, "ActiveCount": 1},
+            "VolumeUsage": {
+                "Reclaimable": 1000,
+                "Items": [
+                    {"Name": "agentport_workspace", "Labels": {
+                        "com.docker.compose.project": self.api.PROJECT},
+                     "UsageData": {"Size": 1000, "RefCount": 1}},
+                    {"Name": "unused_volume", "Labels": {},
+                     "UsageData": {"Size": 40, "RefCount": 0}},
+                ],
+            },
+        }
 
         def docker_json(path):
             if path == "/containers/json?all=1&size=1":
@@ -430,6 +452,8 @@ class PowerEnvTest(unittest.TestCase):
                 return images
             if path == "/volumes":
                 return volumes
+            if path == "/system/df":
+                return system
             return None
 
         with mock.patch.object(self.api, "docker_json", side_effect=docker_json), \
@@ -439,10 +463,18 @@ class PowerEnvTest(unittest.TestCase):
                                   return_value={"total": 100, "used": 50, "free": 50, "percent": 50}), \
                 mock.patch.object(self.api, "_dir_size", return_value=123):
             payload = self.api.docker_usage_payload()
-        self.assertEqual(payload["images"]["total"], 2)
+        self.assertEqual(payload["images"]["total"], 3)
         self.assertEqual(payload["images"]["dangling"], 1)
+        self.assertEqual(payload["images"]["unused"], 2)
+        self.assertEqual(payload["images"]["unused_tagged"], 1)
+        self.assertEqual(payload["images"]["reclaimable"], 75)
+        self.assertEqual(payload["build_cache"]["reclaimable"], 200)
         self.assertEqual(payload["volumes"]["size"], 1000)
+        self.assertEqual(payload["volumes"]["unused"], 1)
         self.assertEqual(payload["volumes"]["project"][0]["name"], "agentport_workspace")
+        self.assertEqual(payload["unused_volumes"]["items"][0]["name"], "unused_volume")
+        self.assertTrue(payload["unused_volumes"]["available"])
+        self.assertEqual(payload["unused_volumes"]["reclaimable"], 1000)
         self.assertEqual(payload["cleanup"]["compose_services"], ["shell"])
         self.assertEqual(payload["cleanup"]["containers"][0]["service"], "shell")
 
@@ -487,6 +519,57 @@ class PowerEnvTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["space_reclaimed"], 1024)
         self.assertEqual(result["deleted"], 1)
+
+    def test_prune_unused_images(self):
+        calls = []
+        body = json.dumps({"SpaceReclaimed": 2048,
+                           "ImagesDeleted": [{"Deleted": "x"}, {"Deleted": "y"}]}).encode()
+
+        def docker_request(method, path, data=None):
+            calls.append((method, path))
+            return 200, body
+
+        with mock.patch.object(self.api, "docker_request", side_effect=docker_request):
+            result = self.api.prune_unused_images()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["space_reclaimed"], 2048)
+        self.assertEqual(result["deleted"], 2)
+        self.assertEqual(calls[0][0], "POST")
+        self.assertTrue(calls[0][1].startswith("/images/prune?filters="))
+
+    def test_prune_build_cache(self):
+        body = json.dumps({"SpaceReclaimed": 4096,
+                           "CachesDeleted": ["cache1", "cache2"]}).encode()
+        calls = []
+
+        def docker_request(method, path, data=None):
+            calls.append((method, path))
+            return 200, body
+
+        with mock.patch.object(self.api, "docker_request", side_effect=docker_request):
+            result = self.api.prune_build_cache()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["space_reclaimed"], 4096)
+        self.assertEqual(result["deleted"], 2)
+        self.assertEqual(calls, [("POST", "/build/prune")])
+
+    def test_remove_unused_volumes_only_refcount_zero(self):
+        system = {"VolumeUsage": {"Items": [
+            {"Name": "unused", "UsageData": {"Size": 10, "RefCount": 0}},
+            {"Name": "used", "UsageData": {"Size": 20, "RefCount": 1}},
+        ]}}
+        calls = []
+
+        def docker_request(method, path, data=None):
+            calls.append((method, path))
+            return 204, b""
+
+        with mock.patch.object(self.api, "docker_json", return_value=system), \
+                mock.patch.object(self.api, "docker_request", side_effect=docker_request):
+            result = self.api.remove_unused_volumes(["unused", "used"])
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["deleted"], ["unused"])
+        self.assertEqual(calls, [("DELETE", "/volumes/unused")])
 
     def test_restart_later_uses_docker_restart(self):
         calls = []

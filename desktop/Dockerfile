@@ -11,7 +11,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TITLE="Agentport Desktop" \
     LANG=ru_RU.UTF-8 \
     LC_ALL=ru_RU.UTF-8 \
-    LANGUAGE=ru:en \
     SELKIES_MANUAL_WIDTH=1280 \
     SELKIES_MANUAL_HEIGHT=800 \
     SELKIES_MANUAL_RESOLUTION=true \

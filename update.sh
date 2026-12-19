@@ -43,6 +43,11 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx shell; t
   fi
 fi
 
+# marker для helper: до этой точки контейнеры ещё не менялись.
+if [ -n "${AGENTPORT_UPDATE_STARTED_MARKER:-}" ]; then
+  : > "$AGENTPORT_UPDATE_STARTED_MARKER"
+fi
+
 if [ "$BUILD" = 1 ]; then
   recreate_networks_if_needed
   # Сначала поднимаем якорь agent-net и переподключаем к нему уже

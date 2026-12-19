@@ -7,20 +7,23 @@
   агентских контейнерах отсутствует.
 - **power**: `no-new-privileges`, `cap_drop: ALL`, API закрыт Authelia и находится
   только в internal-сети `net_power`. Allowlist прокси: `CONTAINERS`, `POST`,
-  `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`; `EXEC`, `BUILD`, `SWARM`,
-  `SYSTEM`, `EVENTS`, `AUTH`, `SECRETS`, `CONFIG`, `NODES`, `SERVICES`, `TASKS`,
+  `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, а также `BUILD`/`SYSTEM`
+  для оценки и очистки build cache и `/system/df` на странице Docker; `EXEC`,
+  `SWARM`, `EVENTS`, `AUTH`, `SECRETS`, `CONFIG`, `NODES`, `SERVICES`, `TASKS`,
   `PLUGINS` выключены.
 - **Остаточный риск power**: env apply и `backup.sh` требуют создавать контейнеры,
-  поэтому `POST` и `CONTAINERS` включены. При RCE в power можно использовать
-  разрешённые Docker-операции (включая создание контейнеров). Это осознанный
+  поэтому `POST`, `CONTAINERS`, `BUILD` и `SYSTEM` включены. При RCE в power
+  можно использовать разрешённые Docker-операции (включая создание контейнеров
+  и очистку образов/build cache/томов). Это осознанный
   компромисс ради сценариев обновления env/бэкапов; полная изоляция требует
   отдельного ограниченного helper'а. Не выставляй API power наружу иначе как
   через Caddy+Authelia.
 - **Обновление по кнопке**: `POST /api/power/update` создаёт одноразовый
   helper-контейнер из образа `power` с каталогом репозитория (rw) и
-  `/var/run/docker.sock`, чтобы выполнить `git pull` и `update.sh`; без этого
-  power не может пересоздать сам себя. Helper живёт вне compose, удаляется
-  автоматически и доступен только через API power с CSRF/Origin. Это расширяет
+  `/var/run/docker.sock`, чтобы выполнить `backup.sh`, `git pull`, `update.sh`
+  и health-check (при ошибке — откат кода/конфигов/образов); без этого power не
+  может пересоздать сам себя. Helper живёт вне compose, удаляется автоматически
+  и доступен только через API power с CSRF/Origin. Это расширяет
   поверхность атаки power до root-equivalent на хосте; включай только если
   принимаешь риск (см. README → «Обновление по кнопке»).
 - **Маунты power**: корень репозитория смонтирован rw (нужен для атомарной записи

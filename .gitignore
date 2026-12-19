@@ -9,6 +9,7 @@ authelia/notifications.txt
 portal/hosts.js
 compose.vpn.yaml
 .agentport-vpn.needs-down
+.agentport-update.rc
 .agentport-vpn.enabled
 
 # локальные артефакты

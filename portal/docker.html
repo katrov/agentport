@@ -98,7 +98,7 @@
     </div>
     <a class="btn btn--ghost" href="/controls.html">← Назад</a>
   </div>
-  <p class="sub">Занятое место, контейнеры, образы, тома и сети Docker; очистка неиспользуемых образов.</p>
+  <p class="sub">Занятое место, контейнеры, образы, тома и сети Docker; очистка неиспользуемых образов, build cache и томов.</p>
   <div class="grass"></div>
 </header>
 
@@ -115,6 +115,18 @@
   <h2>Docker</h2>
   <div class="grid" id="docker"></div>
 
+  <h2>Очистка Docker</h2>
+  <div class="toolbar">
+    <button class="btn btn--danger cleanup-btn" id="cleanup-images-unused" type="button" disabled>Удалить неиспользуемые образы</button>
+    <button class="btn btn--danger cleanup-btn" id="cleanup-build-cache" type="button" disabled>Очистить build cache</button>
+    <span class="toolbar__state" id="docker-cleanup-state"></span>
+  </div>
+  <p class="note">
+    Действия этого раздела затрагивают весь Docker, а не только agentport:
+    неиспользуемые образы и build cache могут принадлежать другим приложениям.
+    Контейнеры и тома эти две кнопки не удаляют.
+  </p>
+
   <h2>Контейнеры проекта</h2>
   <div class="toolbar">
     <button class="btn btn--danger cleanup-btn" id="cleanup-orphans" type="button" disabled>Удалить осиротевшие</button>
@@ -126,12 +138,21 @@
   <h2>Тома проекта</h2>
   <div class="list" id="volumes"></div>
 
+  <h2>Неиспользуемые тома</h2>
+  <div class="toolbar">
+    <button class="btn btn--danger cleanup-btn" id="cleanup-volumes" type="button" disabled>Удалить выбранные тома</button>
+    <span class="toolbar__state" id="volumes-state"></span>
+  </div>
+  <div class="list" id="unused-volumes"></div>
+
   <p class="note">
     «Размер образов» — сумма размеров тегов, общие слои могут учитываться несколько раз.
-    Очистка удаляет только dangling-образы (без тегов) и не трогает контейнеры, тома и данные.
+    Очистка dangling-образов и неиспользуемых образов не трогает контейнеры и тома.
     Осиротевшие контейнеры — остановленные контейнеры проекта, сервис которых больше
     не описан в compose. Запущенные контейнеры не удаляются; остановленные контейнеры
     текущих сервисов можно убрать только явно выбранными.
+    Неиспользуемые тома показываются по всему Docker (в том числе других приложений);
+    удаляются только явно отмеченные и только при RefCount = 0. Это необратимо.
   </p>
 </main>
 <footer>agentport · обслуживание</footer>
@@ -140,6 +161,7 @@
 <script>
   const $ = (id) => document.getElementById(id);
   let selectedContainers = new Set();
+  let selectedVolumes = new Set();
 
   function sizeText(bytes) {
     if (bytes == null) return "—";
@@ -191,6 +213,101 @@
     $("cleanup-orphans").title = canOrphans
       ? "Удалить все остановленные осиротевшие контейнеры"
       : "Остановленных осиротевших контейнеров нет";
+  }
+
+  function updateDockerCleanupButtons(data) {
+    const img = data.images || {};
+    const build = data.build_cache || {};
+    const unused = data.unused_volumes || {};
+    const unusedImages = Number(img.unused || 0);
+    const reclaimable = Number(build.reclaimable || 0);
+    $("cleanup-images-unused").disabled = unusedImages <= 0;
+    $("cleanup-images-unused").title = unusedImages > 0
+      ? "Неиспользуемых образов: " + unusedImages +
+        (img.unused_tagged ? " (с тегами: " + img.unused_tagged + ")" : "") +
+        " · можно освободить " + sizeText(img.reclaimable || 0)
+      : "Неиспользуемых образов нет";
+    $("cleanup-build-cache").disabled = reclaimable <= 0;
+    $("cleanup-build-cache").title = reclaimable > 0
+      ? "Можно освободить " + sizeText(reclaimable)
+      : "Очищать build cache нечего";
+    const parts = [];
+    parts.push("неиспользуемых образов: " + unusedImages);
+    parts.push("build cache: " + sizeText(build.total_size || 0) +
+      " (можно освободить " + sizeText(reclaimable) + ")");
+    if (unused.available) {
+      parts.push("неиспользуемых томов: " + ((unused.items || []).length) +
+        " (можно освободить " + sizeText(unused.reclaimable || 0) + ")");
+    }
+    $("docker-cleanup-state").textContent = parts.join(" · ");
+  }
+
+  function updateVolumeButtons(items) {
+    const canDelete = items.some(function (item) {
+      return selectedVolumes.has(item.name);
+    });
+    $("cleanup-volumes").disabled = !canDelete;
+    $("cleanup-volumes").title = canDelete
+      ? "Удалить выбранные неиспользуемые тома"
+      : "Отметь неиспользуемые тома выше";
+  }
+
+  function renderUnusedVolumes(data) {
+    const listEl = $("unused-volumes");
+    const items = data && Array.isArray(data.items) ? data.items : [];
+    const present = new Set(items.map(function (item) { return item.name; }));
+    selectedVolumes = new Set(Array.from(selectedVolumes).filter(function (name) {
+      return present.has(name);
+    }));
+    listEl.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("div");
+      empty.className = "row";
+      empty.textContent = data && data.available === false
+        ? "Docker не вернул данные об использовании томов — проверь, что docker-proxy разрешает /system/df."
+        : "Неиспользуемых томов нет";
+      listEl.appendChild(empty);
+      $("volumes-state").textContent = data && data.available === false ? "" : "все тома используются или отсутствуют";
+      updateVolumeButtons(items);
+      return;
+    }
+    items.forEach(function (item) {
+      const row = document.createElement("label");
+      row.className = "row container-row";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = selectedVolumes.has(item.name);
+      checkbox.addEventListener("change", function () {
+        if (checkbox.checked) selectedVolumes.add(item.name);
+        else selectedVolumes.delete(item.name);
+        updateVolumeButtons(items);
+      });
+      const name = document.createElement("span");
+      name.className = "row__name";
+      name.textContent = item.name;
+      const tags = document.createElement("span");
+      tags.className = "container-tags";
+      if (item.project) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = "проект";
+        tags.appendChild(tag);
+      }
+      const meta = document.createElement("span");
+      meta.className = "row__meta";
+      const parts = [];
+      if (item.size != null) parts.push(sizeText(item.size));
+      if (item.created) {
+        const date = new Date(item.created);
+        if (!isNaN(date)) parts.push(date.toLocaleString("ru-RU"));
+      }
+      meta.textContent = parts.join(" · ");
+      row.append(checkbox, name, tags, meta);
+      listEl.appendChild(row);
+    });
+    $("volumes-state").textContent = "неиспользуемых томов: " + items.length +
+      (data && data.reclaimable != null ? " · можно освободить " + sizeText(data.reclaimable) : "");
+    updateVolumeButtons(items);
   }
 
   function renderContainers(cleanup) {
@@ -282,6 +399,7 @@
 
     const c = data.containers || {};
     const img = data.images || {};
+    const build = data.build_cache || {};
     const vol = data.volumes || {};
     const net = data.networks || {};
     const dockerEl = $("docker");
@@ -289,9 +407,14 @@
     dockerEl.appendChild(card("Контейнеры", (c.running || 0) + " / " + (c.total || 0),
       "проект: " + (c.project_running || 0) + " / " + (c.project || 0)));
     dockerEl.appendChild(card("Образы", String(img.total || 0),
-      sizeText(img.size) + " · dangling: " + (img.dangling || 0)));
+      sizeText(img.size) + " · dangling: " + (img.dangling || 0) +
+      " · неиспользуемых: " + (img.unused || 0) +
+      (img.unused_tagged ? " (" + img.unused_tagged + " с тегами)" : "")));
+    dockerEl.appendChild(card("Build cache", sizeText(build.total_size || 0),
+      "можно освободить " + sizeText(build.reclaimable || 0)));
     dockerEl.appendChild(card("Тома", String(vol.total || 0),
-      vol.size != null ? sizeText(vol.size) : "размер недоступен"));
+      (vol.size != null ? sizeText(vol.size) : "размер недоступен") +
+      " · неиспользуемых: " + (vol.unused || 0)));
     dockerEl.appendChild(card("Сети проекта", String(net.project || 0), ""));
 
     const volEl = $("volumes");
@@ -314,12 +437,15 @@
       empty.textContent = "Тома проекта не найдены";
       volEl.appendChild(empty);
     }
+    renderUnusedVolumes(data.unused_volumes || {});
+    updateDockerCleanupButtons(data);
     renderContainers(data.cleanup || {});
     $("state").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
   }
 
   async function load() {
     selectedContainers.clear();
+    selectedVolumes.clear();
     try {
       const res = await agentportApi("/api/power/docker", { cache: "no-store" });
       const data = await res.json();
@@ -351,6 +477,89 @@
       /* снекбар уже показан */
     } finally {
       btn.disabled = false;
+      load();
+    }
+  }
+
+  async function cleanupUnusedImages() {
+    if (!(await agentportConfirm(
+      "Удалить все неиспользуемые образы Docker (dangling и tagged)? Это может удалить образы других приложений, не связанных с контейнерами. Контейнеры и тома не затрагиваются.",
+      { danger: true, confirmLabel: "Удалить" }))) return;
+    const btn = $("cleanup-images-unused");
+    btn.disabled = true;
+    try {
+      const res = await agentportApi("/api/power/cleanup?action=images-unused", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось очистить образы", true);
+      } else {
+        agentportSnackbar("Удалено образов: " + (data.deleted || 0) +
+          ", освобождено " + sizeText(data.space_reclaimed || 0));
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      load();
+    }
+  }
+
+  async function cleanupBuildCache() {
+    if (!(await agentportConfirm(
+      "Очистить неиспользуемый build cache Docker? Следующие сборки будут медленнее, образы и контейнеры не затрагиваются.",
+      { danger: true, confirmLabel: "Очистить" }))) return;
+    const btn = $("cleanup-build-cache");
+    btn.disabled = true;
+    try {
+      const res = await agentportApi("/api/power/cleanup?action=build-cache", {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось очистить build cache", true);
+      } else {
+        agentportSnackbar("Удалено записей cache: " + (data.deleted || 0) +
+          ", освобождено " + sizeText(data.space_reclaimed || 0));
+      }
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      load();
+    }
+  }
+
+  async function cleanupVolumes() {
+    const names = Array.from(selectedVolumes);
+    if (!names.length) return;
+    if (!(await agentportConfirm(
+      "Удалить выбранные тома (" + names.length +
+      ")? Это необратимо, может затронуть данные других приложений на этом Docker и не должно применяться к томам с нужными данными.",
+      { danger: true, confirmLabel: "Удалить" }))) return;
+    const btn = $("cleanup-volumes");
+    btn.disabled = true;
+    try {
+      const url = "/api/power/volumes/cleanup?names=" + encodeURIComponent(names.join(","));
+      const res = await agentportApi(url, {
+        method: "POST",
+        headers: { "X-Agentport": "1" }
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || "Не удалось удалить тома", true);
+        return;
+      }
+      const deleted = (data.deleted || []).length;
+      const errors = (data.errors || []).length;
+      agentportSnackbar("Удалено томов: " + deleted +
+        (errors ? ", ошибок: " + errors : ""), errors > 0);
+      selectedVolumes.clear();
+    } catch (e) {
+      /* снекбар уже показан */
+    } finally {
+      /* load() сам перечитает список и обновит disabled у кнопки */
       load();
     }
   }
@@ -388,6 +597,9 @@
 
   $("refresh").addEventListener("click", load);
   $("cleanup").addEventListener("click", cleanup);
+  $("cleanup-images-unused").addEventListener("click", cleanupUnusedImages);
+  $("cleanup-build-cache").addEventListener("click", cleanupBuildCache);
+  $("cleanup-volumes").addEventListener("click", cleanupVolumes);
   $("cleanup-orphans").addEventListener("click", function () { cleanupContainers("orphans"); });
   $("cleanup-selected").addEventListener("click", function () { cleanupContainers("selected"); });
   load();

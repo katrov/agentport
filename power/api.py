@@ -86,6 +86,11 @@ ENV_FIELDS = {
     "SHELL_CPUS": ("CPU shell", False, r"^[0-9]+(?:\.[0-9]+)?$"),
     "DESKTOP_MEM": ("RAM desktop", False, r"^[0-9]+[mg]$"),
     "DESKTOP_CPUS": ("CPU desktop", False, r"^[0-9]+(?:\.[0-9]+)?$"),
+    "DESKTOP_WIDTH": ("Ширина desktop", False,
+                      r"^(?:[3-9][0-9]{2}|[1-9][0-9]{3}|1[0-5][0-9]{3}|16(?:[0-2][0-9]{2}|3[0-7][0-9]|38[0-4]))$"),
+    "DESKTOP_HEIGHT": ("Высота desktop", False,
+                       r"^(?:[3-9][0-9]{2}|[1-9][0-9]{3}|1[0-5][0-9]{3}|16(?:[0-2][0-9]{2}|3[0-7][0-9]|38[0-4]))$"),
+    "DESKTOP_LANG": ("Язык desktop", False, r"^(ru_RU|en_US)\.UTF-8$"),
     "SLEEP_AT": ("Автосон HH:MM", False, r"^$|^([01][0-9]|2[0-3]):[0-5][0-9]$"),
     "SLEEP_SERVICES": ("Сервисы автосна", False, r"^[a-z0-9_,-]*$"),
     "HERMES_WEB_PASSWORD": ("Пароль Hermes", True, r"^.{8,}$"),
@@ -479,15 +484,143 @@ def update_helper_body(item, force=False):
     except OSError:
         uid, gid = 0, 0
     force_value = "1" if force else "0"
-    script = (
-        f"cd {shlex.quote(host_repo)} || exit 1; "
-        "{ echo '== git pull =='; "
-        "git -c safe.directory='*' pull --ff-only || echo 'WARN: git pull failed, continuing'; "
-        "echo '== update.sh =='; ./update.sh; } > .agentport-update.log 2>&1; "
-        "rc=$?; "
-        f"chown -R {uid}:{gid} {shlex.quote(host_repo)} 2>/dev/null || true; "
-        "echo \"$rc\" > .agentport-update.rc; exit \"$rc\""
-    )
+    script = """#!/usr/bin/env bash
+set -u
+cd __REPO__ || exit 1
+exec >> .agentport-update.log 2>&1
+GUI="$(sed -n 's/^GUI=//p' .env 2>/dev/null | tail -1)"; GUI="${GUI:-0}"
+HERMES="$(sed -n 's/^HERMES=//p' .env 2>/dev/null | tail -1)"; HERMES="${HERMES:-0}"
+PROFILE_ARGS=()
+[ "$GUI" = 1 ] && PROFILE_ARGS+=(--profile gui)
+[ "$HERMES" = 1 ] && PROFILE_ARGS+=(--profile hermes)
+COMPOSE=(docker compose)
+BACKUP=""
+IMAGE_MAP="/tmp/agentport-update-images.$$"
+STARTED_MARKER="/tmp/agentport-update-started.$$"
+PREV_COMMIT=""
+REPO_CHANGED=0
+rc=0
+
+finish() {
+  local code="$1"
+  chown -R __UID__:__GID__ __REPO__ 2>/dev/null || true
+  echo "$code" > .agentport-update.rc
+  rm -f "$IMAGE_MAP" "$STARTED_MARKER" 2>/dev/null || true
+  exit "$code"
+}
+
+restore_repo_config() {
+  if [ "$REPO_CHANGED" = 1 ] && [ -n "$PREV_COMMIT" ]; then
+    echo "restoring repo to $PREV_COMMIT"
+    git -c safe.directory='*' reset --hard "$PREV_COMMIT" || echo "WARN: git reset failed"
+  fi
+  if [ -n "$BACKUP" ] && [ -f "$BACKUP/config.tgz" ]; then
+    echo "restoring config from $BACKUP/config.tgz"
+    tar xzf "$BACKUP/config.tgz" -C . || echo "WARN: config restore failed"
+  fi
+}
+
+rollback() {
+  echo "== rollback =="
+  restore_repo_config
+  if [ -f "$IMAGE_MAP" ]; then
+    while IFS=$'\\t' read -r ref id; do
+      [ -n "$ref" ] && [ -n "$id" ] || continue
+      case "$ref" in *@*) continue ;; esac
+      docker tag "$id" "$ref" 2>/dev/null || true
+    done < "$IMAGE_MAP"
+  fi
+  GUI2="$(sed -n 's/^GUI=//p' .env 2>/dev/null | tail -1)"; GUI2="${GUI2:-0}"
+  HERMES2="$(sed -n 's/^HERMES=//p' .env 2>/dev/null | tail -1)"; HERMES2="${HERMES2:-0}"
+  P=()
+  [ "$GUI2" = 1 ] && P+=(--profile gui)
+  [ "$HERMES2" = 1 ] && P+=(--profile hermes)
+  docker compose "${P[@]}" up -d --remove-orphans --force-recreate --no-build || echo "WARN: rollback compose failed"
+  if [ -f scripts/pod-sync.sh ]; then bash scripts/pod-sync.sh || true; fi
+  echo "ROLLBACK: previous code/images restored; backup: ${BACKUP:-unknown}"
+  echo "Data volumes are not restored automatically; use the backup if needed."
+}
+
+echo "== backup =="
+if ! ./backup.sh; then
+  echo "ERROR: backup failed, update aborted"
+  finish 1
+fi
+BACKUP="$(ls -1dt backups/*/ 2>/dev/null | head -1 || true)"
+echo "backup: ${BACKUP:-unknown}"
+
+if git -c safe.directory='*' rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  PREV_COMMIT="$(git -c safe.directory='*' rev-parse HEAD 2>/dev/null || true)"
+fi
+"${COMPOSE[@]}" "${PROFILE_ARGS[@]}" config --images 2>/dev/null | sort -u | while IFS= read -r ref; do
+  [ -n "$ref" ] || continue
+  id="$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null || true)"
+  [ -n "$id" ] && printf '%s\\t%s\\n' "$ref" "$id" >> "$IMAGE_MAP"
+done
+
+if [ -n "$PREV_COMMIT" ]; then
+  if git -c safe.directory='*' diff --quiet 2>/dev/null && git -c safe.directory='*' diff --cached --quiet 2>/dev/null; then
+    if git -c safe.directory='*' pull --ff-only; then
+      NEW_COMMIT="$(git -c safe.directory='*' rev-parse HEAD 2>/dev/null || true)"
+      if [ -n "$NEW_COMMIT" ] && [ "$NEW_COMMIT" != "$PREV_COMMIT" ]; then REPO_CHANGED=1; fi
+    else
+      echo "WARN: git pull failed, continuing with current repo"
+    fi
+  else
+    echo "WARN: local changes in repo, skipping git pull"
+  fi
+fi
+
+echo "== update =="
+rm -f "$STARTED_MARKER"
+export AGENTPORT_UPDATE_STARTED_MARKER="$STARTED_MARKER"
+MARKER_SUPPORTED=0
+grep -q "AGENTPORT_UPDATE_STARTED_MARKER" update.sh 2>/dev/null && MARKER_SUPPORTED=1
+./update.sh > /tmp/agentport-update.out 2>&1
+UPDATE_RC=$?
+cat /tmp/agentport-update.out
+if [ "$UPDATE_RC" -ne 0 ]; then
+  if grep -q "FORCE=1" /tmp/agentport-update.out; then
+    echo "Update refused because of active tmux sessions; restoring repo/config only"
+    restore_repo_config
+    rc=$UPDATE_RC
+    finish "$rc"
+  fi
+  if [ "$MARKER_SUPPORTED" = 1 ] && [ ! -f "$STARTED_MARKER" ]; then
+    echo "update.sh failed before changing containers; restoring repo/config only"
+    restore_repo_config
+    rc=$UPDATE_RC
+    finish "$rc"
+  fi
+  echo "ERROR: update.sh exited with $UPDATE_RC"
+  rollback
+  rc=$UPDATE_RC
+  finish "$rc"
+fi
+
+echo "== health check =="
+HEALTH_RC=0
+if [ -f scripts/update-health.sh ]; then
+  bash scripts/update-health.sh || HEALTH_RC=$?
+else
+  echo "WARN: scripts/update-health.sh is missing; fallback check"
+  for svc in caddy power shell; do
+    cid="$("${COMPOSE[@]}" "${PROFILE_ARGS[@]}" ps -q "$svc" 2>/dev/null | head -1 || true)"
+    if [ -z "$cid" ] || [ "$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || true)" != "running" ]; then
+      echo "WARN: fallback health failed for $svc"
+      HEALTH_RC=1
+    fi
+  done
+fi
+if [ "$HEALTH_RC" -ne 0 ]; then
+  echo "ERROR: health check failed"
+  rollback
+fi
+rc=$HEALTH_RC
+finish "$rc"
+"""
+    script = (script.replace("__REPO__", shlex.quote(host_repo))
+              .replace("__UID__", str(uid)).replace("__GID__", str(gid)))
     return {
         "Image": image,
         "Entrypoint": ["bash", "-c", script],
@@ -968,16 +1101,54 @@ def docker_usage_payload():
         })
     cleanup_items.sort(key=lambda c: (not c["orphan"], c["service"], c["name"]))
     images = docker_json("/images/json") or []
+    images = images if isinstance(images, list) else []
     dangling = 0
     image_size = 0
+    unused_images = []
+    used_image_ids = {item.get("ImageID") for item in containers if item.get("ImageID")}
     for image in images:
         try:
             image_size += int(image.get("Size") or 0)
         except (TypeError, ValueError):
             pass
         tags = image.get("RepoTags") or []
-        if not tags or all(str(tag).startswith("<none>") for tag in tags):
+        is_dangling = not tags or all(str(tag).startswith("<none>") for tag in tags)
+        if is_dangling:
             dangling += 1
+        try:
+            usage_count = int(image.get("Containers"))
+        except (TypeError, ValueError):
+            usage_count = -1
+        is_unused = usage_count == 0 if usage_count >= 0 else image.get("Id") not in used_image_ids
+        if is_unused:
+            unused_images.append(image)
+    unused_image_size = 0
+    for image in unused_images:
+        try:
+            unused_image_size += int(image.get("Size") or 0)
+        except (TypeError, ValueError):
+            pass
+    unused_tagged = sum(
+        1 for image in unused_images
+        if any(not str(tag).startswith("<none>") for tag in (image.get("RepoTags") or []))
+    )
+
+    system = docker_json("/system/df") or {}
+    system = system if isinstance(system, dict) else {}
+    image_usage = system.get("ImageUsage") if isinstance(system.get("ImageUsage"), dict) else {}
+    build_usage = system.get("BuildCacheUsage") if isinstance(system.get("BuildCacheUsage"), dict) else {}
+    volume_usage = system.get("VolumeUsage") if isinstance(system.get("VolumeUsage"), dict) else {}
+    image_reclaimable = image_usage.get("Reclaimable")
+    if not isinstance(image_reclaimable, int):
+        image_reclaimable = unused_image_size
+
+    volume_usage_items = volume_usage.get("Items")
+    if not isinstance(volume_usage_items, list):
+        volume_usage_items = []
+    volume_usage_by_name = {}
+    for item in volume_usage_items:
+        if isinstance(item, dict) and item.get("Name"):
+            volume_usage_by_name[item["Name"]] = item.get("UsageData") or {}
 
     volumes_data = docker_json("/volumes") or {}
     volumes = volumes_data.get("Volumes") if isinstance(volumes_data, dict) else []
@@ -985,9 +1156,39 @@ def docker_usage_payload():
     project_volumes = []
     volume_size = 0
     has_volume_size = False
-    for vol in volumes:
+    unused_volumes = []
+    for vol in (volume_usage_items or volumes):
+        if not isinstance(vol, dict):
+            continue
         labels = vol.get("Labels") or {}
-        usage = vol.get("UsageData") or {}
+        usage = vol.get("UsageData") or volume_usage_by_name.get(vol.get("Name")) or {}
+        usage = usage if isinstance(usage, dict) else {}
+        refs = usage.get("RefCount")
+        try:
+            refs = int(refs) if refs is not None else None
+        except (TypeError, ValueError):
+            refs = None
+        if refs == 0:
+            size = usage.get("Size")
+            if not isinstance(size, int):
+                size = None
+            unused_volumes.append({
+                "name": vol.get("Name", ""),
+                "size": size,
+                "created": vol.get("CreatedAt") or "",
+                "project": labels.get("com.docker.compose.project") == project,
+            })
+    unused_volumes.sort(key=lambda item: item["name"])
+    volume_reclaimable = volume_usage.get("Reclaimable")
+    if not isinstance(volume_reclaimable, int):
+        volume_reclaimable = sum(item["size"] for item in unused_volumes if isinstance(item["size"], int))
+
+    for vol in volumes:
+        if not isinstance(vol, dict):
+            continue
+        labels = vol.get("Labels") or {}
+        usage = vol.get("UsageData") or volume_usage_by_name.get(vol.get("Name")) or {}
+        usage = usage if isinstance(usage, dict) else {}
         size = usage.get("Size") if isinstance(usage, dict) else None
         if isinstance(size, int):
             has_volume_size = True
@@ -1013,11 +1214,29 @@ def docker_usage_payload():
             "total": len(images),
             "size": image_size,
             "dangling": dangling,
+            "unused": len(unused_images),
+            "unused_tagged": unused_tagged,
+            "unused_size": unused_image_size,
+            "reclaimable": image_reclaimable,
+        },
+        "build_cache": {
+            "total_size": build_usage.get("TotalSize", 0) if isinstance(build_usage, dict) else 0,
+            "reclaimable": build_usage.get("Reclaimable", 0) if isinstance(build_usage, dict) else 0,
+            "total": build_usage.get("TotalCount", 0) if isinstance(build_usage, dict) else 0,
+            "active": build_usage.get("ActiveCount", 0) if isinstance(build_usage, dict) else 0,
         },
         "volumes": {
             "total": len(volumes),
             "size": volume_size if has_volume_size else None,
             "project": project_volumes,
+            "unused": len(unused_volumes),
+        },
+        "unused_volumes": {
+            "items": unused_volumes,
+            "reclaimable": volume_reclaimable,
+            "available": bool(volume_usage_items or any(
+                isinstance(vol.get("UsageData"), dict) for vol in volumes if isinstance(vol, dict)
+            )),
         },
         "networks": {"project": len(_docker_networks())},
         "cleanup": {
@@ -1047,6 +1266,78 @@ def prune_dangling_images():
         "space_reclaimed": data.get("SpaceReclaimed", 0),
         "deleted": len(data.get("ImagesDeleted") or []),
     }
+
+
+def prune_unused_images():
+    """Удаляет все неиспользуемые образы Docker (dangling и tagged)."""
+    filters = quote(json.dumps({"dangling": ["false"]}))
+    status, body = docker_request("POST", "/images/prune?filters=" + filters)
+    if status < 200 or status >= 300:
+        error = f"Docker API: HTTP {status}" if status else "Docker API недоступен"
+        return {"ok": False, "error": error}
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = {}
+    return {
+        "ok": True,
+        "space_reclaimed": data.get("SpaceReclaimed", 0),
+        "deleted": len(data.get("ImagesDeleted") or []),
+    }
+
+
+def prune_build_cache():
+    """Удаляет неиспользуемый build cache Docker."""
+    status, body = docker_request("POST", "/build/prune")
+    if status < 200 or status >= 300:
+        error = f"Docker API: HTTP {status}" if status else "Docker API недоступен"
+        return {"ok": False, "error": error}
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = {}
+    return {
+        "ok": True,
+        "space_reclaimed": data.get("SpaceReclaimed", 0),
+        "deleted": len(data.get("CachesDeleted") or []),
+    }
+
+
+def remove_unused_volumes(names):
+    """Удаляет только явно выбранные тома с RefCount == 0."""
+    names = {name for name in (names or []) if name}
+    if not names:
+        return {"ok": False, "error": "не выбраны тома"}
+    system = docker_json("/system/df") or {}
+    if not isinstance(system, dict):
+        return {"ok": False, "error": "Docker API недоступен"}
+    volume_usage = system.get("VolumeUsage") if isinstance(system.get("VolumeUsage"), dict) else {}
+    items = volume_usage.get("Items")
+    if not isinstance(items, list):
+        return {"ok": False, "error": "Docker не вернул список томов"}
+    allowed = set()
+    for vol in items:
+        if not isinstance(vol, dict):
+            continue
+        name = vol.get("Name") or ""
+        usage = vol.get("UsageData") if isinstance(vol.get("UsageData"), dict) else {}
+        try:
+            refs = int(usage.get("RefCount"))
+        except (TypeError, ValueError):
+            refs = None
+        if name in names and refs == 0:
+            allowed.add(name)
+    if not allowed:
+        return {"ok": False, "error": "выбранные тома не найдены или используются"}
+    deleted = []
+    errors = []
+    for name in sorted(allowed):
+        status, _ = docker_request("DELETE", "/volumes/" + quote(name, safe=""))
+        if 200 <= status < 300:
+            deleted.append(name)
+        else:
+            errors.append({"name": name, "error": f"Docker API: HTTP {status}"})
+    return {"ok": True, "deleted": deleted, "errors": errors}
 
 
 def remove_old_containers(ids=None, orphans=False):
@@ -1725,11 +2016,26 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/cleanup":
             action = (q.get("action") or [""])[0]
-            if action != "images":
+            if action == "images":
+                self._audit("cleanup", "images")
+                self._send(prune_dangling_images())
+            elif action == "images-unused":
+                self._audit("cleanup", "images-unused")
+                self._send(prune_unused_images())
+            elif action == "build-cache":
+                self._audit("cleanup", "build-cache")
+                self._send(prune_build_cache())
+            else:
                 self._send({"ok": False, "error": "unknown action"}, 400)
-                return
-            self._audit("cleanup", "images")
-            self._send(prune_dangling_images())
+            return
+
+        if path == "/volumes/cleanup":
+            raw_names = (q.get("names") or [""])[0]
+            names = [name for name in raw_names.split(",") if name]
+            result = remove_unused_volumes(names)
+            if result.get("ok"):
+                self._audit("volumes.cleanup", "deleted=" + str(len(result.get("deleted") or [])))
+            self._send(result, 200 if result.get("ok") else 400)
             return
 
         if path == "/sleep":

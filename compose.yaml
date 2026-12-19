@@ -175,10 +175,12 @@ services:
       VOLUMES: "1"
       INFO: "1"
       VERSION: "1"
+      # BUILD/SYSTEM нужны для оценки и очистки build cache и /system/df
+      # (страница Docker); это расширяет allowlist power, см. docs/SECURITY.md.
+      BUILD: "1"
+      SYSTEM: "1"
       EXEC: "0"
-      BUILD: "0"
       SWARM: "0"
-      SYSTEM: "0"
       EVENTS: "0"
       AUTH: "0"
       SECRETS: "0"
@@ -419,6 +421,12 @@ services:
       PGID: "1000"
       TZ: ${TZ:-Europe/Moscow}
       BROWSER_CDP_URL: http://caddy:9223
+      LANG: ${DESKTOP_LANG:-ru_RU.UTF-8}
+      LC_ALL: ${DESKTOP_LANG:-ru_RU.UTF-8}
+      SELKIES_MANUAL_WIDTH: ${DESKTOP_WIDTH:-1280}
+      SELKIES_MANUAL_HEIGHT: ${DESKTOP_HEIGHT:-800}
+      SELKIES_MANUAL_RESOLUTION: "true"
+      SELKIES_ENABLE_RESIZE: "false"
     volumes:
       - desktop_home:/config
       - sshkeys:/config/.ssh
