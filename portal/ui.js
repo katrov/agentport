@@ -551,21 +551,29 @@
     }
   })();
 
-  // Назад: возвращает на предыдущую страницу, если она того же портала;
-  // при прямом открытии/новой вкладке — на fallback (по умолчанию «Управление»).
+  // Назад: переходим по referrer, а не history.back(). В iframe после
+  // перезагрузки history.back() может увести родительскую страницу; если
+  // referrer — сама workspace-оболочка, возвращаемся в «Управление».
   window.agentportBack = function (fallback) {
     fallback = fallback || "/controls.html";
-    let sameOrigin = false;
+    const inFrame = window.parent !== window;
+    let ref = null;
     if (document.referrer) {
       try {
-        sameOrigin = new URL(document.referrer).origin === window.location.origin;
+        ref = new URL(document.referrer);
+        if (ref.origin !== window.location.origin) ref = null;
       } catch (e) {
-        sameOrigin = false;
+        ref = null;
       }
     }
-    if (sameOrigin && window.history.length > 1) {
-      window.history.back();
-      return false;
+    if (ref) {
+      const isWorkspace = ref.pathname === "/" || ref.pathname === "/index.html";
+      const isSamePage = ref.pathname === location.pathname &&
+        ref.search === location.search && ref.hash === location.hash;
+      if (!isSamePage && !(inFrame && isWorkspace)) {
+        window.location.href = ref.href;
+        return false;
+      }
     }
     window.location.href = fallback;
     return false;

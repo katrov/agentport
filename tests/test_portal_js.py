@@ -114,7 +114,9 @@ class PortalJsTest(unittest.TestCase):
     def test_internal_back_uses_history_with_controls_fallback(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportBack", ui)
-        self.assertIn("window.history.back()", ui)
+        self.assertIn("document.referrer", ui)
+        self.assertIn("window.parent !== window", ui)
+        self.assertNotIn("window.history.back()", ui)
         for name in ("2fa.html", "backups.html", "clipboard.html", "diagnostics.html",
                      "docker.html", "env.html", "git.html", "interface.html",
                      "logs.html", "network.html", "notifications.html", "ops.html",
