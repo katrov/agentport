@@ -21,9 +21,12 @@
   .project-card__name{font-family:var(--font);font-size:1.05rem;margin:0}
   .project-card__path{color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis}
   .badges{display:flex;gap:5px;flex-wrap:wrap;min-height:20px}
-  .badge{font: .64rem var(--font);letter-spacing:.04em;padding:2px 6px;border:1px solid #4a4a53;border-radius:3px;color:var(--muted)}
-  .badge--git{color:#a6e05a;border-color:#3f5a2a}
+  .badge{font: .64rem var(--font);letter-spacing:.04em;padding:2px 6px;border:1px solid #4a4a53;border-radius:3px;color:var(--muted);background:var(--panel-alt)}
+  .badge--git{color:#a6e05a;border-color:#3f5a2a;background:rgba(147,200,79,.12)}
   .badge--rule{color:#b9c0cc}
+  html[data-theme="light"] .badge{color:var(--ink);border-color:var(--line-soft);background:var(--control)}
+  html[data-theme="light"] .badge--git{color:#2f5d16;border-color:#7fb238;background:#dcebd0}
+  html[data-theme="light"] .badge--rule{color:var(--ink);border-color:var(--line-soft);background:var(--control)}
   .project-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
   .project-actions .btn{font-size:.7rem;padding:5px 8px}
   .modal{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.6);padding:48px 18px 18px}

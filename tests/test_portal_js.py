@@ -80,7 +80,9 @@ class PortalJsTest(unittest.TestCase):
         components = (ROOT / "portal" / "components.css").read_text(encoding="utf-8")
         for selector in ('html[data-theme="light"] .check', 'html[data-theme="light"] .service',
                          'html[data-theme="light"] .text', 'html[data-theme="light"] .btn--accent'):
-            self.assertIn(selector, components)
+            self.assertIn(selector, components, selector)
+        projects = (ROOT / "portal" / "projects.html").read_text(encoding="utf-8")
+        self.assertIn('html[data-theme="light"] .badge', projects)
 
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
