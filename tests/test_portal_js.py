@@ -73,6 +73,7 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn('"Сервисы и питание": "Services & power"', dictionary)
         self.assertIn('"Система обновления": "Update system"', dictionary)
         self.assertIn('"Инструменты в сайдбаре": "Sidebar tools"', dictionary)
+        self.assertIn('"Ожидание связи с сервером…": "Waiting for the server…"', dictionary)
         theme = (ROOT / "portal" / "theme.js").read_text(encoding="utf-8")
         self.assertIn('addEventListener("storage"', theme)
         i18n = (ROOT / "portal" / "i18n.js").read_text(encoding="utf-8")
@@ -94,6 +95,11 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("wsToolHref(tool, slot.session, slot.project, slot.page)", index)
         self.assertIn("page: p.page || null", index)
         self.assertIn("item.page", index)
+        self.assertIn("wsIsShellReady", index)
+        self.assertIn("wsLinkDown", index)
+        self.assertIn("Ожидание связи с сервером", index)
+        self.assertIn("Shell не запущен", index)
+        self.assertIn("if (!wsIsReady(tool))", index)
 
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")

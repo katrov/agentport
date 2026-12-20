@@ -704,5 +704,11 @@ window.AGENTPORT_I18N_EN = {
 "Перепроверить ": "Recheck ",
 "Следить ": "Follow ",
 "Проверки уровня хоста (CA в системе, /etc/hosts, порты) недоступны из контейнера — запусти ./scripts/doctor.sh на хосте.": "Host-level checks (system CA, /etc/hosts, ports) are unavailable from the container — run ./scripts/doctor.sh on the host.",
+"Ожидание связи с сервером…": "Waiting for the server…",
+"Shell не запущен — включи его в «Сервисах»": "Shell is not running - start it in Services",
+"Ожидание shell…": "Waiting for shell…",
+"Запуск shell…": "Starting shell…",
+"Перезапуск shell…": "Restarting shell…",
+"Выключение shell…": "Stopping shell…",
 "Русский": "Russian"
 };

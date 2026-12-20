@@ -56,3 +56,6 @@ Layers (bottom to top):
   reconnects the pod to a recreated anchor.
 - `update.sh` makes a backup and rolls back if the health check fails; the
   `scripts/update-health.sh` helper is not part of compose and survives pod recreation.
+- Workspace panels replace unavailable tools with a loading placeholder while a shell
+  or service restarts (or the portal API/SSE connection is lost) and recreate the iframe
+  when the backend is ready.

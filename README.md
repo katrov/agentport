@@ -86,7 +86,9 @@ Layers: **host adapter** (`platform.sh`) → **Docker/Compose** → **Caddy + au
 - ttyd: dark theme, font, WebGL and large scrollback; exiting a CLI shows
   "Connection closed" instead of a bare shell.
 - Workspace: resizable panels, saved layout, terminal output search, statuses,
-  power controls, file upload and open-in-new-tab.
+  power controls, file upload and open-in-new-tab. While a service or the shell
+  restarts, or the portal API is unreachable, the panel shows a loading placeholder
+  and recreates the tool iframe when the service is ready again.
 
 ## Projects
 

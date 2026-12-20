@@ -407,32 +407,63 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       setInterval(refreshSessions, 3000);
       return;
     }
+    function liveError(which) {
+      wsLiveDown[which] = true;
+      if (wsLiveDown.power && wsLiveDown.session) wsMarkLinkDown();
+      wsScheduleLinkProbe(1200);
+    }
+    function liveOpen(which) {
+      wsLiveDown[which] = false;
+      wsScheduleSessionsRefresh();
+    }
     const powerEvents = new EventSource("/api/power/events?stream=status");
     powerEvents.onmessage = wsScheduleSessionsRefresh;
-    powerEvents.onopen = wsScheduleSessionsRefresh;
+    powerEvents.onopen = function () { liveOpen("power"); };
+    powerEvents.onerror = function () { liveError("power"); };
     const sessionEvents = new EventSource("/api/sessions/events");
     ["hello", "status", "kill", "start", "restore", "type"].forEach(function (kind) {
       sessionEvents.addEventListener(kind, wsScheduleSessionsRefresh);
     });
-    sessionEvents.onopen = wsScheduleSessionsRefresh;
+    sessionEvents.onopen = function () { liveOpen("session"); };
+    sessionEvents.onerror = function () { liveError("session"); };
   }
 
   async function refreshSessions() {
     try {
       const [res, powerRes] = await Promise.all([
-        agentportApi("/api/sessions", {cache: "no-store"}, {silent: true}),
+        agentportApi("/api/sessions", {cache: "no-store"}, {silent: true}).catch(() => null),
         agentportApi("/api/power/status", {cache: "no-store"}, {silent: true}).catch(() => null),
       ]);
-      if (!res.ok) return;
+      if (!res || !res.ok) {
+        let power = null;
+        if (powerRes && powerRes.ok) {
+          try { power = await powerRes.json(); } catch (e) { power = null; }
+        }
+        if (power) {
+          if (power.services) { wsStatus.services = power.services; wsServicesKnown = true; }
+          if (power.health) wsStatus.serviceHealth = power.health;
+          handleServiceNotifications(power.health);
+          wsReconcilePowerPending();
+          wsMarkLinkUp();
+          wsSyncPanes();
+          updateActiveChrome();
+          return;
+        }
+        wsMarkLinkDown();
+        return;
+      }
       const data = await res.json();
       if (powerRes && powerRes.ok) {
         try {
           const power = await powerRes.json();
-          if (power && power.services) data.services = power.services;
+          if (power && power.services) { data.services = power.services; wsServicesKnown = true; }
           if (power && power.health) data.serviceHealth = power.health;
         } catch (e) {
           /* статус сервисов недоступен — оставляем как есть */
         }
+      } else {
+        if (!data.services) data.services = wsStatus.services || {};
+        if (!data.serviceHealth) data.serviceHealth = wsStatus.serviceHealth || {};
       }
       const live = new Set(data.sessions || []);
       if (Array.isArray(data.available)) {
@@ -475,9 +506,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       updateWorkspaceStatus(data);
       handleStatusNotifications(statuses);
       updateAppBadge(Object.values(statuses).filter((s) => s && s.state === "waiting").length);
+      wsMarkLinkUp();
 
     } catch (e) {
-      /* API недоступен — просто не показываем статус */
+      wsMarkLinkDown();
     }
   }
 
@@ -563,6 +595,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsActiveSession = null;
   let wsActiveProject = null;
   let wsPowerPending = {};
+  let wsLinkDown = false;
+  let wsLinkRetryTimer = null;
+  let wsServicesKnown = false;
+  let wsLiveDown = { power: false, session: false };
   let wsSideCollapseDir = "closing";
   let wsSessionPop = null;
   let wsSessionPopTool = null;
@@ -579,12 +615,77 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return (wsStatus.serviceHealth && wsStatus.serviceHealth[tool.service]) || "";
   }
 
+  function wsIsShellReady() {
+    const services = wsStatus.services || {};
+    const known = Object.prototype.hasOwnProperty.call(services, "shell");
+    if (!known) return !wsServicesKnown;
+    if (!services.shell) return false;
+    const health = wsStatus.serviceHealth && wsStatus.serviceHealth.shell;
+    return health !== "starting" && health !== "unhealthy";
+  }
+
   function wsIsReady(tool) {
     if (!tool) return false;
-    if (tool.kind === "cli" || !tool.service) return true;
+    if (tool.kind === "cli") return !wsLinkDown && wsIsShellReady();
+    if (!tool.service) return true;
+    if (wsLinkDown) return false;
     if (!wsIsOn(tool)) return false;
     const health = wsServiceHealth(tool);
     return health !== "starting" && health !== "unhealthy";
+  }
+
+  function wsToolWaitLabel(tool) {
+    if (wsLinkDown) return "Ожидание связи с сервером…";
+    if (tool.kind === "cli") {
+      const services = wsStatus.services || {};
+      const health = (wsStatus.serviceHealth && wsStatus.serviceHealth.shell) || "";
+      const pending = wsPowerPending.shell;
+      if (pending) return (pending.action === "stop" ? "Выключение shell…" : "Запуск shell…");
+      const hasShell = Object.prototype.hasOwnProperty.call(services, "shell");
+      if (!hasShell ? wsServicesKnown : !services.shell) {
+        return "Shell не запущен — включи его в «Сервисах»";
+      }
+      return health === "unhealthy" ? "Перезапуск shell…" : "Запуск shell…";
+    }
+    const health = wsServiceHealth(tool);
+    return health === "unhealthy" ? "Перезапуск " + tool.name + "…" : "Запуск " + tool.name + "…";
+  }
+
+  function wsToolWaitRetry(tool) {
+    if (wsLinkDown) return true;
+    if (tool.kind === "cli") {
+      return !!(wsStatus.serviceHealth && wsStatus.serviceHealth.shell === "unhealthy");
+    }
+    return wsServiceHealth(tool) === "unhealthy";
+  }
+
+  function wsScheduleLinkProbe(delay) {
+    if (wsLinkRetryTimer) return;
+    wsLinkRetryTimer = setTimeout(function () {
+      wsLinkRetryTimer = null;
+      refreshSessions();
+    }, typeof delay === "number" ? delay : 1500);
+  }
+
+  function wsMarkLinkDown() {
+    if (!wsLinkDown) {
+      wsLinkDown = true;
+      wsSyncPanes();
+      updateActiveChrome();
+    }
+    wsScheduleLinkProbe(1500);
+  }
+
+  function wsMarkLinkUp() {
+    if (wsLinkRetryTimer) {
+      clearTimeout(wsLinkRetryTimer);
+      wsLinkRetryTimer = null;
+    }
+    if (wsLinkDown) {
+      wsLinkDown = false;
+      wsSyncPanes();
+      updateActiveChrome();
+    }
   }
 
   function wsPendingKey(tool, session) {
@@ -739,6 +840,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (!slot || !paneEl) return;
       if (paneEl.iframe) { paneEl.iframe.remove(); paneEl.iframe = null; }
       wsSyncPanes();
+      refreshSessions();
     });
     loading.append(spinner, loadingText, loadingRetry);
     body.appendChild(loading);
@@ -855,6 +957,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const tool = slot.tool;
       const inst = wsSessionLabel(tool, slot.session);
       el.name.textContent = tool.name + (inst ? " · " + inst : "") + (slot.project ? " · " + slot.project : "");
+      if (tool.kind === "cli" && !wsIsReady(tool)) {
+        if (el.iframe) { el.iframe.remove(); el.iframe = null; }
+        el.empty.hidden = true;
+        wsSetPaneLoading(el, true, wsToolWaitLabel(tool), wsToolWaitRetry(tool));
+        continue;
+      }
       const pending = tool.service ? wsPowerPending[tool.service] : null;
       if (tool.service && pending) {
         if (pending.action === "start" && el.iframe) {
@@ -876,10 +984,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (tool.service && !wsIsReady(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
         el.empty.hidden = true;
-        const health = wsServiceHealth(tool);
-        wsSetPaneLoading(el, true,
-          health === "unhealthy" ? "Перезапуск " + tool.name + "…" : "Запуск " + tool.name + "…",
-          health === "unhealthy");
+        wsSetPaneLoading(el, true, wsToolWaitLabel(tool), wsToolWaitRetry(tool));
         continue;
       }
       el.empty.hidden = true;
@@ -896,6 +1001,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         iframe.referrerPolicy = "same-origin";
         iframe.addEventListener("load", () => {
           if (el.iframe !== iframe) return;
+          if (!wsIsReady(tool)) {
+            iframe.remove();
+            el.iframe = null;
+            el.empty.hidden = true;
+            wsSetPaneLoading(el, true, wsToolWaitLabel(tool), wsToolWaitRetry(tool));
+            return;
+          }
           wsSetPaneLoading(el, false);
           if (tool.kind === "gui" && !tool.service) {
             try {
