@@ -1,16 +1,18 @@
 # Contributing
 
-Спасибо, что хочешь помочь. Проект небольшой, поэтому правила простые.
+**English** · [Русский](CONTRIBUTING.ru.md)
 
-## Перед началом
+Thanks for wanting to help. The project is small, so the rules are simple.
 
-- для багов и идей — issue (шаблоны уже есть);
-- для уязвимостей — **не issue**, а [SECURITY.md](SECURITY.md);
-- крупные изменения лучше сначала обсудить в issue.
+## Before you start
 
-## Локальный запуск
+- For bugs and ideas, open an issue (templates are already available).
+- For vulnerabilities, do **not** open an issue: see [SECURITY.md](SECURITY.md).
+- Discuss larger changes in an issue first.
 
-Нужны Docker и домен (или поддомены `lvh.me`, которые резолвятся в `127.0.0.1`).
+## Running locally
+
+Docker and a domain are required (or `lvh.me` subdomains, which resolve to `127.0.0.1`).
 
 ```sh
 git clone https://github.com/katrov/agentport.git
@@ -18,27 +20,28 @@ cd agentport
 ./install.sh
 ```
 
-Быстрый локальный вариант без своего домена — каталог `demo/`:
+For a quick local setup without your own domain, use the `demo/` directory:
 
 ```sh
 cd demo
 ./install-demo.sh
 ```
 
-Первая сборка образов занимает время (в образ входят все агенты).
+The first image build takes a while (the image contains all the agents).
 
-## Стиль
+## Style
 
-- shell — `#!/usr/bin/env bash`, `set -euo pipefail`, без интерактивных сюрпризов;
-- python — только стандартная библиотека, без новых зависимостей;
-- конфиги — переменные вместо хардкода доменов и паролей;
-- секреты — только через `.env`, в репозиторий не попадают.
+- shell — `#!/usr/bin/env bash` and `set -euo pipefail`, with no interactive surprises;
+- Python — standard library only, no new dependencies;
+- configuration — variables instead of hard-coded domains and passwords;
+- secrets — only in `.env`; never commit them.
 
 ## Pull request
 
-1. Ветка от `main`.
-2. Один логический change на PR.
-3. Обнови README, если меняется поведение или конфигурация.
-4. Проверь, что `docker compose config` проходит и `bash -n` чистый.
+1. Branch from `main`.
+2. One logical change per PR.
+3. Update `README.md` and `README.ru.md` when behavior or configuration changes.
+4. Verify that `docker compose config` passes and `bash -n` is clean.
 
-Сообщения коммитов — в императиве: `add dufs file manager`, `fix caddy healthcheck`.
+Commit messages use the imperative mood: `add dufs file manager`,
+`fix caddy healthcheck`.

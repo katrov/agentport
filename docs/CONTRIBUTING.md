@@ -1,16 +1,20 @@
 # Contributing
 
+**English** · [Русский](CONTRIBUTING.ru.md)
+
 ```sh
 pre-commit install
-make test                    # 28 unittest (sessions/git/power/projects + portal JS)
+make test                    # unittest (sessions/git/power/projects + portal JS)
 python3 -m unittest tests.test_portal_js -v
 ```
 
 - Python: ruff (`E,F,W,I,UP,B`), `tests/` (sessions/git/power/projects).
-- Shell: shellcheck, `bash -n`; общие хелперы — `scripts/lib/platform.sh`.
-- Портал: `portal/index.css`, `portal/index.js` — без inline JS/CSS.
+- Shell: shellcheck and `bash -n`; shared helpers live in `scripts/lib/platform.sh`.
+- Portal: no inline JS/CSS in `portal/index.css` / `portal/index.js`;
+  page scripts live in separate `.js` files.
 - CI: `.github/workflows/checks.yml` (ruff, JS, actionlint, hadolint, compose),
   `compat` (macOS), `images` (GHCR).
-- Коммиты: короткий императив, обновляй `CHANGELOG.md` и README при
-  пользовательских изменениях.
-- Доки: `docs/ARCHITECTURE.md`, `docs/TROUBLESHOOTING.md`.
+- Commits: short imperative summary; update `CHANGELOG.md` and both READMEs for
+  user-facing changes.
+- Docs: `README.md` / `README.ru.md`, `docs/ARCHITECTURE.md`,
+  `docs/TROUBLESHOOTING.md`, `docs/SECURITY.md`; the main README is in English.

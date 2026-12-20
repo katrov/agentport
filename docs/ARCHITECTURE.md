@@ -1,51 +1,58 @@
-# Архитектура agentport
+# agentport architecture
 
-Слои (снизу вверх):
+**English** · [Русский](ARCHITECTURE.ru.md)
 
-1. **Host-адаптер** — `scripts/lib/platform.sh`: Linux/WSL/macOS
-   (Docker Desktop), CA, hosts, sudo, open.
+Layers (bottom to top):
+
+1. **Host adapter** — `scripts/lib/platform.sh`: Linux/WSL/macOS (Docker Desktop),
+   CA, hosts, sudo and open.
 2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, cli-proxy, authelia,
-   shell, power, dsh, files, hermes, desktop, browser, browser-cdp и якорь
-   сети `agent-net`; volume'ы `agenthome`, `workspace`, `caddy_data`,
-   `desktop_home`, `browserhome`, `codehome` (старые `dshhome`/`hermeshome`
-   остаются для миграции), `tmuxrun`, `auditlog` (общий журнал действий
+   docker-proxy, shell, power, dsh, files, hermes, desktop, browser, browser-cdp and
+   the `agent-net` network anchor; volumes `agenthome`, `workspace`, `caddy_data`,
+   `desktop_home`, `browserhome`, `codehome` (legacy `dshhome`/`hermeshome` remain
+   for migration), `tmuxrun`, `auditlog` (shared action log for
    power/git/projects/sessions).
-3. **Вход** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
-   Сети: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
-   `net_auth` (internal), `net_power` (internal). Агентские контейнеры
-   подключаются к `agent-net` через `network_mode`, поэтому у них один
-   network namespace и один `localhost`.
-4. **Агентский под** — shell/ttyd/tmux, DSH, Hermes и VS Code используют один
-   образ `shell`/`shell-hermes` и один `agenthome`; shell/dsh/hermes/code
-   дополнительно делят PID namespace и сокет tmux (`tmuxrun`). Сервер,
-   запущенный на `localhost:<порт>` в любом инструменте, доступен остальным и
-   браузеру. Браузер и CDP-мост входят в сеть пода, но имеют отдельные
-   файловые системы; CDP агентам доступен на `127.0.0.1:9222`.
-5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/env.html`,
-   `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`, `/sessions.html`,
-   `/logs.html`, `/diagnostics.html`, `/backups.html`, `/services.html`,
-   `/notifications.html`, `/network.html`, `/docker.html`, `/ops.html`;
-   общий `app.css`. Обслуживание идёт через `power` API (`/api/power/*`),
-   сессии и Web Push — через `shell` API (`/api/sessions/*`, `/api/push/*`).
-   Общие проверки Origin/CSRF и запись аудита вынесены в `shared/agentport_http.py`.
-6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
-   CDP), DSH, Hermes, VS Code.
-7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`
-   (порт 8095, `/api/projects`), страница `/projects.html`.
-8. **Данные** — workspace (файлы), agenthome (SSH, сессии, tmux-resurrect,
-   конфиги CLI/DSH/Hermes), codehome (настройки VS Code).
+3. **Entry** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
+   Networks: `net_edge` (caddy + cli-proxy + agent-net), `net_front` (caddy +
+   files/desktop), `net_auth` (internal), `net_power` (internal). Agent containers
+   join `agent-net` via `network_mode`, so they share one network namespace and one
+   `localhost`.
+4. **Agent pod** — shell/ttyd/tmux, DSH, Hermes and VS Code use one image
+   (`shell`/`shell-hermes`) and one `agenthome`; shell/dsh/hermes/code additionally
+   share the PID namespace and tmux socket (`tmuxrun`). A server started on
+   `localhost:<port>` in any tool is reachable by the others and by the browser.
+   The browser and CDP bridge are on the pod network but have separate file systems;
+   agents reach CDP at `127.0.0.1:9222`.
+5. **Portal** — `/` workspace (sidebar and panels), `/controls.html`,
+   `/projects.html`, `/env.html`, `/status.html`, `/2fa.html`, `/clipboard.html`,
+   `/git.html`, `/sessions.html`, `/logs.html`, `/diagnostics.html`,
+   `/backups.html`, `/services.html`, `/notifications.html`, `/network.html`,
+   `/docker.html`, `/update.html`, `/interface.html`, `/ops.html`; shared `app.css`,
+   `theme.js`, `i18n.js`/`i18n-en.js`, and `ui.js` (including custom selects). Live
+   updates use SSE (`/api/power/events`, `/api/sessions/events`); maintenance goes
+   through the `power` API (`/api/power/*`), sessions and Web Push through the `shell`
+   API (`/api/sessions/*`, `/api/push/*`). Shared Origin/CSRF checks and audit writing
+   live in `shared/agentport_http.py`.
+6. **Agents** — CLI in shell, GUI (desktop/XFCE), a separate browser (Selkies + CDP),
+   DSH, Hermes and VS Code.
+7. **Projects** — `/workspace/projects/<slug>`, API `projects/api.py`
+   (port 8095, `/api/projects`), page `/projects.html`.
+8. **Data** — workspace (files), agenthome (SSH, sessions, tmux-resurrect,
+   CLI/DSH/Hermes configs) and codehome (VS Code settings).
 
-## Кроссплатформенность
+## Cross-platform
 
-- Linux — первый класс.
-- WSL2 — Linux-путь, Docker Desktop.
-- macOS — Docker Desktop; CA в Keychain, hosts и URL через адаптеры.
-  Linux-десктоп остаётся Linux-only; на macOS — нативные VS Code + SSH или
-  `code-server`.
+- Linux is first-class.
+- WSL2 uses the Linux path with Docker Desktop.
+- macOS uses Docker Desktop: the CA goes to Keychain, and hosts/URL edits go through
+  adapters. The Linux desktop remains Linux-only; on macOS use native VS Code plus SSH,
+  or `code-server` in the browser.
 
 ## Fail-safe
 
-- `restart: unless-stopped`, healthchecks, `make doctor`.
-- Портал: `302`/`200` smoke, ttyd `Connection closed` вместо голого shell.
-- Обновление защищает живые tmux-сессии (`FORCE=1` для пересоздания);
-  `scripts/pod-sync.sh` переподключает под к пересозданному якорю.
+- `restart: unless-stopped`, healthchecks and `make doctor`.
+- Portal: `302`/`200` smoke checks; ttyd shows `Connection closed` instead of a bare shell.
+- Updates preserve live tmux sessions (`FORCE=1` forces recreation); `scripts/pod-sync.sh`
+  reconnects the pod to a recreated anchor.
+- `update.sh` makes a backup and rolls back if the health check fails; the
+  `scripts/update-health.sh` helper is not part of compose and survives pod recreation.

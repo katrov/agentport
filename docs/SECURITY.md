@@ -1,141 +1,144 @@
 # Security
 
-## Контейнеры и Docker
+**English** · [Русский](SECURITY.ru.md)
 
-- **Docker socket** смонтирован только в `docker-proxy` (`tecnativa/docker-socket-proxy`).
-  `power` ходит в Docker по TCP через прокси; raw `docker.sock` в power и в
-  агентских контейнерах отсутствует.
-- **power**: `no-new-privileges`, `cap_drop: ALL`, API закрыт Authelia и находится
-  только в internal-сети `net_power`. Allowlist прокси: `CONTAINERS`, `POST`,
-  `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, а также `BUILD`/`SYSTEM`
-  для оценки и очистки build cache и `/system/df` на странице Docker; `EXEC`,
-  `SWARM`, `EVENTS`, `AUTH`, `SECRETS`, `CONFIG`, `NODES`, `SERVICES`, `TASKS`,
-  `PLUGINS` выключены.
-- **Остаточный риск power**: env apply и `backup.sh` требуют создавать контейнеры,
-  поэтому `POST`, `CONTAINERS`, `BUILD` и `SYSTEM` включены. При RCE в power
-  можно использовать разрешённые Docker-операции (включая создание контейнеров
-  и очистку образов/build cache/томов). Это осознанный
-  компромисс ради сценариев обновления env/бэкапов; полная изоляция требует
-  отдельного ограниченного helper'а. Не выставляй API power наружу иначе как
-  через Caddy+Authelia.
-- **Обновление по кнопке**: `POST /api/power/update` создаёт одноразовый
-  helper-контейнер из образа `power` с каталогом репозитория (rw) и
-  `/var/run/docker.sock`, чтобы выполнить `backup.sh`, `git pull`, `update.sh`
-  и health-check (при ошибке — откат кода/конфигов/образов); без этого power не
-  может пересоздать сам себя. Helper живёт вне compose, удаляется автоматически
-  и доступен только через API power с CSRF/Origin. Это расширяет
-  поверхность атаки power до root-equivalent на хосте; включай только если
-  принимаешь риск (см. README → «Обновление по кнопке»).
-- **Маунты power**: корень репозитория смонтирован rw (нужен для атомарной записи
-  `.env`/`.env.global`), но код, скрипты, конфиги-шаблоны и документация
-  перекрыты read-only маунтами (`scripts/`, `sessions/`, `git/`, `projects/`,
-  `power/`, `compose.yaml`, `entrypoint.sh`, `backup.sh`, `Caddyfile`,
-  `Dockerfile` и т.д.). Запись остаётся для `.env`, `.env.global`,
-  `.env-apply.log`, `tools.conf`, `authelia/`, `portal/` и `backups/`.
-- **caddy**: `cap_drop: ALL` + `NET_BIND_SERVICE`, `no-new-privileges`.
-- **shell**: без Docker socket; агенты — в tmux-сессиях;
-  `?arg` ограничен белым списком (`agent-launcher`). `no-new-privileges` включён.
-- **Агентский под**: shell, DSH, Hermes и VS Code работают от root в одном
-  образе и делят `agenthome`, network namespace, PID namespace и tmux. Это одна
-  доверительная зона: агент одного инструмента может видеть и завершать
-  процессы другого, читать общие логины и ходить на localhost-порты остальных.
-  VS Code больше не non-root и не имеет `cap_drop` — ему нужен общий HOME и
-  доступ к workspace; его данные лежат в `codehome`, но терминал работает от root.
-- **no-new-privileges** включён также для `auth-proxy`, `desktop`, `browser`,
+## Containers and Docker
+
+- The **Docker socket** is mounted only in `docker-proxy` (`tecnativa/docker-socket-proxy`).
+  `power` reaches Docker over TCP through the proxy; raw `docker.sock` is absent from
+  both `power` and agent containers.
+- **power**: `no-new-privileges`, `cap_drop: ALL`, API protected by Authelia and
+  reachable only on the internal `net_power` network. Proxy allowlist: `CONTAINERS`,
+  `POST`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, plus `BUILD`/`SYSTEM`
+  for build-cache assessment/cleanup and `/system/df` on the Docker page; `EXEC`,
+  `SWARM`, `EVENTS`, `AUTH`, `SECRETS`, `CONFIG`, `NODES`, `SERVICES`, `TASKS` and
+  `PLUGINS` are disabled.
+- **Residual risk in power**: env apply and `backup.sh` need to create containers,
+  so `POST`, `CONTAINERS`, `BUILD` and `SYSTEM` are enabled. With RCE in `power`, an
+  attacker can use the permitted Docker operations (including creating containers and
+  cleaning images/build cache/volumes). This is a deliberate compromise for env/backup
+  update workflows; complete isolation would require a separate restricted helper.
+  Never expose the power API except through Caddy + Authelia.
+- **Update via button**: `POST /api/power/update` creates a one-off helper container
+  from the `power` image with the repository directory mounted read-write and
+  `/var/run/docker.sock`, so it can run `backup.sh`, `git pull`, `update.sh` and the
+  health check (rolling back code/configs/images on failure). Without it, `power`
+  cannot recreate itself. The helper lives outside compose, is removed automatically
+  and is reachable only through the power API with CSRF/Origin checks. This expands
+  power's attack surface to root-equivalent on the host; enable it only if you accept
+  the risk (see README → "Update via button").
+- **power mounts**: the repository root is mounted read-write (needed for atomic
+  writes of `.env`/`.env.global`), but code, scripts, config templates and documentation
+  are overmounted read-only (`scripts/`, `sessions/`, `git/`, `projects/`, `power/`,
+  `compose.yaml`, `entrypoint.sh`, `backup.sh`, `Caddyfile`, `Dockerfile`, etc.).
+  Writes remain possible for `.env`, `.env.global`, `.env-apply.log`, `tools.conf`,
+  `authelia/`, `portal/` and `backups/`.
+- **caddy**: `cap_drop: ALL` plus `NET_BIND_SERVICE`, `no-new-privileges`.
+- **shell**: no Docker socket; agents run in tmux sessions; `?arg` is restricted to
+  the whitelist (`agent-launcher`). `no-new-privileges` is enabled.
+- **Agent pod**: shell, DSH, Hermes and VS Code run as root from one image and share
+  `agenthome`, the network namespace, the PID namespace and tmux. This is one trust
+  zone: an agent in one tool can see and terminate processes of another, read shared
+  logins and reach the other tools' localhost ports. VS Code is no longer non-root and
+  has no `cap_drop` because it needs the shared HOME and workspace access; its data
+  lives in `codehome`, while its terminal runs as root.
+- **`no-new-privileges`** is also enabled for `auth-proxy`, `desktop`, `browser`,
   `hermes`, `dsh`, `code`, `browser-cdp`, `cli-proxy`, `authelia`, `agent-net`,
-  `files` и `power`.
-- **Секреты**: `.env` в `.gitignore` и с правами `600` (install/migrate/env apply);
-  env-редактор маскирует поля; Authorization Key GigaChat — password-поле;
-  `tools.conf` локальный и игнорируется.
-- **Глобальные env-переменные**: `.env.global` с правами `600`, в `.gitignore`
-  и бэкапах; подключаются через `env_file` к контейнерам приложений и CLI,
-  значения видны в `docker inspect`.
-- **CA**: локальный Caddy CA ставится в system/NSS/Keychain/Root store; `caddy-root.crt`
-  в `.gitignore`.
-- **Заголовки**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; для CLI/DSH
-  `X-Frame-Options`/CSP снимаются ради iframe. В Caddy `Remote-User`,
-  `Remote-Groups`, `Remote-Name`, `Remote-Email` удаляются из входящего запроса
-  до `forward_auth`, затем Caddy копирует их из ответа Authelia.
-- **API-запросы**: мутирующие endpoint'ы требуют `X-Agentport: 1` и, если браузер
-  прислал `Origin`/`Sec-Fetch-Site`, проверяют same-origin. Проверка добавлена
-  во все API (`power`, `sessions`, `git`, `projects`).
-- **SSH**: ключ хранится в volume `agenthome` и раздаётся всем агентским
-  контейнерам и приложениям (`shell`, `dsh`, `hermes`, VS Code, GUI, браузер)
-  через общий volume `sshkeys`; `ssh/authorized_keys` не коммитится.
-- **API-лимиты**: тела запросов ограничены на Caddy (25MB); env apply пишет `600`.
-- **Бэкапы**: `umask 077`, каталоги 700, архивы 600; `.env` внутри config-архива.
-  Шифрование доступно в CLI при заданном `BACKUP_PASSPHRASE`; UI-бэкап запускает
-  `backup.sh` без шифрования (осознанно). Каталог `backups/` содержит секреты.
-  `backup.sh` пишет `SHA256SUMS`, `restore.sh` проверяет суммы до восстановления.
-- **Аудит**: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
-  `/var/log/agentport/audit.log`; каталог смонтирован из named volume `auditlog`
-  в power и shell, поэтому лог переживает пересоздание контейнеров. Для
-  долговременного хранения его всё равно стоит забирать наружу.
+  `files` and `power`.
+- **Secrets**: `.env` is gitignored and mode `600` (install/migrate/env apply); the
+  env editor masks fields; the GigaChat Authorization Key is a password field;
+  `tools.conf` is local and gitignored.
+- **Global env variables**: `.env.global` is mode `600`, gitignored and included in
+  backups; it is loaded via `env_file` into application containers and the CLI, and
+  values are visible in `docker inspect`.
+- **CA**: the local Caddy CA is installed into the system/NSS/Keychain/Root store;
+  `caddy-root.crt` is gitignored.
+- **Headers**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; for CLI/DSH,
+  `X-Frame-Options`/CSP are removed to allow iframes. In Caddy, `Remote-User`,
+  `Remote-Groups`, `Remote-Name` and `Remote-Email` are stripped from incoming
+  requests before `forward_auth`, then copied back from Authelia's response.
+- **API requests**: mutating endpoints require `X-Agentport: 1` and, when the browser
+  sends `Origin`/`Sec-Fetch-Site`, verify same-origin. The check is applied to all
+  APIs (`power`, `sessions`, `git`, `projects`).
+- **SSH**: the key lives in volume `agenthome` and is shared with all agent containers
+  and applications (`shell`, `dsh`, `hermes`, VS Code, GUI, browser) through the shared
+  `sshkeys` volume; `ssh/authorized_keys` is not committed.
+- **API limits**: request bodies are limited at Caddy (1 GB); env apply writes `600`.
+- **Backups**: `umask 077`, directories `700`, archives `600`; `.env` is inside the
+  config archive. Encryption is available from the CLI when `BACKUP_PASSPHRASE` is
+  set; UI backups run `backup.sh` without encryption (deliberately). The `backups/`
+  directory contains secrets. `backup.sh` writes `SHA256SUMS`, and `restore.sh`
+  verifies checksums before restoring.
+- **Audit**: `power`/`git`/`projects`/`sessions` write `user=… action=…` to
+  `/var/log/agentport/audit.log`; the directory is mounted from the named volume
+  `auditlog` in power and shell, so the log survives container recreation. For
+  long-term retention, ship it off the host.
 
-## Supply chain и CI
+## Supply chain and CI
 
-- Версии CLI-агентов (`@anthropic-ai/claude-code`, `@openai/codex`,
+- CLI agent versions (`@anthropic-ai/claude-code`, `@openai/codex`,
   `@qwen-code/qwen-code`, `@deepseek-ai/dsh`, `@moonshot-ai/kimi-code`,
-  `opencode-ai`) и `web-push` закреплены; `ttyd` проверяется по SHA256;
-  tmux-плагины — по тегам. Обновление — отдельным PR, а не случайным `latest`.
-- Базовые образы и upstream-образы закреплены digest'ами; Dependabot ведёт
-  `github-actions`, `pip` (`requirements-ci.txt`), `npm` (`tests/e2e`),
-  `docker` (Dockerfile'ы) и `docker-compose` (`compose.yaml`).
-- `tests/e2e` использует `package-lock.json` и `npm ci`; CI-инструменты
-  (`ruff`, `mypy`, `coverage`, `actionlint`, `hadolint`, `gitleaks`) закреплены
-  по версиям.
-- CI: ruff, mypy, coverage-гейт, тесты, shellcheck, actionlint, hadolint, compose
-  config, Dockerfile check, secret-scan gitleaks; security workflow запускает Trivy для репозитория,
-  upstream-образов и собранных образов с отправкой SARIF в GitHub Security.
-- Остаточное: openvscode-server, ble.sh, glab и Cursor скачиваются без
-  checksum; у Cursor версия закреплена, у Devin/Antigravity используются
-  upstream-установщики latest. Эти артефакты стоит проверять при обновлении
-  образа и по возможности перевести на checksum/фиксированные версии.
+  `opencode-ai`) and `web-push` are pinned; `ttyd` is verified by SHA256;
+  tmux plugins are pinned by tag. Updates are separate PRs, not random `latest` pulls.
+- Base and upstream images are pinned by digest; Dependabot manages
+  `github-actions`, `pip` (`requirements-ci.txt`), `npm` (`tests/e2e`), `docker`
+  (Dockerfiles) and `docker-compose` (`compose.yaml`).
+- `tests/e2e` uses `package-lock.json` and `npm ci`; CI tools (`ruff`, `mypy`,
+  `coverage`, `actionlint`, `hadolint`, `gitleaks`) are pinned by version.
+- CI: ruff, mypy, coverage gate, tests, shellcheck, actionlint, hadolint, compose
+  config, Dockerfile check and gitleaks secret scanning; the security workflow runs
+  Trivy for the repository, upstream images and built images, uploading SARIF to
+  GitHub Security.
+- Residual risk: openvscode-server, ble.sh, glab and Cursor are downloaded without
+  checksums; Cursor's version is pinned, while Devin/Antigravity use upstream `latest`
+  installers. Review these artifacts on image updates and move them to checksums/fixed
+  versions where possible.
 
-## Сеть и изоляция
+## Network and isolation
 
-- `net_edge` — caddy + cli-proxy + якорь `agent-net`; `net_front` — caddy + files/desktop;
+- `net_edge` — caddy + cli-proxy + the `agent-net` anchor; `net_front` — caddy + files/desktop;
   `net_auth` (internal) — caddy + auth-proxy + authelia; `net_power` (internal) —
-  caddy + power + docker-proxy. Агенты не видят Authelia/files/desktop/power напрямую.
-- **Общий localhost**: shell, DSH, Hermes, VS Code, браузер и CDP-мост
-  подключаются к `agent-net` через `network_mode`. Это даёт им один localhost
-  (dev-серверы видны браузеру и всем агентам), но и означает, что процессы
-  пода видят порты друг друга, а веб-страницы в браузере могут обращаться к
-  внутренним портам DSH/Hermes/VS Code и dev-серверов без Authelia. Не
-  размещай в поде сервисы, которые нельзя показывать браузеру.
-- CDP браузера: Chromium слушает `127.0.0.1:9222` в общем network namespace;
-  агенты и VS Code ходят туда напрямую. nginx-мост `browser-cdp` публикует
-  `:9223` в том же namespace для desktop/Caddy и переписывает Host/WebSocket.
-  Порты не публикуются на хост, но собственной аутентификации у CDP нет.
-- VS Code работает root + без токена входа (доступ даёт Authelia/Caddy) и в
-  общем namespace пода; `no-new-privileges` сохранён, `cap_drop` снят, чтобы
-  root мог писать в `codehome` и общий HOME.
-- `authelia`/`files` — `no-new-privileges` (files ещё `cap_drop: ALL`); caddy
-  ждёт `service_healthy` для authelia/auth-proxy/shell.
+  caddy + power + docker-proxy. Agents cannot reach Authelia/files/desktop/power directly.
+- **Shared localhost**: shell, DSH, Hermes, VS Code, the browser and the CDP bridge join
+  `agent-net` via `network_mode`. This gives them one localhost (dev servers are visible
+  to the browser and all agents), but it also means pod processes can see each other's
+  ports, and web pages in the browser can reach internal DSH/Hermes/VS Code and dev-server
+  ports without Authelia. Do not run services in the pod that must not be visible to the
+  browser.
+- Browser CDP: Chromium listens on `127.0.0.1:9222` in the shared network namespace;
+  agents and VS Code connect directly. The `browser-cdp` nginx bridge exposes `:9223` in
+  the same namespace for desktop/Caddy and rewrites Host/WebSocket. Ports are not
+  published on the host, but CDP has no authentication of its own.
+- VS Code runs as root without a login token (access is enforced by Authelia/Caddy) and
+  in the shared pod namespace; `no-new-privileges` stays enabled, `cap_drop` is removed
+  so root can write to `codehome` and the shared HOME.
+- `authelia`/`files` use `no-new-privileges` (files also `cap_drop: ALL`); caddy waits
+  for `service_healthy` on authelia/auth-proxy/shell.
 
-## Проекты
+## Projects
 
-- `projects/api.py` (shell, порт 8095, `/api/projects`) — список/создание/клон/удаление.
-- Клон использует git-креды shell (SSH/`gh`/`glab`); URL только `git@`/`https://`/`ssh://`.
-- slug — `[a-z0-9.-]`, до 40 символов; путь не выходит за `/workspace/projects`.
-- Удаление проекта необратимо (каталог целиком); кнопка с подтверждением.
-- Любая папка в `/workspace/projects` считается проектом.
+- `projects/api.py` (shell, port 8095, `/api/projects`) — list/create/clone/delete.
+- Cloning uses the shell's git credentials (SSH/`gh`/`glab`); URLs are limited to
+  `git@`/`https://`/`ssh://`.
+- The slug is `[a-z0-9.-]`, up to 40 characters; paths never leave `/workspace/projects`.
+- Deleting a project is irreversible (the whole directory is removed); the button asks
+  for confirmation.
+- Any folder under `/workspace/projects` is treated as a project.
 
-## CSRF, аудит, cookies
+## CSRF, audit and cookies
 
-- Мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
-  требуют `X-Agentport: 1`; без него — 403. Кросс-сайтовый form/script такой
-  заголовок не поставит. При наличии `Origin` API проверяет same-origin и
-  `Sec-Fetch-Site`.
-- Аудит: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
-  `/var/log/agentport/audit.log` (пользователь — `Remote-User` от Caddy);
-  общий писатель — `shared/agentport_http.py`, файл лежит в volume `auditlog`.
-- Authelia cookie: `same_site: lax`; сессия 1h, inactivity 5m — в
+- Mutating APIs (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+  require `X-Agentport: 1`; without it they return 403. A cross-site form/script cannot
+  set that header. When present, the API also validates same-origin and `Sec-Fetch-Site`.
+- Audit: `power`/`git`/`projects`/`sessions` write `user=… action=…` to
+  `/var/log/agentport/audit.log` (`user` is the `Remote-User` from Caddy); the shared
+  writer is `shared/agentport_http.py`, and the file is stored in volume `auditlog`.
+- Authelia cookie: `same_site: lax`; session 1h, inactivity 5m — in
   `authelia/configuration.yml.tpl`.
 
-## Лимиты
+## Limits
 
-- Rate limit: 60 запросов/мин (`power`, `git`, `projects`), 300/мин (`sessions`),
-  ключ — `Remote-User` или IP; превышение — 429.
-- HTTP-таймаут обработчика — 15s (медленные клиенты не держат потоки).
-- Таймауты операций: Docker 30s, git clone 600s, tmux 15s.
+- Rate limits: 60 requests/min (`power`, `git`, `projects`), 300/min (`sessions`), keyed
+  by `Remote-User` or IP; exceeding the limit returns 429.
+- Handler HTTP timeout: 15s (slow clients do not hold threads).
+- Operation timeouts: Docker 30s, git clone 600s, tmux 15s.

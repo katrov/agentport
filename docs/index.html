@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>agentport — рабочее место для AI-агентов</title>
-<meta name="description" content="Self-hosted браузерное рабочее место для AI-агентов: Claude Code, Codex, Kimi, GUI, VS Code, DSH/Hermes и один вход по TOTP.">
+<title>agentport — a browser workspace for AI agents</title>
+<meta name="description" content="Self-hosted browser workspace for AI agents: Claude Code, Codex, Kimi, a GUI, VS Code, DSH/Hermes and single sign-on with TOTP.">
 <meta name="theme-color" content="#26262b">
 <link rel="icon" href="assets/logo.png">
 <style>
@@ -275,84 +275,86 @@
   <header class="hero">
     <img class="logo" src="assets/logo.png" width="64" height="64" alt="">
     <h1>agentport</h1>
-    <p class="tagline">Рабочее место для AI-агентов в браузере</p>
+    <p class="tagline">A browser workspace for AI agents</p>
     <p class="sub">
-      Self-hosted: CLI-агенты, GUI с Chromium, VS Code в браузере, веб-интерфейсы
-      DSH/Hermes и один вход с 2FA. Workspace с сайдбаром и до 4 панелей, страница
-      «Управление», статусы агентов, PWA/Web Push и правка <code>.env</code> из интерфейса.
+      Self-hosted: CLI agents, a GUI with Chromium, VS Code in the browser, DSH/Hermes
+      web interfaces and single sign-on with 2FA. A workspace with a sidebar and up to
+      4 panels, a Management page, agent statuses, PWA/Web Push and a <code>.env</code>
+      editor in the UI.
     </p>
     <div class="actions">
       <a class="btn btn--primary" href="https://github.com/katrov/agentport">GitHub</a>
-      <a class="btn" href="https://github.com/katrov/agentport#readme">Документация</a>
+      <a class="btn" href="https://github.com/katrov/agentport/blob/main/README.md">Documentation</a>
+      <a class="btn" href="index.ru.html">Русский</a>
     </div>
   </header>
 
-  <img class="shot" src="screenshots/workspace-management.webp" alt="Портал agentport: workspace, страница «Управление» и терминал Claude Code">
+  <img class="shot" src="screenshots/workspace-management.webp" alt="agentport portal: workspace, Management page and Claude Code terminal">
 
   <section class="mode">
     <div class="mode__copy">
       <span class="mode__eyebrow">workspace</span>
-      <h2>Всё в одном окне</h2>
+      <h2>Everything in one window</h2>
       <p>
-        Слева — все агенты и приложения, справа — до 4 панелей с инструментами.
-        Каждая панель занимает всю свою зону, переключение не перезагружает терминал.
-        Служебные действия — в «Управлении»: уведомления, PWA, буфер, статус,
-        логи, окружение, 2FA, Git/SSH и выход.
+        All agents and applications on the left, up to 4 tool panels on the right.
+        Each panel occupies its own zone and switching does not reload the terminal.
+        Management actions live on the Management page: notifications, PWA, clipboard,
+        status, logs, environment, 2FA, Git/SSH and sign-out.
       </p>
       <ul>
-        <li> сайдбар сворачивается до иконок и прячется за узкую полоску; </li>
-        <li> статусы, «Выключить/Включить», «Вывод» и «Файл» — в шапке панели; </li>
-        <li> до 4 инструментов одновременно, раскладки 1/2/3/4; </li>
+        <li> the sidebar collapses to icons and then to a narrow strip; </li>
+        <li> status, power, output and file buttons are in the panel header; </li>
+        <li> up to 4 tools at once, layouts 1/2/3/4; </li>
       </ul>
-      <a class="btn btn--primary" href="https://github.com/katrov/agentport#портал-и-страницы">Как включить</a>
+      <a class="btn btn--primary" href="https://github.com/katrov/agentport/blob/main/README.md#portal-and-pages">How to enable</a>
     </div>
-    <img class="mode__shot" src="screenshots/workspace-4-panes.png" alt="agentport в режиме workspace: сайдбар и четыре панели с инструментами">
+    <img class="mode__shot" src="screenshots/workspace-4-panes.png" alt="agentport workspace: sidebar and four tool panels">
   </section>
 
 
   <section class="features">
     <div class="card">
-      <h3>CLI-агенты</h3>
-      <p>Claude Code, Codex, Kimi, OpenCode, DSH, Hermes и другие — каждый в своей tmux-сессии; логины и tmux общие.</p>
+      <h3>CLI agents</h3>
+      <p>Claude Code, Codex, Kimi, OpenCode, DSH, Hermes and more — each in its own tmux session; logins and tmux are shared.</p>
     </div>
     <div class="card">
-      <h3>GUI и VS Code</h3>
-      <p>XFCE-рабочий стол с Chromium, отдельный общий браузер и VS Code в браузере; dev-серверы на <code>localhost</code> видны всем.</p>
+      <h3>GUI and VS Code</h3>
+      <p>XFCE desktop with Chromium, a separate shared browser and VS Code in the browser; dev servers on <code>localhost</code> are visible to all agents.</p>
     </div>
     <div class="card">
-      <h3>Один вход</h3>
-      <p>Authelia и 2FA (TOTP) на все поддомены. Docker-сокет изолирован от агентов.</p>
+      <h3>Single sign-on</h3>
+      <p>Authelia and 2FA (TOTP) for all subdomains. The Docker socket is isolated from agents.</p>
     </div>
     <div class="card">
-      <h3>Управление</h3>
-      <p>Уведомления, PWA, буфер, статус сервера, логи контейнеров, окружение, 2FA, Git/SSH и выход — на одной странице.</p>
+      <h3>Management</h3>
+      <p>Notifications, PWA, clipboard, server status, container logs, environment, 2FA, Git/SSH and sign-out — all on one page.</p>
     </div>
     <div class="card">
-      <h3>Статусы</h3>
-      <p>«Работает / ждёт / готово» в workspace; страница всех сессий с превью вывода.</p>
+      <h3>Statuses</h3>
+      <p>Working / waiting / ready in the workspace; a sessions page with output previews.</p>
     </div>
     <div class="card">
-      <h3>PWA и уведомления</h3>
-      <p>Установка на телефон, бейдж с числом ждущих и Web Push даже с закрытой вкладкой.</p>
+      <h3>PWA and notifications</h3>
+      <p>Install on a phone, an app badge with the waiting count, and Web Push even when the tab is closed.</p>
     </div>
     <div class="card">
-      <h3>Восстановление и Git</h3>
-      <p>tmux-resurrect + resume-команды после рестарта; SSH-ключ и вход в GitHub/GitLab CLI.</p>
+      <h3>Recovery and Git</h3>
+      <p>tmux-resurrect and resume commands after restart; an SSH key and GitHub/GitLab CLI sign-in.</p>
     </div>
     <div class="card">
-      <h3>2FA и Google Authenticator</h3>
-      <p>TOTP с QR/Secret по шагам, гайд <code>/2fa.html</code>; 2FA можно выключить при установке.</p>
+      <h3>2FA and Google Authenticator</h3>
+      <p>Step-by-step TOTP with QR/secret and the <code>/2fa.html</code> guide; 2FA can be disabled at install time.</p>
     </div>
     <div class="card">
-      <h3>Переменные в UI</h3>
-      <p>Страница <code>/env.html</code>: правка <code>.env</code> и произвольных глобальных переменных <code>.env.global</code> с перегенерацией конфигов и пересозданием сервисов.</p>
+      <h3>Variables in the UI</h3>
+      <p>The <code>/env.html</code> page: edit <code>.env</code> and arbitrary global variables in <code>.env.global</code>, with config regeneration and service recreation.</p>
     </div>
   </section>
 
   <section class="quick">
-    <h2>Быстрый старт</h2>
+    <h2>Quick start</h2>
     <div class="code">
-      <button class="copy" type="button" id="copy">Скопировать</button>
+      <button class="copy" type="button" id="copy">Copy</button>
       <pre id="cmd"><code>git clone https://github.com/katrov/agentport.git
 cd agentport
 ./start.sh</code></pre>
@@ -361,7 +363,7 @@ cd agentport
 
   <footer>
     <span>MIT © 2026 · <a href="https://katrov.dev/">katrov.dev</a></span>
-    <span><a href="https://github.com/katrov/agentport/releases">Релизы</a> · <a href="https://github.com/katrov/agentport/issues">Issues</a></span>
+    <span><a href="https://github.com/katrov/agentport/releases">Releases</a> · <a href="https://github.com/katrov/agentport/issues">Issues</a></span>
   </footer>
 </main>
 <script>
@@ -370,16 +372,16 @@ cd agentport
     const text = document.getElementById("cmd").innerText;
     try {
       await navigator.clipboard.writeText(text);
-      copy.textContent = "Готово";
+      copy.textContent = "Done";
     } catch {
       const range = document.createRange();
       range.selectNodeContents(document.getElementById("cmd"));
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
-      copy.textContent = "Выделено";
+      copy.textContent = "Selected";
     }
-    setTimeout(() => { copy.textContent = "Скопировать"; }, 1800);
+    setTimeout(() => { copy.textContent = "Copy"; }, 1800);
   });
 </script>
 </body>

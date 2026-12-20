@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Документация: основной README теперь на английском (`README.md`), русская
+  версия — `README.ru.md`; переключатель языков в README, SECURITY,
+  CONTRIBUTING, CODE_OF_CONDUCT и docs/*, включая `docs/index.html`. По ревью
+  актуализированы Docker-allowlist (`BUILD`/`SYSTEM`), лимит Caddy 1 ГБ,
+  архитектура, contributing, troubleshooting и описание текущих UI-возможностей.
 - Навигация: кнопка «Назад» на внутренних страницах использует referrer и
   не вызывает history.back() внутри iframe; после перезагрузки панели она
   возвращает в «Управление», не уводя родительский workspace.

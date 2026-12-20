@@ -1,234 +1,227 @@
 # agentport
 
+**English** · [Русский](README.ru.md)
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![checks](https://github.com/katrov/agentport/actions/workflows/checks.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/checks.yml)
 [![images](https://github.com/katrov/agentport/actions/workflows/images.yml/badge.svg)](https://github.com/katrov/agentport/actions/workflows/images.yml)
 [![release](https://img.shields.io/github/v/release/katrov/agentport)](https://github.com/katrov/agentport/releases)
 [![landing](https://img.shields.io/badge/landing-katrov.github.io%2Fagentport-93c84f)](https://katrov.github.io/agentport/)
 
-Self-hosted браузерное рабочее место для AI-агентов: один домен, вход с 2FA (TOTP),
-портал инструментов, терминалы с root внутри контейнера, GUI-приложения и веб-интерфейсы агентов.
+Self-hosted browser-based workstation for AI agents: one domain, login with 2FA (TOTP),
+tool portal, terminals with root inside the container, GUI applications and agent web interfaces.
 
-![Портал agentport: workspace, страница «Управление» и терминал Claude Code](docs/screenshots/workspace-management.webp)
+![agentport: workspace, "Manage" page and Claude Code terminal](docs/screenshots/workspace-management.webp)
 
-## Что умеет
+## Features
 
-- **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux 3.8 с большим scrollback, синхронизированным выводом (без мерцания TUI) и тёмной темой ttyd.
-- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
-- **Общее окружение** — shell, DSH, Hermes и VS Code работают в одном образе и делят `HOME`, `/workspace`, tmux, PID namespace и `localhost`: логин в CLI, запущенный в одном инструменте, виден остальным, а dev-сервер на `localhost` открывается в браузере и доступен всем агентам.
-- **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium, по умолчанию 1280×800 и русской локалью; отдельный браузер открывается single-app сеансом Selkies без рабочего стола.
-- **Общий браузер** — отдельный Chromium без рабочего стола; агенты управляют им по CDP, а `open-url` и `xdg-open` открывают в нём ссылки.
-- **Веб-интерфейсы** — DeepSeek Harness и Hermes Desktop (Hermes — опционально, `HERMES=1`), каждый за своим шлюзом входа; DSH и Hermes работают в общем окружении агентов (Hermes по умолчанию использует `/workspace`).
-- **VS Code в браузере** — OpenVSCode Server на `code.DOMAIN`, установлен в тот же образ: его терминал видит все CLI-агенты, tmux-сессии, логины и `localhost`, а `/workspace` общий.
-- **Файлы** — dufs поверх того же `/workspace`, что видят агенты: загрузка, скачивание, удаление.
-- **Один вход** — Authelia с паролем и TOTP на все поддомены.
-- **Портал** — workspace с сайдбаром и до 4 панелей, статусы сервисов и агентов,
-  кнопки-иконки «Выключить/Включить», «Вывод» и загрузка файла в шапке панели
-  (подписи — в tooltip), сортировка терминалов и приложений перетаскиванием,
-  двухступенчатое сворачивание сайдбара кнопкой в шапке: до иконок, затем до
-  узкой полоски с панелью инструментов при наведении; в свёрнутом сайдбаре
-  запущенные сессии открываются всплывающим списком по наведению (на тач —
-  по тапу); скрыть неиспользуемые инструменты можно в «Управление →
-  Настройки интерфейса» (хранится в браузере); служебные действия — на
-  странице «Управление».
-- **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного и вход в GitHub / GitLab CLI по device-code.
-- **Статусы агентов** — «работает / ждёт / готово» в workspace, браузерное уведомление, когда агент ждёт ответа (Claude — хуки, Codex — notify; для остальных — последняя активность).
-- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
-- **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
-- **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
-- **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`,
-  а также произвольные глобальные переменные в `.env.global` для приложений и CLI;
-  сохранение сразу перегенерирует конфиги и пересоздаёт сервисы.
-- **Статус сервера** — диск, память, load, uptime и состояние сервисов: `/status.html` + `/api/sys` + `/api/power/status`.
-- **Логи контейнеров** — `/logs.html`: выбор контейнера, поиск с подсветкой, фильтр по времени, слежение (auto-refresh), пауза и скачивание логов (`/api/power/containers`, `/api/power/logs`).
-- **Обслуживание в «Управлении»** — диагностика (`/diagnostics.html`), бэкапы
-  (`/backups.html`), сервисы и питание (`/services.html`), уведомления и тест
-  Web Push (`/notifications.html`), сеть/сертификаты/VPN (`/network.html`),
-  Docker и диск: очистка dangling/неиспользуемых образов и build cache,
-  удаление выбранных неиспользуемых томов, список контейнеров проекта и удаление
-  остановленных/осиротевших контейнеров (`/docker.html`), быстрые операции
-  (`/ops.html`: восстановление сессий, перезапуск Caddy/shell). API — под
-  `/api/power/*`; хост-проверки (CA/hosts/порты) остаются в `./scripts/doctor.sh`.
-- **Глобальные npm-пакеты** — мастер установки ставит `revdeck` и
-  `@alibaba-group/open-code-review` (плюс любые дополнительные) глобально в образ
-  shell — доступны агентам и терминалу (`npm_packages=` в `tools.conf`).
-- **Экономия памяти** — остановка `desktop`/`browser`/`dsh`/`hermes` по расписанию и вручную.
-- **Живые обновления** — статусы workspace, сервисы, бэкапы, обновление и страница статуса получают изменения по SSE (`/api/power/events?stream=...`, `/api/sessions/events`), без клиентского polling; для старых браузеров остаётся fallback.
-- **Язык интерфейса** — русский/английский; переключатель в «Управлении» и «Настройках интерфейса», выбор хранится в браузере и синхронизируется между вкладками и панелями.
-- **Оформление и доступность** — тема «тёмная / светлая / как в системе» в «Настройках интерфейса» (распространяется и на сайдбар), быстрый переход `Ctrl+K`, закрытие модалок `Esc`, focus-trap, `focus-visible`, `prefers-reduced-motion` и адаптивные таблицы на мобильных.
-- **Эксплуатация** — healthchecks, лимиты, ротация логов, бэкап/восстановление, обновление с защитой сессий.
+- **Improved shell** — ble.sh (syntax highlighting and completion), shared 100k-line history, fzf (Ctrl-R history, Ctrl-T files, Alt-C cd), bash-completion, git-prompt and handy aliases; tmux 3.8 with large scrollback, synchronized output (no TUI flicker) and a dark ttyd theme.
+- **CLI agents in the browser** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM and a plain shell. Each runs in its own tmux session and survives closing the tab.
+- **Shared environment** — shell, DSH, Hermes and VS Code run in the same image and share `HOME`, `/workspace`, tmux, the PID namespace and `localhost`: a CLI login started in one tool is visible to the others, and a dev server on `localhost` opens in the browser and is reachable by all agents.
+- **GUI applications** — a remote XFCE desktop (Selkies) with Chromium, 1280×800 and Russian locale by default; the separate browser opens as a single-app Selkies session without a desktop.
+- **Shared browser** — a separate Chromium without a desktop; agents control it over CDP, and `open-url` / `xdg-open` open links in it.
+- **Web interfaces** — DeepSeek Harness and Hermes Desktop (Hermes is optional, `HERMES=1`), each behind its own sign-in gateway; DSH and Hermes share the agent environment (Hermes uses `/workspace` by default).
+- **VS Code in the browser** — OpenVSCode Server at `code.DOMAIN`, installed in the same image: its terminal sees all CLI agents, tmux sessions, logins and `localhost`, and `/workspace` is shared.
+- **Files** — dufs on top of the same `/workspace` the agents see: upload, download and delete files.
+- **Single sign-in** — Authelia with password and TOTP for all subdomains.
+- **Portal** — workspace with a sidebar and up to 4 panels, service and agent statuses, icon buttons for power, output and file upload in the panel header (labels in tooltips), drag-and-drop ordering of terminals and applications, and two-stage sidebar collapsing: first to icons, then to a narrow strip with a hover toolbar. In the collapsed sidebar, running sessions open in a popover on hover (tap on touch devices). Unused tools can be hidden in **Management → Interface settings** (stored in the browser); management actions live on the **Management** page.
+- **Git and SSH** — a dedicated screen for issuing an SSH key (with public-key copy) and signing in to the GitHub / GitLab CLI via device code.
+- **Agent statuses** — "working / waiting / ready" in the workspace and a browser notification when an agent waits for input (Claude hooks, Codex notify; for the rest, last activity).
+- **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/omp, plus a **Restore** button.
+- **PWA and notifications** — install the portal on iPhone/iPad/Android and desktop, an app badge with the number of waiting agents (`setAppBadge`), browser notifications for `waiting` / `done`, and Web Push (VAPID subscribe/send) when the tab is closed.
+- **Clipboard** — shared text between devices: `/clipboard.html` + `/api/clipboard`.
+- **Environment variables in the UI** — `/env.html`: view, create, edit and delete `.env`, and manage arbitrary global variables in `.env.global` for applications and the CLI; saving regenerates configs and recreates services.
+- **Server status** — disk, memory, load, uptime and service health: `/status.html` + `/api/sys` + `/api/power/status`.
+- **Container logs** — `/logs.html`: container picker, highlighted search, time filter, follow (auto-refresh), pause and log download (`/api/power/containers`, `/api/power/logs`).
+- **Management** — diagnostics (`/diagnostics.html`), backups (`/backups.html`), services and power (`/services.html`), notifications and a Web Push test (`/notifications.html`), network/certificates/VPN (`/network.html`), and Docker/disk maintenance: clean dangling/unused images and build cache, delete selected unused volumes, list project containers and delete stopped/orphaned containers (`/docker.html`), plus quick actions (`/ops.html`: restore sessions, restart Caddy/shell). API under `/api/power/*`; host checks (CA, hosts, ports) remain in `./scripts/doctor.sh`.
+- **Global npm packages** — the installer adds `revdeck` and `@alibaba-group/open-code-review` (plus any extras) globally to the shell image, available to agents and the terminal (`npm_packages=` in `tools.conf`).
+- **Memory saving** — scheduled and manual stopping of `desktop`, `browser`, `dsh` and `hermes`.
+- **Live updates** — workspace status, services, backups, updates and the status page receive changes via SSE (`/api/power/events?stream=...`, `/api/sessions/events`) with no client polling; older browsers keep a fallback.
+- **Interface language** — Russian/English; the switch is in **Management** and **Interface settings**, and the choice is stored in the browser and synced across tabs and panels.
+- **Appearance and accessibility** — "dark / light / system" themes in **Interface settings** (the sidebar follows the theme), a `Ctrl+K` quick switcher, `Esc` to close modals, focus traps, `focus-visible`, `prefers-reduced-motion` and responsive tables on mobile.
+- **Operations** — healthchecks, limits, log rotation, backup/restore and updates that preserve active sessions.
 
-## Платформы и архитектура
+## Platforms and architecture
 
-- **Linux** — основной таргет (первый класс).
-- **WSL2** — Linux-путь внутри Windows, Docker Desktop.
-- **macOS**: нужен **bash 4+** (`brew install bash`; системный 3.2 не подходит) —
-  запускай `/opt/homebrew/bin/bash ./start.sh`. `./start.sh` сам подскажет.
-- **macOS** — через Docker Desktop: контейнеры те же, host-адаптеры
-  (`scripts/lib/platform.sh`) ставят CA в Keychain, правят hosts и открывают URL нативно.
-- **Apple Silicon**: образы `shell`, `shell-hermes`, `power` собираются
-  multi-arch (**amd64 + arm64**) и работают нативно. `desktop` — amd64,
-  базовый Selkies-образ multi-arch.
-- **Статус macOS: beta.** Проверено статически (адаптеры, CA/hosts, doctor,
-  multi-arch, CI shellcheck); полный install/стек на реальном Mac ещё не
-  прогонялся. GNU-утилиты заменены портативными обёртками в `platform.sh`.
-- **GUI**: Linux-десктоп (`desktop`) остаётся Linux-only; на macOS
-  используйте нативные VS Code и SSH, либо `code-server` в браузере.
-- `install.sh --doctor` / `make doctor` — проверка Docker/Compose, `.env`,
-  контейнеров, портов, hosts, CA.
+- **Linux** — primary target (first-class).
+- **WSL2** — Linux path inside Windows with Docker Desktop.
+- **macOS** — requires **bash 4+** (`brew install bash`; the system 3.2 is not supported): run `/opt/homebrew/bin/bash ./start.sh`. `./start.sh` also checks this.
+- **macOS with Docker Desktop** — the same containers; host adapters (`scripts/lib/platform.sh`) install the CA into Keychain, edit hosts and open URLs natively.
+- **Apple Silicon** — `shell`, `shell-hermes` and `power` images are built multi-arch (**amd64 + arm64**) and run natively. `desktop` is amd64; the base Selkies image is multi-arch.
+- **macOS status: beta.** Statically tested (adapters, CA/hosts, doctor, multi-arch, CI shellcheck); the full install and stack have not yet been run on a real Mac. GNU utilities are replaced by portable wrappers in `platform.sh`.
+- **GUI** — the Linux desktop (`desktop`) remains Linux-only; on macOS use native VS Code and SSH, or `code-server` in the browser.
+- `install.sh --doctor` / `make doctor` — checks Docker/Compose, `.env`, containers, ports, hosts and the CA.
 
-Слои: **host-адаптер** (platform.sh) → **Docker/Compose** → **Caddy + auth-proxy +
-Authelia** → **агентский под** (`agent-net`: shell/ttyd/tmux, DSH, Hermes,
-VS Code, браузер) → **портал (workspace)** → **агенты**; данные — в
-volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
+Layers: **host adapter** (`platform.sh`) → **Docker/Compose** → **Caddy + auth-proxy + Authelia** → **agent pod** (`agent-net`: shell/ttyd/tmux, DSH, Hermes, VS Code, browser) → **portal (workspace)** → **agents**; data lives in volumes (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 
-## Качество и тесты
+## Quality and tests
 
 - CI (`checks`): compose config, shell syntax/shellcheck, `py_compile`
   (`sessions`/`power`/`git`/`projects`/`shared`), **ruff**, **mypy**,
-  **coverage-гейт**, **unittest**, **проверка JS** портала/страниц и service
-  worker, actionlint, whitespace, hadolint для всех Dockerfile, hadolint/
-  buildx; `compat` — macOS; `e2e` — на PR и push в `main` (portal/compose/
-  Caddy/sessions/power/git/projects/scripts): smoke + интеграция через Caddy/Authelia
-  (защита API без входа, логин, `/api/sessions`, CSRF 403/200, `/api/projects`).
-- `pre-commit`: shellcheck, ruff, проверка YAML/пробелов.
+  **coverage gate**, **unittest**, **portal/page JS check** and service worker
+  checks, actionlint, whitespace and hadolint for every Dockerfile, plus
+  hadolint/buildx; `compat` covers macOS; `e2e` runs on PRs and pushes to `main`
+  (portal/compose/Caddy/sessions/power/git/projects/scripts): smoke tests and
+  integration through Caddy/Authelia (API protection without login, sign-in,
+  `/api/sessions`, CSRF 403/200, `/api/projects`).
+- `pre-commit`: shellcheck, ruff, YAML/whitespace checks.
 - `dependabot`: GitHub Actions, pip (`requirements-ci.txt`), npm (`tests/e2e`),
-  docker и docker-compose.
-- Release: `VERSION`, семвер-теги `vX.Y.Z` у образов, SBOM+provenance (buildx),
-  GitHub Actions запинены по SHA (Dependabot обновляет).
-- Локально: `make test` и `python3 -m unittest discover -s tests -v`.
-- Доки: [архитектура](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
+  Docker and docker-compose.
+- Releases: `VERSION`, semver image tags `vX.Y.Z`, SBOM+provenance (buildx);
+  GitHub Actions are pinned by SHA (updated by Dependabot).
+- Locally: `make test` and `python3 -m unittest discover -s tests -v`.
+- Docs: [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
   [troubleshooting](docs/TROUBLESHOOTING.md), [contributing](docs/CONTRIBUTING.md);
-  e2e — `tests/e2e`, CI `.github/workflows/e2e.yml`.
+  e2e tests live in `tests/e2e`, CI in `.github/workflows/e2e.yml`.
 
-## Нативное ощущение
+## Native feel
 
-- Панель workspace имеет кнопку **↻ Перезапустить** — перезагружает iframe/агента.
-- Шорткаты: `Ctrl+W` закрыть активную панель, `Ctrl+1..4` раскладка, `Ctrl+K` быстрый переход.
-- tmux: `prefix /` и `prefix ?` — поиск по буферу вперёд/назад (vi-режим, `n`/`N`).
-- **Несколько экземпляров CLI**: «＋» у агента создаёт новую сессию (`claude`, `claude-2`, …);
-  чипы под инструментом показывают запущенные экземпляры и статус, «×» завершает;
-  лимит — **5 экземпляров на инструмент** (кнопка «＋» гаснет);
-  панели и раскладка сохраняются. В URL — `?arg=claude&arg=claude-2`.
+- The workspace panel has a **↻ Restart** button that reloads the iframe or agent.
+- Shortcuts: `Ctrl+W` closes the active panel, `Ctrl+1..4` switches the layout, `Ctrl+K` opens the quick switcher.
+- tmux: `prefix /` and `prefix ?` search the buffer forward/backward (vi mode, `n`/`N`).
+- **Multiple CLI instances**: **＋** creates a new session for an agent (`claude`, `claude-2`, …);
+  chips under the tool show running instances and status, **×** terminates one;
+  the limit is **5 instances per tool** (the **＋** button is disabled); panels and
+  layout are preserved. The URL is `?arg=claude&arg=claude-2`.
+- ttyd: dark theme, font, WebGL and large scrollback; exiting a CLI shows
+  "Connection closed" instead of a bare shell.
+- Workspace: resizable panels, saved layout, terminal output search, statuses,
+  power controls, file upload and open-in-new-tab.
 
-- ttyd: тёмная тема, шрифт, WebGL, большая история; при выходе CLI вкладка
-  показывает «Connection closed», а не голый shell.
-- workspace: ресайз панелей, сохранение раскладки, поиск по выводу терминала,
-  статусы, питание, загрузка файла и открытие в новой вкладке.
+## Projects
 
-## Проекты
+`workspace/projects/<slug>/` is a project directory. The root `/workspace/projects`
+is created at shell startup (entrypoint), in the API and in the launcher. Agents
+start in the project directory (cwd) and therefore read the project rules:
+`AGENTS.md` (commons), `CLAUDE.md` (`@AGENTS.md`), `.cursor/rules`, `.codex/`.
+Variables and secrets live in `.env.project` (gitignored). Starting an instance
+(clicking an agent or **＋**) opens **project selection for that instance**; there
+is no global selector. Different Claude instances can work in different projects
+at the same time (for example, #1 in `my-app` and #2 in `blog`). The URL is
+`?arg=claude&arg=claude-2&arg=my-app`; the tmux session is tagged with
+`@project`, and chips/panels show the project.
 
-`workspace/projects/<slug>/` — каталог проекта. Корень `/workspace/projects`
-создаётся при старте shell (entrypoint), в API и лаунчере. Агент стартует в нём (cwd),
-поэтому читает правила проекта: `AGENTS.md` (универсальные), `CLAUDE.md`
-(`@AGENTS.md`), `.cursor/rules`, `.codex/`. Переменные/секреты —
-`.env.project` (в gitignore). При запуске экземпляра (клик по агенту или «＋»)
-открывается **выбор проекта для этого экземпляра**; глобального селектора нет.
-Разные Claude могут работать в разных проектах одновременно (например, #1 — my-app,
-#2 — blog). URL `?arg=claude&arg=claude-2&arg=my-app`; tmux-сессия помечается
-`@project`, чипы/панель показывают проект.
-
-Создать проект — обычный каталог + правила:
+To create a project, make a directory with rules:
 
 ```sh
 mkdir -p /workspace/projects/my-app
 cd /workspace/projects/my-app
-printf '# my-app\n\nПравила: ...\n' > AGENTS.md
-printf '@AGENTS.md\n' > CLAUDE.md
+printf '# my-app
+
+Rules: ...
+' > AGENTS.md
+printf '@AGENTS.md
+' > CLAUDE.md
 ```
 
-В корне `/workspace` при старте shell автоматически создаются `AGENTS.md` и
-`CLAUDE.md` (`@AGENTS.md`) с общими подсказками: общая папка `/workspace`,
-общий браузер (`open-url`, адрес CDP в `BROWSER_CDP_URL`), общий `localhost` и
-Git/SSH. Эти файлы видят все агентские контейнеры (`shell`, `dsh`, `hermes`),
-VS Code и GUI, поэтому базовые правила не нужно дублировать в каждом проекте.
+At the `/workspace` root, shell startup creates `AGENTS.md` and `CLAUDE.md`
+(`@AGENTS.md`) with shared hints: the shared `/workspace` folder, the shared
+browser (`open-url`, CDP address in `BROWSER_CDP_URL`), shared `localhost` and
+Git/SSH. All agent containers (`shell`, `dsh`, `hermes`), VS Code and the GUI see
+these files, so basic rules do not need to be duplicated in every project.
 
-### Страница «Проекты»
+### Projects page
 
-`/projects.html` (сайдбар → «Проекты») — список каталогов и «＋ Новый проект»:
+`/projects.html` (sidebar → **Projects**) lists directories and offers **＋ New project**:
 
-- **Клонировать репозиторий** — URL (`git@`/`https://`/`ssh://`), slug (из имени репо;
-  допускаются точка и дефис), ветка; клон полный — все ветки и история;
-  credentialed-доступ — через страницу Git (SSH-ключ/gh/glab);
-- **Пустой проект** — имя/slug, шаблон `AGENTS.md`/`CLAUDE.md`, опционально `git init`;
-- **Загрузить с диска** — можно выбрать папку (webkitdirectory, файлы заливаются
-  по одному) или `.zip` архива; содержимое распакуется в `projects/<slug>`
-  (с защитой от path traversal), slug можно взять из имени папки/архива;
-- папки, уже лежащие в `/workspace/projects`, появляются автоматически.
+- **Clone repository** — URL (`git@`/`https://`/`ssh://`), slug (from the repo name;
+  dots and hyphens are allowed), branch; a full clone includes all branches and history;
+  credentialed access goes through the Git page (SSH key/gh/glab);
+- **Empty project** — name/slug, `AGENTS.md`/`CLAUDE.md` template, optional `git init`;
+- **Upload from disk** — choose a folder (webkitdirectory, files uploaded one by one)
+  or a `.zip` archive; contents are extracted into `projects/<slug>` (with path-traversal
+  protection), and the slug can be derived from the folder/archive name;
+- folders already in `/workspace/projects` appear automatically.
 
-## Портал и страницы
+## Portal and pages
 
-- **Workspace** — единственный режим: слева сайдбар со всеми агентами и приложениями,
-  справа до **4 панелей**. Раскладка 1/2/3/4 переключается в шапке, каждая панель
-  занимает свою зону; панель закрывается × (пустая тоже — раскладка схлопывается),
-  границы ресайзятся перетаскиванием, размеры запоминаются. Сайдбар сворачивается
-  до иконок; служебные действия (уведомления, PWA, буфер, статус сервера, логи
-  контейнеров, переменные окружения, 2FA, Git/SSH, выход) — на странице
-  «Управление». **Проекты** — отдельный пункт меню.
-- **Открыть в новой вкладке** — кнопка «↗ В новой вкладке» в шапке активной панели;
-  терминал/tmux продолжает работать при закрытии вкладки.
-- **Управление** — отдельный пункт меню в workspace; открывает в панели `/controls.html`
-  общую страницу контролов: текущий пользователь, уведомления, установка PWA,
-  буфер, статус сервера, логи контейнеров, переменные окружения, 2FA, Git/SSH и
-  выход. **Проекты** — отдельная страница `/projects.html`.
-- **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
-- **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
-- **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
-- **Внутренние страницы** сохраняют свой URL в панели workspace: обновление страницы
-  или кнопка перезапуска панели возвращает на ту же страницу, а не на «Управление».
-  Выпадающие списки на страницах — кастомные, без нативных меню.
-- **Переменные** (`/env.html`) — просмотр и правка `.env` и глобальных переменных `.env.global` из интерфейса.
-- **2FA и Google Authenticator** (`/2fa.html`) — пошаговая привязка, QR/Secret и воркэраунд для Firefox.
+- **Workspace** is the only mode: a sidebar on the left with all agents and applications,
+  and up to **4 panels** on the right. Layout 1/2/3/4 switches in the header; each panel
+  occupies its own zone. The panel closes with × (closing an empty panel collapses the
+  layout); borders resize by dragging and sizes are remembered. The sidebar collapses
+  to icons; management actions (notifications, PWA, clipboard, server status, container
+  logs, environment variables, 2FA, Git/SSH, sign-out) are on the **Management** page.
+  **Projects** is a separate menu item.
+- **Open in a new tab** — the **↗ In a new tab** button in the active panel header;
+  the terminal/tmux keeps running after the tab is closed.
+- **Management** — a separate workspace menu item; opens `/controls.html` in a panel:
+  current user, notifications, PWA install, clipboard, server status, container logs,
+  environment variables, 2FA, Git/SSH and sign-out. **Projects** is a separate page
+  at `/projects.html`.
+- **Git and SSH** (`/git.html`) — issue an SSH key, copy the public key and sign in to
+  GitHub/GitLab CLI via device code.
+- **Clipboard** (`/clipboard.html`) — shared text between devices.
+- **Server status** (`/status.html`) — disk, memory, load, uptime and service health.
+- **Internal pages** keep their URL in the workspace panel: refreshing the page or
+  restarting the panel returns to the same page, not to **Management**. Dropdowns on
+  pages are custom, with no native menus.
+- **Variables** (`/env.html`) — view and edit `.env` and global `.env.global` variables
+  from the UI.
+- **2FA and Google Authenticator** (`/2fa.html`) — step-by-step enrollment, QR/secret,
+  and a Firefox workaround.
 
-Портал сразу открывает workspace. Терминалы и приложения остаются живыми
-в панелях — iframe скрывается, а не перезагружается.
+The portal opens the workspace immediately. Terminals and applications stay alive in
+panels: iframes are hidden, not reloaded.
 
-Для встраивания Caddy снимает `X-Frame-Options` и CSP (`frame-ancestors`) с `cli`,
-`gui`, `dsh`, `files`, `hermes` и `code`. Если сервис всё равно не встраивается,
-используйте кнопку «В новой вкладке».
+For embedding, Caddy removes `X-Frame-Options` and CSP (`frame-ancestors`) from `cli`,
+`gui`, `dsh`, `files`, `hermes` and `code`. If a service still does not embed, use
+**In a new tab**.
 
-## Статусы, сессии и восстановление
+## Statuses, sessions and recovery
 
-Статусы агентов: `working` (работает), `waiting` (ждёт ответа) и `done` (готово).
+Agent statuses: `working`, `waiting` (awaiting a response) and `done` (ready).
 
-| Статус | Кто ставит |
+| Status | Who sets it |
 |---|---|
-| работает | Claude Code — `UserPromptSubmit` |
-| ждёт | Claude Code — `Notification` (нужен ответ/разрешение) |
-| готово | Claude Code — `Stop`; Codex — `notify` по завершении хода |
-| — | остальные агенты: хуков нет, видна последняя активность |
+| working | Claude Code — `UserPromptSubmit` |
+| waiting | Claude Code — `Notification` (needs an answer or permission) |
+| ready | Claude Code — `Stop`; Codex — `notify` at the end of a turn |
+| — | other agents have no hooks; last activity is shown |
 
-`agentport-status working|waiting|done` — маленький CLI в образе: определяет tmux-сессию и шлёт `POST /api/status`. Хуки Claude Code и `notify` Codex прописываются в `/root/.claude/settings.json` и `/root/.codex/config.toml` при старте контейнера (идемпотентно, чужие хуки сохраняются).
+`agentport-status working|waiting|done` is a small CLI in the image: it detects
+the tmux session and sends `POST /api/status`. Claude Code hooks and the Codex
+`notify` hook are written to `/root/.claude/settings.json` and
+`/root/.codex/config.toml` at container startup (idempotently; existing hooks
+are preserved).
 
-Портал показывает бейдж, цветную точку и статус в workspace, а также браузерное уведомление на `waiting`/`done`.
+The portal shows a badge, a colored dot and the status in the workspace, plus a
+browser notification for `waiting`/`done`.
 
-### Восстановление сессий
+### Session recovery
 
-tmux-resurrect + tmux-continuum сохраняют раскладку и скроллбек каждые 5 минут в `agenthome`. Кнопка «Восстановить» (и авто-restore через 3 с после старта) поднимает раскладку и запускает ранее работавших агентов с resume-командами:
+tmux-resurrect + tmux-continuum save the layout and scrollback every 5 minutes in
+`agenthome`. The **Restore** button (and auto-restore 3 seconds after startup)
+restores the layout and starts previously running agents with resume commands:
 
 `claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`,
 `hermes --resume`, `cursor-agent --continue`, `omp --resume`.
 
-Отключить авто-restore: `AGENTPORT_AUTO_RESTORE=0` в окружении `shell`.
+Disable auto-restore with `AGENTPORT_AUTO_RESTORE=0` in the `shell` environment.
 
-## PWA, уведомления и Web Push
+## PWA, notifications and Web Push
 
-Портал ставится как приложение на iPhone/iPad/Android и десктоп: `manifest.json` + service worker + кнопка 📲 (Chrome/Android — нативный диалог, iOS — «Поделиться → На экран «Домой»»).
+The portal installs as an app on iPhone/iPad/Android and desktop: `manifest.json`,
+a service worker and the 📲 button (Chrome/Android shows a native dialog; iOS uses
+**Share → Add to Home Screen**).
 
-- **Бейдж** — число ждущих агентов на иконке (`setAppBadge`) и в заголовке; на iOS — только заголовок.
-- **Уведомления** — на `waiting` и `working → done`; разрешение по кнопке 🔔.
-- **Web Push** — после включения уведомлений портал подписывается, а `shell` присылает push даже с закрытой вкладкой. VAPID-ключи генерируются один раз в `/root/.agentport/vapid.json`.
+- **Badge** — the number of waiting agents on the icon (`setAppBadge`) and in the
+  header; iOS shows only the header.
+- **Notifications** — for `waiting` and `working → done`; permission is granted via
+  the 🔔 button.
+- **Web Push** — after notifications are enabled the portal subscribes, and `shell`
+  sends a push even when the tab is closed. VAPID keys are generated once in
+  `/root/.agentport/vapid.json`.
 
-## Архитектура
+## Architecture
 
 ```
-                       ┌──────────── Caddy (TLS, маршрутизация) ────────────┐
-интернет ── 443 ──────►│  authelia  ── forward_auth ──►  app / cli / gui     │
+                       ┌──────────── Caddy (TLS, routing) ────────────┐
+internet ── 443 ──────►│  authelia  ── forward_auth ──►  app / cli / gui     │
                        │                                 dsh / files / hermes│
                        └───────┬───────────────┬───────────────┬────────────┘
                                │               │               │
                  ┌──── agent pod (net_edge) ────┐        desktop        files
-                 │ agent-net — общий netns/PID  │        XFCE +         /workspace
+                 │ agent-net — shared netns/PID  │        XFCE +         /workspace
                  │ shell + tmux + CLI            │        Chromium
                  │ DSH / Hermes / VS Code        │
                  │ browser + browser-cdp (netns) │
@@ -237,150 +230,148 @@ tmux-resurrect + tmux-continuum сохраняют раскладку и скр�
                 agenthome / workspace / codehome / tmuxrun
 ```
 
-Authelia проверяет пользователя до того, как запрос попадёт в сервис.
-Агентские контейнеры подключены к якорю `agent-net` через `network_mode`
-(shell/dsh/hermes/code — ещё и к его PID namespace), поэтому у них один
-`localhost`, один `HOME` и общий tmux. Браузер тоже в сети пода, но с отдельной
-файловой системой. Сессии агентов живут в tmux; состояние — в volume'ах.
-`power` — отдельный маленький контейнер (Docker CLI + API); `hermes` — профиль
-`hermes` и вариант образа `shell-hermes`.
+Authelia verifies the user before the request reaches the service. Agent
+containers connect to the `agent-net` anchor via `network_mode`
+(shell/dsh/hermes/code also join its PID namespace), so they share one
+`localhost`, one `HOME` and one tmux session set. The browser is also on the pod
+network, but with a separate file system. Agent sessions live in tmux; state lives
+in volumes. `power` is a small separate container (Docker CLI + API); `hermes` is
+the `hermes` profile and the `shell-hermes` image variant.
 
-### Общее окружение агентов
+### Shared agent environment
 
-`shell`, `dsh`, `hermes` и `code` — отдельные контейнеры одного образа
-`SHELL_IMAGE`. Они подключены к якорю `agent-net` и поэтому:
+`shell`, `dsh`, `hermes` and `code` are separate containers of the same
+`SHELL_IMAGE`. They are connected to the `agent-net` anchor, therefore:
 
-- **общий `localhost`** — `network_mode: service:agent-net`. Dev-сервер,
-  запущенный в shell, DSH, Hermes или терминале VS Code, доступен по
-  `http://localhost:<порт>` во всех инструментах и в общем браузере;
-- **общие процессы** — `pid: service:agent-net`; `ps` и `tmux ls` из любого
-  инструмента видят остальные;
-- **общий `HOME`** — `agenthome` смонтирован в `/root` у всех четырёх:
-  логины Claude/Codex/`gh`/`glab`, история, хуки статусов и настройки
-  `~/.dsh`/`~/.hermes` общие;
-- **общий tmux** — volume `tmuxrun` и `TMUX_TMPDIR=/run/agentport-tmux`;
-- **VS Code** — OpenVSCode Server установлен в тот же образ и работает от root
-  с `HOME=/root`; его настройки/extensions лежат в `codehome`, а терминал
-  наследует общее окружение и `open-url`;
-- **браузер** — отдельный контейнер с отдельной файловой системой, но в том же
-  network namespace (CDP на `127.0.0.1:9222`); `browser-cdp` остаётся мостом
-  `:9223` для desktop/Caddy.
+- **shared `localhost`** — `network_mode: service:agent-net`. A dev server started
+  in shell, DSH, Hermes or the VS Code terminal is reachable at
+  `http://localhost:<port>` from all tools and the shared browser;
+- **shared processes** — `pid: service:agent-net`; `ps` and `tmux ls` in any tool
+  see the others;
+- **shared `HOME`** — `agenthome` is mounted at `/root` in all four: Claude/Codex/
+  `gh`/`glab` logins, history, status hooks and `~/.dsh`/`~/.hermes` settings are shared;
+- **shared tmux** — volume `tmuxrun` and `TMUX_TMPDIR=/run/agentport-tmux`;
+- **VS Code** — OpenVSCode Server is installed in the same image and runs as root
+  with `HOME=/root`; its settings/extensions live in `codehome`, and its terminal
+  inherits the shared environment and `open-url`;
+- **browser** — a separate container with its own file system but the same network
+  namespace (CDP on `127.0.0.1:9222`); `browser-cdp` remains the `:9223` bridge for
+  desktop/Caddy.
 
-Старые `dshhome`/`hermeshome` один раз переносятся в `agenthome` при первом
-старте новых контейнеров; исходные тома не удаляются. Если compose пересоздал
-якорь `agent-net`, `scripts/pod-sync.sh` переподключает к нему остальные
-контейнеры (это делают `install.sh` и `update.sh`).
+Old `dshhome`/`hermeshome` volumes are migrated once to `agenthome` on the first
+start of new containers; the original volumes are not deleted. If compose recreates
+the `agent-net` anchor, `scripts/pod-sync.sh` reconnects the other containers to it
+(`install.sh` and `update.sh` do this).
 
-Внутренние порты пода: `22` (SSH), `7681` (ttyd), `8091`/`3080` (DSH),
-`8092–8095` (API портала), `9120` (Hermes), `3010` (VS Code), `9222`/`9223`
-(CDP), `33100`/`33101` (Selkies). Типичные порты dev-серверов вроде `3000`,
-`5173`, `8000` свободны — их можно занимать в любом инструменте.
+Pod-internal ports: `22` (SSH), `7681` (ttyd), `8091`/`3080` (DSH), `8092–8095`
+(portal API), `9120` (Hermes), `3010` (VS Code), `9222`/`9223` (CDP),
+`33100`/`33101` (Selkies). Typical dev-server ports such as `3000`, `5173` and
+`8000` are free for use in any tool.
 
-DSH и Hermes остаются отдельными приложениями: их собственные чаты и сессии
-внутри интерфейсов не объединяются. Общими становятся окружение, файлы,
-логины, процессы, tmux, порты и localhost.
+DSH and Hermes remain separate applications: their chats and sessions are not
+merged inside the interfaces. What is shared is the environment, files, logins,
+processes, tmux, ports and localhost.
 
-## Требования
+## Requirements
 
-- Linux x86_64 с Docker и compose v2 (`./start.sh` поставит их сам; готовые образы — из GHCR);
-- домен (портал — сам `DOMAIN`, сервисы — его поддомены) и открытые 80/443 —
-  для публичного режима и режима локальной сети; локальный режим `--local`
-  работает без домена, TLS и входа на `http://localhost:<порт>`;
-- 8 ГБ RAM (GUI), 2 vCPU, ~50 ГБ диска (образы крупные: агенты и Chromium);
-- для GUI-образа `desktop` — только x86_64.
+- Linux x86_64 with Docker and compose v2 (`./start.sh` installs them; prebuilt images come from GHCR);
+- a domain (the portal itself is served at `DOMAIN`, services use its subdomains)
+  and open ports 80/443 for public and LAN modes; `--local` works without a domain,
+  TLS or login at `http://localhost:<port>`;
+- 8 GB RAM (with GUI), 2 vCPU, ~50 GB disk (the images are large: agents and Chromium);
+- the GUI image `desktop` is x86_64-only.
 
+## Resources
 
-## Ресурсы
+The numbers below are measurements on a real test bench.
 
-Цифры ниже — замеры на реальном стенде.
+### Memory
 
-### Память
-
-| Сервис | В простое | Под нагрузкой |
+| Service | Idle | Under load |
 |---|---|---|
-| caddy, authelia, auth-proxy, files, power | ~50 МБ суммарно | — |
-| `shell` (ttyd без агентов) | ~10 МБ | +150–500 МБ на каждого CLI-агента |
-| `dsh` (DeepSeek Harness) | ~220–320 МБ | — |
-| `desktop` (XFCE + Selkies) | ~255 МБ | — |
-| `hermes` (gateway + webapp) | ~280 МБ | — |
+| caddy, authelia, auth-proxy, files, power | ~50 MB in total | — |
+| `shell` (ttyd without agents) | ~10 MB | +150–500 MB per CLI agent |
+| `dsh` (DeepSeek Harness) | ~220–320 MB | — |
+| `desktop` (XFCE + Selkies) | ~255 MB | — |
+| `hermes` (gateway + webapp) | ~280 MB | — |
 
-Ориентиры: пустой стек без GUI — ~0.4 ГБ, с GUI и DSH — ~1.5 ГБ,
-с GUI и парой агентов — 3–4 ГБ. Лимиты в compose (`shell 6g`,
-`desktop 5g`, `hermes 3g`, `dsh 2g`) — потолки, а не резерв.
+Benchmarks: empty stack without GUI - ~0.4 GB, with GUI and DSH - ~1.5 GB,
+with GUI and a couple of agents - 3–4 GB. Limits in compose (`shell 6g`,
+`desktop 5g`, `hermes 3g`, `dsh 2g`) are ceilings, not reserves.
 
-`browser` — отдельный Selkies-контейнер; его потребление зависит от открытых
-вкладок.
+`browser` - separate Selkies container; its consumption depends on open
+tabs.
 
-### Диск
+### Disk
 
-| Что | Размер |
+| What | Size |
 |---|---|
-| Образ `shell` (все агенты + OpenVSCode Server, без Hermes, с GigaChat) | ~10.5 ГБ |
-| Образ `shell-hermes` (с Hermes и GigaChat) | ~13.1 ГБ |
-| Образ `desktop` (минимальный XFCE + Chromium) | ~2–3 ГБ |
-| Образ `power` и остальные | ~0.5 ГБ |
-| Volume'ы (agenthome, codehome, desktop_home, browserhome; legacy dshhome/hermeshome) | ~13 ГБ |
-| Docker и логи | 1–2 ГБ |
-| Один бэкап (сжатый) | ~5.5 ГБ |
+| Image `shell` (all agents + OpenVSCode Server, without Hermes, with GigaChat) | ~10.5 GB |
+| Image `shell-hermes` (with Hermes and GigaChat) | ~13.1 GB |
+| Image `desktop` (minimal XFCE + Chromium) | ~2–3 GB |
+| Image `power` and others | ~0.5 GB |
+| Volumes (agenthome, codehome, desktop_home, browserhome; legacy dshhome/hermeshome) | ~13 GB |
+| Docker and logs | 1–2 GB |
+| One backup (compressed) | ~5.5 GB |
 
-Бэкапы — главный пожиратель диска: при `KEEP=7` это ещё ~39 ГБ.
-Для небольших серверов ставь `KEEP=3` или используй restic.
+Backups are the main disk eater: at `KEEP=7` this is another ~39 GB.
+For small servers put `KEEP=3` or use restic.
 
-### Профили
+### Profiles
 
-| Профиль | CPU | RAM | Диск | Что влезает |
+| Profile | CPU | RAM | Disk | What fits |
 |---|---|---|---|---|
-| **CLI-минимум** (`hermes=0`, без desktop) | 2 vCPU | 2–4 ГБ | 30 ГБ | 2–3 агента, DSH, файлы |
-| **Рекомендуемый** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 ГБ | 50–60 ГБ | GUI, несколько агентов |
-| **Полный** (Hermes + GUI) | 4–8 vCPU | 12–16 ГБ | 70–80 ГБ | всё сразу и бэкапы |
+| **CLI-minimum** (`hermes=0`, without desktop) | 2 vCPU | 2–4 GB | 30 GB | 2-3 agents, DSH, files |
+| **Recommended** (`hermes=0`, GUI + DSH) | 4 vCPU | 8 GB | 50–60 GB | GUI, multiple agents |
+| **Full** (Hermes + GUI) | 4–8 vCPU | 12–16 GB | 70–80 GB | all at once and backups |
 
-По умолчанию `install.sh`/`update.sh` **скачивают готовые образы из GHCR** —
-деплой занимает минуты и не требует build-кэша. Если собирать самому (`--build`),
-добавь **+2 ГБ RAM и +15 ГБ места** на время сборки (12–27 минут; Hermes — самый
-тяжёлый, GigaChat добавляет Python 3.13 через uv).
+By default `install.sh`/`update.sh` **download ready-made images from GHCR** -
+deployment takes minutes and does not require a build cache. If you build it yourself (`--build`),
+add **+2 GB RAM and +15 GB space** for build time (12–27 minutes; Hermes is the most
+heavy, GigaChat adds Python 3.13 via uv).
 
-### Локальный сандбокс
+### Local sandbox
 
-Если поднимаешь копию стека локально (например, на `lvh.me` с локальным TLS),
-закладывай ~17 ГБ образов без Hermes (~20 ГБ с ним) и ~13 ГБ томов. Для машины разработчика
-комфортно 8–16 ГБ RAM и 40–50 ГБ свободного диска; GUI-часть всё ещё требует x86_64.
+If you are running a copy of the stack locally (for example, on `lvh.me` with local TLS),
+plan for ~17 GB of images without Hermes (~20 GB with it) and ~13 GB of volumes. A development machine
+comfortably needs 8–16 GB of RAM and 40–50 GB of free disk space; the GUI part still requires x86_64.
 
-### Прочее
+### Other
 
-- **GPU** не обязателен: Selkies работает на программном рендеринге, с GPU плавнее;
-- **сеть**: терминал почти ничего не ест, рабочий стол — 2–10 Мбит/с на клиента;
-- **swap**: 2–4 ГБ, особенно при работе с GUI и агентами;
-- **архитектура**: GUI-образ `desktop` собирается только под x86_64;
-  `shell` и `power` — multi-arch.
+- **GPU** optional: Selkies runs on software rendering, smoother with GPU;
+- **network**: the terminal uses almost nothing, desktop - 2–10 Mbit/s per client;
+- **swap**: 2–4 GB, especially when working with GUI and agents;
+- **architecture**: GUI image `desktop` is built only for x86_64;
+  `shell` and `power` - multi-arch.
 
-## Подготовка хоста
+## Host preparation
 
-На чистой Debian/Ubuntu, RHEL/Fedora или Arch:
+On plain Debian/Ubuntu, RHEL/Fedora or Arch:
 
 ```sh
-sudo ./initial.sh              # Docker, время, swap, sysctl, firewall
-sudo ./initial.sh --install    # и сразу install.sh (без GUI)
-GUI=1 sudo ./initial.sh --install  # сразу с GUI
-./initial.sh --dry-run         # показать, что будет сделано
+sudo ./initial.sh              # Docker, time, swap, sysctl, firewall
+sudo ./initial.sh --install    # and immediately install.sh (without GUI)
+GUI=1 sudo ./initial.sh --install  # with GUI immediately
+./initial.sh --dry-run         # show what will be done
 ```
 
-Обычно достаточно `./start.sh` (см. «Быстрый старт»): он сам поставит Docker и
-спросит ресурсы. `initial.sh` — если хочешь подготовить хост отдельно/скриптом.
+Usually `./start.sh` is enough (see "Quick Start"): it will install Docker itself and
+will ask for resources. `initial.sh` - if you want to prepare the host separately/with a script.
 
-Скрипт:
+Script:
 
-- ставит Docker Engine и compose из официального репозитория;
-- включает автозапуск Docker;
-- включает синхронизацию времени (критично для TOTP);
-- создаёт swapfile 2 ГБ, если swap нет;
-- поднимает inotify-лимиты для VS Code и агентов;
-- добавляет `live-restore` и ротацию логов в `daemon.json`;
-- открывает SSH-порт, 80 и 443 в ufw или firewalld.
+- installs Docker Engine and compose from the official repository;
+- enables Docker autostart;
+- enables time synchronization (critical for TOTP);
+- creates a 2 GB swapfile if there is no swap;
+- increases inotify limits for VS Code and agents;
+- adds `live-restore` and log rotation to `daemon.json`;
+- opens SSH port, 80 and 443 in ufw or firewalld.
 
-SSH-конфиг скрипт не меняет. Порт SSH определяется через `sshd -T`;
-при нестандартной схеме проверь правила firewall после запуска.
+The script does not change the SSH config. The SSH port is defined via `sshd -T`;
+For a non-standard port, check the firewall rules after launch.
 
-## Быстрый старт
+## Quick start
 
 ```sh
 git clone https://github.com/katrov/agentport.git
@@ -388,75 +379,75 @@ cd agentport
 ./start.sh
 ```
 
-`start.sh` — **одна команда без флагов** (то же самое: `make start`). Дальше всё интерактивно:
+`start.sh` - **one team without flags** (same thing: `make start`). Everything else is interactive:
 
-1. **хост** — при необходимости поставит Docker/Compose, настроит sysctl, swap и firewall;
-2. **ресурсы** — профиль (сбалансированный / экономный / максимум) или ручной ввод RAM и CPU для shell и рабочего стола;
-3. **конфигурация** — режим доступа, домен, email, SSH-порт, TZ, администратор, GUI, набор агентов;
-4. **сертификат** — для локального режима мастер спросит, установить ли локальный CA
-   в браузеры этой машины (если браузер на другой — ответь «нет» и используй
+1. **host** — if necessary, install Docker/Compose, configure sysctl, swap and firewall;
+2. **resources** - profile (balanced / economical / maximum) or manual input of RAM and CPU for shell and desktop;
+3. **configuration** — access mode, domain, email, SSH port, TZ, administrator, GUI, set of agents;
+4. **certificate** - for local mode the wizard will ask whether to install a local CA
+   to the browsers of this machine (if the browser is on a different one, answer “no” and use
    `trust-ca-client.sh`);
-5. **установка** — секреты, конфиги Caddy/Authelia, скачивание готовых образов
-   из GHCR с прогрессом по слоям (или `--build`), healthchecks.
+5. **installation** - secrets, Caddy/Authelia configs, downloading ready-made images
+   from GHCR with progress by layer (or `--build`), healthchecks.
 
-`./install.sh` делает то же самое (`start.sh` — тонкая обёртка); флаги нужны только
-для автоматизации. По умолчанию GUI **не** собирается, а Hermes выключен
-(`HERMES=0`). Включить позже:
+`./install.sh` does the same (`start.sh` is a thin wrapper); flags are only needed
+for automation. By default the GUI is **not** built and Hermes is disabled
+(`HERMES=0`). Enable later:
 
 ```sh
 ./install.sh --with-hermes      # Hermes CLI + Desktop
-./install.sh --build            # собрать образы локально
-docker compose --profile gui up -d desktop browser   # GUI (готовый образ)
+./install.sh --build            # build images locally
+docker compose --profile gui up -d desktop browser   # GUI (prebuilt image)
 ```
 
-Готовые образы: `ghcr.io/katrov/agentport/{shell,shell-hermes,power,desktop}:latest`.
-Плитка «Браузер» использует готовый образ `lscr.io/linuxserver/chromium:latest`.
+Ready-made looks: `ghcr.io/katrov/agentport/{shell,shell-hermes,power,desktop}:latest`.
+The Browser tile uses a pre-made image `lscr.io/linuxserver/chromium:latest`.
 
-### Интерактивно
+### Interactive
 
-Мастер спрашивает всё: хост и Docker, ресурсы, режим доступа (публичный домен /
-localhost / локальная сеть), домен, email, SSH-порт, часовой пояс, администратора
-с паролем, GUI, набор агентов. В конце — сводка и подтверждение.
+The wizard asks everything: host and Docker, resources, access mode (public domain /
+localhost / local network), domain, email, SSH port, time zone, administrator
+with password, GUI, set of agents. At the end there is a summary and confirmation.
 
 ```sh
-./start.sh              # полный интерактивный старт
-./install.sh --dry-run  # только мастер и сводка, без установки
-./install.sh --upgrade  # безопасное обновление установленного стенда
+./start.sh              # full interactive start
+./install.sh --dry-run  # wizard and summary only, no installation
+./install.sh --upgrade  # safe update of an existing installation
 ```
 
-Повторный запуск на установленном стенде предложит обновиться или переустановить.
-Отключить вопросы: `--no-wizard` (или `AGENTPORT_NONINTERACTIVE=1`).
+Running `./start.sh` on an existing installation will offer to update or reinstall it.
+Disable questions: `--no-wizard` (or `AGENTPORT_NONINTERACTIVE=1`).
 
-### Неинтерактивно
+### Non-interactive
 
 ```sh
 DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh --with-gui
 DOMAIN=agentport.example.com ACME_EMAIL=me@example.com ADMIN_PASSWORD='...' ./install.sh --with-hermes --build
 ```
 
-### Что проверяется до старта
+### Pre-flight checks
 
-- свободны ли 80/443;
-- в локальном HTTP-режиме — свободны ли выбранные порты на `127.0.0.1`;
-- резолвится ли `DOMAIN`;
-- синхронизировано ли время (важно для TOTP);
-- хватает ли RAM и диска;
-- архитектура — GUI-образ desktop только x86_64 (проверяется, если включён `--with-gui`);
-- включён ли Docker в автозапуск;
-- активен ли ufw и открыты ли 80/443.
+- are 80/443 free?
+- in local HTTP mode - whether the selected ports on `127.0.0.1` are free;
+- will `DOMAIN` resolve;
+- is the time synchronized (important for TOTP);
+- is there enough RAM and disk;
+- architecture - desktop GUI image only x86_64 (checked if `--with-gui` is enabled);
+- whether Docker is included in autostart;
+- whether ufw is active and whether 80/443 are open.
 
-Для автоматических security-обновлений ОС: `ENABLE_UNATTENDED=1 ./initial.sh`.
+For automatic OS security updates: `ENABLE_UNATTENDED=1 ./initial.sh`.
 
-Если порты заняты или уже есть `.env`, установка остановится.
-Для обновления существующей установки используй:
+If the ports are busy or there is already `.env`, the installation will stop.
+To update an existing installation use:
 
 ```sh
 ./scripts/upgrade.sh
 ```
 
-Он добавит новые переменные, перегенерирует конфиги и **не тронет** сессии
-Authelia, 2FA и пароль администратора. `FORCE=1 ./install.sh` — только полная
-переустановка с новыми секретами.
+It will add new variables, regenerate configs and **not touch** the session
+Authelia, 2FA and admin password. `FORCE=1 ./install.sh` - full only
+reinstallation with new secrets.
 
 ### DNS
 
@@ -465,147 +456,147 @@ A   agentport.example.com        <IP>
 A   *.agentport.example.com      <IP>
 ```
 
-Wildcard покрывает `cli`, `gui`, `dsh`, `files`, `hermes`, `code`, `auth`.
-Можно и отдельными записями — `install.sh` печатает оба варианта.
+Wildcard covers `cli`, `gui`, `dsh`, `files`, `hermes`, `code`, `auth`.
+You can also use separate entries - `install.sh` prints both options.
 
-### Вход
+### Sign-in
 
-Сами экраны входа, привязки TOTP и ввода кода — это **Authelia**; мы не заменяем её
-UI, а накладываем пиксельную тему через `auth-proxy` (`authelia/assets/custom.css`).
-`/2fa.html` — отдельная страница-инструкция портала (QR/Secret/URI, Firefox), она
-не выполняет вход. Если видишь «голый» Authelia — тема не применилась (см. диагностику).
+The login, TOTP binding and code entry screens themselves are **Authelia**; we don't replace it
+UI, and apply a pixel theme via `auth-proxy` (`authelia/assets/custom.css`).
+`/2fa.html` - a separate portal instruction page (QR/Secret/URI, Firefox), it
+does not sign in. If you see a bare Authelia page, the theme was not applied (see Diagnostics).
 
-1. открыть `https://DOMAIN`;
-2. Authelia: логин и пароль;
-3. при первом входе — **One-Time Password → Register device** (если при установке
-   не выбрано `TWO_FACTOR=0`);
-4. Authelia пришлёт код подтверждения; письма не отправляются (notifier
-   `filesystem`) — код (8 символов) лежит в `authelia/notifications.txt`:
-   `./scripts/2fa-code.sh` (или `make 2fa-code`);
-5. введи код — появится QR, отсканируй в Google Authenticator / Aegis / 1Password;
-6. портал.
+1. open `https://DOMAIN`;
+2. Authelia: login and password;
+3. at the first login - **One-Time Password → Register device** (if during installation
+   not selected `TWO_FACTOR=0`);
+4. Authelia will send a confirmation code; emails are not sent (notifier
+   `filesystem`) - the code (8 characters) is in `authelia/notifications.txt`:
+   `./scripts/2fa-code.sh` (or `make 2fa-code`);
+5. enter the code - a QR will appear, scan into Google Authenticator / Aegis / 1Password;
+6. portal.
 
-Шаг с кодом в Authelia 4.39 обязателен — пропустить его нельзя, поэтому адрес
-почты (`admin@agentport.localhost`) при filesystem-notifier — формальность:
-письмо не отправляется, код сразу пишется в файл.
+The code step in Authelia 4.39 is mandatory and cannot be skipped, so the address
+mail (`admin@agentport.localhost`) with filesystem-notifier - formality:
+the letter is not sent, the code is immediately written to a file.
 
-При установке мастер спрашивает про 2FA. Если выбрать «нет», Authelia будет
-пускать по одному паролю (`TWO_FACTOR=0`) — это проще, но менее безопасно;
-включить обратно можно в `/env.html` или `TWO_FACTOR=1` в `.env` + `./install.sh --upgrade`.
+During installation, the wizard asks about 2FA. If you select "no", Authelia will
+use one password at a time (`TWO_FACTOR=0`) - it’s easier, but less secure;
+you can turn it back on in `/env.html` or `TWO_FACTOR=1` in `.env` + `./install.sh --upgrade`.
 
-### Телефон недоступен
+### Phone unavailable
 
-TOTP — обычный стандарт: код можно сгенерировать на компьютере, если сохранён
-Secret/URI (например, в 1Password, Bitwarden или KeePassXC), без телефона:
+TOTP is a common standard: the code can be generated on a computer if saved
+Secret/URI (for example, in 1Password, Bitwarden or KeePassXC), without phone:
 
 ```sh
 sudo apt install oathtool
 oathtool --totp -b 'BASE32_SECRET'
 ```
 
-Если секрета нет, восстановись с сервера (CLI Authelia):
+If there is no secret, restore from the server (AUthelia CLI):
 
 ```sh
-./scripts/2fa-recover.sh <user>            # удалить старый TOTP
-./scripts/2fa-recover.sh <user> generate   # новый otpauth:// для desktop-приложения
+./scripts/2fa-recover.sh <user>            # remove old TOTP
+./scripts/2fa-recover.sh <user> generate   # new otpauth:// for a desktop app
 ```
 
-После `delete` войди паролем — Authelia предложит привязать новый TOTP; добавь
-его в desktop-приложение. Если CLI не сработал, временно выключи 2FA:
-`TWO_FACTOR=0` в `.env` → `./scripts/migrate.sh` →
+After `delete` enter your password - Authelia will offer to bind a new TOTP; add
+it into the desktop application. If the CLI doesn't work, temporarily disable 2FA:
+`TWO_FACTOR=0` to `.env` → `./scripts/migrate.sh` →
 `docker compose up -d --force-recreate --no-deps authelia caddy auth-proxy`;
-войди паролем, затем верни `TWO_FACTOR=1` и привяжи новый TOTP.
+log in with your password, then return `TWO_FACTOR=1` and link a new TOTP.
 
-`/env.html` для этого не подойдёт, если ты ещё не вошёл; используй сервер/SSH.
+`/env.html` is not suitable for this if you have not logged in yet; use server/SSH.
 
-Макеты в стиле темы; реальные экраны Authelia 4.39 совпадают по смыслу и шагам.
+Theme style layouts; the actual Authelia 4.39 screens are identical in meaning and steps.
 
 ### Google Authenticator
 
-- отсканируй QR в Google Authenticator;
-- если QR не сканируется — выключи в диалоге переключатель **QR Code**, нажми
-  **Secret** (base32) или возьми `secret=` из URI и в Google Authenticator
-  выбери «Ввести ключ настройки» (Time-based);
-- в диалоге введи 6-значный код из приложения;
-- код подтверждения email — `make 2fa-code` (файловый notifier, письма нет).
+- scan the QR in Google Authenticator;
+- if the QR is not scanned, turn off the **QR Code** switch in the dialog, press
+  **Secret** (base32) or take `secret=` from URI and Google Authenticator
+  select “Enter setup key” (Time-based);
+- in the dialogue, enter the 6-digit code from the application;
+- email confirmation code - `make 2fa-code` (file notifier, no email).
 
-Если в Firefox 6 ячеек кода не принимают ввод — заверши регистрацию один раз
-в Chrome/Chromium: TOTP хранится на сервере, Google Authenticator потом работает
-в любом браузере. Подробнее — `/2fa.html` (🔑 в шапке портала).
+If 6 code cells in Firefox do not accept input, complete registration once
+in Chrome/Chromium: TOTP is stored on the server, Google Authenticator then works
+in any browser. More details - `/2fa.html` (🔑 in the portal header).
 
-## Деплой на удалённый сервер
+## Deploy to a remote server
 
-Одной командой с локальной машины:
+With one command from the local machine:
 
 ```sh
 ./deploy-remote.sh root@203.0.113.10 agentport.example.com me@example.com
 ```
 
-Скрипт проверяет SSH и `sudo -n`, синхронизирует код (без `.env` и
-сгенерированных секретов), запускает `initial.sh --install` и печатает
-URL и пароль (один раз).
+The script checks SSH and `sudo -n`, synchronizes the code (without `.env` and
+generated secrets), launches `initial.sh --install` and prints
+URL and password (one time).
 
-Опции: `--dry-run`, `--update`, `--path`, `--skip-initial`, `--force`, `--yes`.
+Options: `--dry-run`, `--update`, `--path`, `--skip-initial`, `--force`, `--yes`.
 
-Требования: SSH-доступ, `sudo -n` для не-root, локальные `ssh`, `tar`, `openssl`.
-Пароль передаётся через временный файл с правами 600 и удаляется после установки.
+Requirements: SSH access, `sudo -n` for non-root, local `ssh`, `tar`, `openssl`.
+The password is transmitted through a temporary file with 600 rights and is deleted after installation.
 
-### Только на одном ПК
+### Single-PC mode
 
-Если agentport нужен только на этом компьютере, без сети:
+If agentport is needed only on this computer, without a network:
 
 ```sh
-sudo ./install.sh --local                 # без GUI
-sudo ./install.sh --local --with-gui      # + рабочий стол и браузер
+sudo ./install.sh --local                 # without GUI
+sudo ./install.sh --local --with-gui      # + desktop and browser
 ```
 
-Режим сам:
+Self mode:
 
-- выбирает свободный блок портов `localhost` (обычно `8080–8086`);
-- поднимает Caddy по HTTP и публикует порты только на `127.0.0.1`;
-- не запускает TLS, локальный CA, `/etc/hosts` и вход Authelia;
-- поднимает остальные контейнеры стека.
+- selects a free block of ports `localhost` (usually `8080–8086`);
+- lifts Caddy over HTTP and publishes ports only on `127.0.0.1`;
+- does not start TLS, local CA, `/etc/hosts` and Authelia login;
+- raises the remaining stack containers.
 
-После установки открой `http://localhost:8080` (порт может быть другим —
-установщик печатает итоговые адреса). Порты по умолчанию:
+After installation, open `http://localhost:8080` (the port may be different -
+The installer prints the final addresses). Default ports:
 
-| Сервис | Порт |
+| Service | Port |
 |---|---|
-| портал | `8080` |
+| portal | `8080` |
 | CLI | `8081` |
 | GUI | `8082` |
 | DSH | `8083` |
-| файлы | `8084` |
+| files | `8084` |
 | VS Code | `8085` |
 | Hermes | `8086` |
 
-Порты можно поменять в `.env` (`APP_PORT`, `CLI_PORT`, `GUI_PORT`, `DSH_PORT`,
-`FILES_PORT`, `CODE_PORT`, `HERMES_PORT`), затем выполни
-`./scripts/migrate.sh` и `./update.sh`. Для ручного запуска:
+Ports can be changed in `.env` (`APP_PORT`, `CLI_PORT`, `GUI_PORT`, `DSH_PORT`,
+`FILES_PORT`, `CODE_PORT`, `HERMES_PORT`), then execute
+`./scripts/migrate.sh` and `./update.sh`. For manual start:
 
 ```sh
 COMPOSE_FILE=compose.yaml:compose.localhost.yaml docker compose up -d
 ```
 
-**Важно:** локальный HTTP-режим работает без логина и 2FA. Он доступен только
-с этой машины через `127.0.0.1`; не публикуй эти порты в сеть. Если нужен вход
-через Authelia, используй публичный домен или режим локальной сети ниже.
+**Important:** Local HTTP mode works without login and 2FA. It is only available
+from this machine via `127.0.0.1`; do not publish these ports to the network. If you need sign-in
+via Authelia, use public domain or LAN mode below.
 
-GUI по умолчанию не устанавливается: без `--with-gui` рабочий стол и
-отдельный браузер не собираются, и портал не показывает их инструменты. Включить:
-`sudo ./install.sh --local --with-gui` или для уже установленного —
-`GUI=1` в `.env`, `docker compose --profile gui up -d desktop browser` (готовый
-образ; `--build` — если собираешь сам), затем `./scripts/migrate.sh`.
+GUI is not installed by default: without `--with-gui` desktop and
+the separate browser is not built, and the portal does not show their tools. Enable:
+`sudo ./install.sh --local --with-gui`, or for an existing installation add
+`GUI=1` to `.env`, `docker compose --profile gui up -d desktop browser` (ready
+image; `--build` - if you build it yourself), then `./scripts/migrate.sh`.
 
-Проверить локальный режим: `make check-auth` (для `LOCAL_HTTP=1` проверяет
-HTTP-портал) или `make doctor`.
+Check local mode: `make check-auth` (for `LOCAL_HTTP=1` checks
+HTTP portal) or `make doctor`.
 
 ## Remote SSH
 
-Опциональный SSH-доступ к контейнеру `shell` — например, для VS Code Remote SSH
-с ноутбука, без видеопотока и браузера.
+Optional SSH access to container `shell` - for example, for VS Code Remote SSH
+from a laptop, without a video stream and a browser.
 
-1. Сгенерируй ключ и положи публичную часть:
+1. Generate a key and add the public part:
 
    ```sh
    ssh-keygen -t ed25519 -f ~/.ssh/agentport -N ""
@@ -613,80 +604,80 @@ HTTP-портал) или `make doctor`.
    cp ~/.ssh/agentport.pub ssh/authorized_keys
    ```
 
-   `ssh/authorized_keys` в `.gitignore` и в образ не попадает. В compose `ssh/`
-монтируется в `/opt/ssh:ro`, а entrypoint копирует ключ в writable `~/.ssh`;
-сгенерированные ключи агента живут в `agenthome`.
+   `ssh/authorized_keys` into `.gitignore` and does not fit into the image. In compose `ssh/`
+mounts to `/opt/ssh:ro` and entrypoint copies the key to writable `~/.ssh`;
+the generated agent keys live in `agenthome`.
 
-2. Подними shell с SSH-портом:
+2. Open a shell with an SSH port:
 
    ```sh
    docker compose -f compose.yaml -f compose.public.yaml -f compose.ssh.yaml up -d shell
    bash scripts/pod-sync.sh
    ```
 
-   SSH-порт публикует якорь `agent-net` (shell делит с ним network namespace).
-   Если compose пересоздал якорь, `pod-sync.sh` переподключит остальной под.
+   The SSH port publishes the anchor `agent-net` (the shell shares the network namespace with it).
+   If compose recreated the anchor, `pod-sync.sh` reconnects the other containers.
 
-   В локальном HTTP-режиме вместо `compose.public.yaml` укажи
+   In local HTTP mode, replace `compose.public.yaml` with
    `compose.localhost.yaml`.
 
-3. Проверь вход:
+3. Check the input:
 
    ```sh
    ssh -p 2222 root@DOMAIN
    ```
 
-4. В VS Code: **Remote SSH** → `root@DOMAIN:2222` → открой `/workspace`
-   (подойдёт и любой другой SSH-клиент).
+4. In VS Code: **Remote SSH** → `root@DOMAIN:2222` → open `/workspace`
+   (any other SSH client will do).
 
-SSH работает только по ключам, пароль отключён, root — только с ключом.
-Порт 2222 лучше не публиковать в интернет без firewall/Tailscale: это
-полноценный root-доступ к контейнеру.
+SSH works only with keys, the password is disabled, root - only with the key.
+It is better not to publish port 2222 to the Internet without a firewall/Tailscale: this
+full root access to the container.
 
-`sshd` стартует только если `ssh/authorized_keys` не пуст.
+`sshd` starts only if `ssh/authorized_keys` is not empty.
 
-Чтобы `update.sh` не пересоздал shell без SSH-порта, экспортируй:
+To prevent `update.sh` from re-creating the shell without an SSH port, export:
 
 ```sh
 export COMPOSE_FILE=compose.yaml:compose.public.yaml:compose.ssh.yaml
 ```
 
-(для локального режима — `compose.localhost.yaml` вместо `compose.public.yaml`)
-или запускай update с тем же `-f`. Host-ключи
-лежат в volume `agenthome` и переживают пересоздание контейнера.
+(for local mode - `compose.localhost.yaml` instead of `compose.public.yaml`)
+or run update with the same `-f`. Host keys
+lie in volume `agenthome` and are undergoing container re-creation.
 
-### С телефона
+### From a phone
 
-В workspace на узком экране появляется панель клавиш: **Esc, Tab, Ctrl+C,
-стрелки, Enter**. Панель занимает одну строку и перетаскивается пальцем за ручку;
-позиция сохраняется, двойной тап по ручке сбрасывает её вниз. Кнопка **Вывод** открывает захваченный текст терминала с
-поиском и копированием, **Файл** загружает файл в `/workspace`.
+In the workspace, a key bar appears on the narrow screen: **Esc, Tab, Ctrl+C,
+arrow keys, Enter**. The panel occupies one line and is dragged with your finger on the handle;
+The position is saved, double tapping on the handle resets it down. The **Output** button opens the captured terminal text with
+search and copy, **File** loads the file into `/workspace`.
 
-Прямая вкладка `cli.DOMAIN` панель не показывает — для телефона используй
-workspace-режим.
+Direct tab `cli.DOMAIN` panel does not show - use for phone
+workspace mode.
 
-## Общий `/workspace` в GUI
+## Shared `/workspace` in the GUI
 
-Контейнеры `desktop` и `browser` монтируют тот же `workspace`, что и
-CLI-агенты: файловый менеджер Selkies у браузера тоже открывает `/workspace`.
-Браузер — отдельная single-app сессия Selkies по пути `/browser/` на GUI-хосте.
-Он подключён к `agent-net`, поэтому видит `localhost`-серверы агентов и
-доступен им через CDP.
+Containers `desktop` and `browser` mount the same `workspace` as
+CLI agents: the Selkies file manager in the browser also opens `/workspace`.
+Browser - a separate single-app Selkies session along the path `/browser/` on the GUI host.
+It is connected to `agent-net`, so it sees `localhost` agent servers and
+available to them via CDP.
 
-Файлы создаются от root, поэтому shell-контейнер при старте выдаёт uid 1000
-(`abc`) ACL на `/workspace` и default ACL на каталоги. Если файловая система
-не поддерживает ACL, GUI-редактор сможет читать, но не писать — проверь:
+Files are created as root, so the shell container displays uid 1000 at startup
+(`abc`) ACL on `/workspace` and default ACL on directories. If the file system
+does not support ACL, the GUI editor will be able to read, but not write - check:
 
 ```sh
 getfacl /workspace
 ```
 
-## Доступ из локальной сети
+## LAN access
 
-Если agentport стоит на домашнем компьютере и нужен доступ только с устройств
-в той же Wi-Fi сети, публичный домен и Let's Encrypt не обязательны.
+If agentport is on your home computer and you need access only from devices
+on the same Wi-Fi network, a public domain and Let's Encrypt are not required.
 
-1. Задай локальное имя и локальный CA в `.env`:
+1. Set the local name and local CA to `.env`:
 
    ```sh
    DOMAIN=agentport.lan
@@ -694,84 +685,84 @@ getfacl /workspace
    ACME_EMAIL=admin@agentport.localhost
    ```
 
-2. Настрой DNS, чтобы `DOMAIN` и все его поддомены указывали на LAN-IP сервера.
-   В dnsmasq это одна строка:
+2. Configure DNS so that `DOMAIN` and all its subdomains point to the LAN-IP server.
+   In dnsmasq it's one line:
 
    ```
    address=/agentport.lan/192.168.1.50
    ```
 
-   Если роутер не умеет wildcard — добавь семь записей:
+   If the router does not support wildcards, add seven entries:
    `agentport.lan`, `cli.`, `gui.`, `dsh.`, `files.`, `hermes.`, `code.`, `auth.`.
 
-3. Запусти установку:
+3. Start the installation:
 
    ```sh
    ./install.sh
    ```
 
-4. Поставь локальный CA на машину с браузером — подробности в разделе
-   «Сертификат (локальный CA)». На этой же машине:
+4. Install a local CA on the machine with the browser - details in the section
+   "Certificate (local CA)." On the same machine:
 
    ```sh
    ./scripts/trust-local-ca.sh agentport.lan
    ```
 
-5. Открой `https://agentport.lan` с телефона или ноутбука.
+5. Open `https://agentport.lan` from your phone or laptop.
 
-Порты 80/443 должны быть доступны из LAN; статический IP сервера лучше
-закрепить в DHCP, чтобы DNS-записи не сломались.
+Ports 80/443 must be accessible from the LAN; static server IP is better
+secure it in DHCP so that DNS records do not break.
 
-Альтернатива без установки CA на устройства — публичный домен и DNS-01
-(сертификат выпускается через API DNS-провайдера), но это сложнее.
+An alternative without installing a CA on devices is a public domain and DNS-01
+(the certificate is issued through the DNS provider's API), but it's more complicated.
 
-## Сертификат (локальный CA)
+## Certificate (local CA)
 
-Мастер спрашивает про установку CA отдельным шагом (для `local_certs`). Если
-браузер на другой машине — ответь «нет» и запусти `trust-ca-client.sh` там.
+The wizard asks about installing CA in a separate step (for `local_certs`). If
+browser on another machine - answer “no” and run `trust-ca-client.sh` there.
 
-Нужен только при локальном режиме Caddy: `CADDY_GLOBAL=local_certs` в `.env`
-(локальная сеть или localhost). С публичным сертификатом Let's Encrypt этот
-раздел не нужен — такой сертификат браузеры доверяют сами.
+Only needed in local Caddy mode: `CADDY_GLOBAL=local_certs` to `.env`
+(local network or localhost). With a Let's Encrypt public certificate this
+the section is not needed - browsers trust such a certificate themselves.
 
-### На этой же машине
+### On the same machine
 
-Если agentport и Chromium на одном компьютере:
+If agentport and Chromium are on the same computer:
 
 ```sh
-docker compose up -d caddy          # CA должен существовать
-./scripts/trust-local-ca.sh DOMAIN  # или: make trust-ca (домен из .env)
-pkill -f chromium                   # полностью закрыть браузер
+docker compose up -d caddy          # CA must already exist
+./scripts/trust-local-ca.sh DOMAIN  # or: make trust-ca (domain from .env)
+pkill -f chromium                   # fully close the browser
 ```
 
-Скрипт ставит CA в системное хранилище и во **все** NSS-базы: Chrome/Chromium
+The script places the CA in the system storage and in **all** NSS databases: Chrome/Chromium
 (deb `~/.pki/nssdb`, snap `~/snap/chromium/...`, flatpak `~/.var/app/...`),
-Firefox; создаёт snap/flatpak-базу, даже если Chromium ещё ни разу не запускался.
-Сам CA сохраняется в `caddy-root.crt`.
+Firefox; creates a snap/flatpak database, even if Chromium has never been launched.
+The CA itself is stored in `caddy-root.crt`.
 
-### Chromium на другом компьютере
+### Chromium on another computer
 
-CA нужен на **машине с браузером**, а не только на сервере. На сервере:
+The CA is needed on the **browser machine**, not just on the server. On the server:
 
 ```sh
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
 scp caddy-root.crt scripts/trust-ca-client.sh user@client:~/
 ```
 
-На клиенте:
+On the client:
 
 ```sh
 sudo apt install -y libnss3-tools
-./trust-ca-client.sh caddy-root.crt DOMAIN --ip <IP-сервера>
+./trust-ca-client.sh caddy-root.crt DOMAIN --ip <SERVER_IP>
 pkill -f chromium
 ```
 
-`--ip` добавит `DOMAIN` и поддомены в `/etc/hosts` клиента (если нет своего DNS).
-Без `--ip` скрипт не трогает `/etc/hosts`, только ставит CA.
+`--ip` will add `DOMAIN` and subdomains to the client’s `/etc/hosts` (if it does not have its own DNS).
+Without `--ip` the script does not touch `/etc/hosts`, it only installs CA.
 
-### Куда ставится CA
+### Where the CA is installed
 
-| Браузер | NSS-база |
+| Browser | NSS-base |
 |---|---|
 | Chromium/Chrome (deb) | `~/.pki/nssdb` |
 | Chromium (Ubuntu snap) | `~/snap/chromium/current/.pki/nssdb` |
@@ -779,491 +770,488 @@ pkill -f chromium
 | Firefox | `~/.mozilla/firefox/*/cert9.db` |
 | Firefox (snap) | `~/snap/firefox/common/.mozilla/firefox/*/cert9.db` |
 
-Системное хранилище (`/usr/local/share/ca-certificates`, `update-ca-certificates`)
-обновляется тоже, но Chrome/Chromium на Linux в первую очередь смотрит в NSS.
+System storage (`/usr/local/share/ca-certificates`, `update-ca-certificates`)
+is updated too, but Chrome/Chromium on Linux looks first at NSS.
 
-### Проверка
+### Verification
 
 ```sh
 certutil -L -d sql:$HOME/snap/chromium/current/.pki/nssdb | grep -i agentport
-# ожидаемо: agentport local CA    C,,
-./scripts/check-cert.sh --domain DOMAIN   # или: make check-cert
+# expected: agentport local CA    C,,
+./scripts/check-cert.sh --domain DOMAIN   # or: make check-cert
 ```
 
-`check-cert` показывает серверный сертификат (issuer/SAN), CA в системе/NSS,
-отпечатки и вердикт. На клиенте без Docker:
+`check-cert` shows the server certificate (issuer/SAN), CA in the system/NSS,
+prints and verdict. On a client without Docker:
 
 ```sh
 ./check-cert.sh --domain DOMAIN --ca caddy-root.crt
 ```
 
-### Если не работает
+### If it doesn't work
 
-- `certutil: command not found` — `sudo apt install libnss3-tools`.
-- CA есть, но без `C,,` — принудительно:
-  `certutil -M -d sql:<база> -n "agentport local CA" -t "C,,"`
-  (скрипты `trust-*` уже делают это).
-- В новых Chromium нет `chrome://settings/certificates`; `chrome://certificate-manager`
-  может не показывать NSS-базы. Ориентир — `certutil` и портал без предупреждения.
-- `caddy` недоступен / «не удалось скопировать CA» — `docker compose up -d caddy`;
-  скрипт возьмёт сохранённый `caddy-root.crt` или том `caddy_data`. После `down -v`
-  CA пересоздаётся — повтори `trust-local-ca.sh`.
-- Один сервер, а браузер на другой машине/у другого пользователя — CA ставится
-  **на машине с браузером**; `make check-cert` на сервере проверяет только сервер.
-- `certutil` под sudo смотрит в `/root`; запускай от себя или указывай `$HOME`
-  пользователя браузера.
-- Если у серверного сертификата issuer не Caddy Local Authority, локальный CA
-  не используется.
+- `certutil: command not found` - `sudo apt install libnss3-tools`.
+- CA is there, but without `C,,` - forced:
+  `certutil -M -d sql:<database> -n "agentport local CA" -t "C,,"`
+  (scripts `trust-*` already do this).
+- Newer Chromium does not have `chrome://settings/certificates`; `chrome://certificate-manager`
+  may not show NSS databases. Check with `certutil` and by opening the portal without a warning.
+- `caddy` unavailable / “failed to copy CA” - `docker compose up -d caddy`;
+  The script will take the saved `caddy-root.crt` or volume `caddy_data`. After `down -v`
+  the CA is recreated; repeat `trust-local-ca.sh`.
+- One server, and the browser is on another machine/user - CA is installed
+  **on a machine with a browser**; `make check-cert` on the server only checks the server.
+- `certutil` under sudo looks at `/root`; run it as your user or set `$HOME` to the
+  browser user's home.
+- If the server certificate issuer is not Caddy Local Authority, the local CA is not
+  being used.
 
-## Домен и хосты
+## Domain and hosts
 
-`DOMAIN` — публичное имя портала. Сервисы — поддомены:
+`DOMAIN` is the public name of the portal. Services - subdomains:
 
-| Хост | Что |
+| Host | What |
 |---|---|
-| `DOMAIN` | портал |
-| `cli.DOMAIN` | терминал, `?arg=<инструмент>` |
-| `gui.DOMAIN` | рабочий стол |
+| `DOMAIN` | portal |
+| `cli.DOMAIN` | terminal, `?arg=<tool>` |
+| `gui.DOMAIN` | desktop |
 | `dsh.DOMAIN` | DeepSeek Harness |
 | `files.DOMAIN` | dufs |
 | `hermes.DOMAIN` | Hermes Desktop |
 | `code.DOMAIN` | VS Code (OpenVSCode Server) |
 | `auth.DOMAIN` | Authelia |
 
-Домен может быть любым и любой вложенности. Другой пользователь просто указывает
-свой `DOMAIN` — в коде ничего менять не нужно.
+The domain can be any and of any nesting. Another user simply points out
+your `DOMAIN` - you don’t need to change anything in the code.
 
-Нестандартная раскладка — переопредели хосты:
+Non-standard layout - override hosts:
 
 ```sh
 APP_HOST=app.example.com CLI_HOST=terminal.example.com ./install.sh
 ```
 
-Переменные: `APP_HOST`, `CLI_HOST`, `GUI_HOST`, `DSH_HOST`, `FILES_HOST`,
-`HERMES_HOST`, `AUTH_HOST`. `install.sh` пишет их в `.env` и в `portal/hosts.js`.
+Variables: `APP_HOST`, `CLI_HOST`, `GUI_HOST`, `DSH_HOST`, `FILES_HOST`,
+`HERMES_HOST`, `AUTH_HOST`. `install.sh` writes them to `.env` and to `portal/hosts.js`.
 
-## Конфигурация
+## Configuration
 
-### Какие агенты собирать — `tools.conf`
+### Which agents to build — `tools.conf`
 
 ```
 claude=1
 codex=1
-gigachat=1   # Python 3.13 + GigaChat CLI, ~0.3 ГБ
-hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
+gigachat=1   # Python 3.13 + GigaChat CLI, ~0.3 GB
+hermes=0     # heavy: ~2.8 GB and ~15 minutes to build
 ```
 
-`1` — ставить, `0` — пропустить. После правки: `./install.sh --build` или
-`BUILD=1 ./update.sh`. Hermes в `tools.conf` управляет вариантом образа
-(`shell`/`shell-hermes`) и профилем. Портал сам скроет недоступные инструменты,
-которых нет в образе.
+`1` - bet, `0` - skip. After editing: `./install.sh --build` or
+`BUILD=1 ./update.sh`. Hermes in `tools.conf` controls the look option
+(`shell`/`shell-hermes`) and profile. The portal itself will hide inaccessible tools,
+which are not in the image.
 
-`tools.conf` — локальный файл (в `.gitignore`); шаблон — `tools.conf.example`.
-`install.sh`/`migrate.sh` создают его из шаблона, если он отсутствует, поэтому
-`git pull` больше не конфликтует с выбранным набором агентов.
+`tools.conf` — local file (in `.gitignore`); template - `tools.conf.example`.
+`install.sh`/`migrate.sh` create it from a template if it is missing, so
+`git pull` no longer conflicts with the selected agent set.
 
-### Переменные `.env`
+### `.env` variables
 
-| Переменная | Назначение |
+| Variable | Destination |
 |---|---|
-| `DOMAIN`, `ACME_EMAIL` | домен и email для Let's Encrypt |
-| `APP_HOST`…`AUTH_HOST` | хосты сервисов (включая `CODE_HOST`) |
-| `TZ` | часовой пояс |
-| `HERMES_WEB_PASSWORD` | пароль Hermes Desktop (логин `agentport`) |
-| `HERMES` | `1` — Hermes CLI + Desktop (profile `hermes`), `0` — без него |
-| `SHELL_IMAGE`, `SHELL_TARGET` | образ и таргет shell (`shell` или `shell-hermes`) |
-| `POWER_IMAGE`, `DESKTOP_IMAGE` | образы power и GUI (по умолчанию GHCR) |
-| `GLM_API_KEY` | необязательный ключ Z.ai |
+| `DOMAIN`, `ACME_EMAIL` | domain and email for Let's Encrypt |
+| `APP_HOST`…`AUTH_HOST` | service hosts (including `CODE_HOST`) |
+| `TZ` | time zone |
+| `HERMES_WEB_PASSWORD` | Hermes Desktop password (login `agentport`) |
+| `HERMES` | `1` - Hermes CLI + Desktop (profile `hermes`), `0` - without it |
+| `SHELL_IMAGE`, `SHELL_TARGET` | image and target shell (`shell` or `shell-hermes`) |
+| `POWER_IMAGE`, `DESKTOP_IMAGE` | power and GUI images (GHCR by default) |
+| `GLM_API_KEY` | optional key Z.ai |
 | `GIGACHAT_CREDENTIALS` | GigaChat Authorization Key (base64 `client_id:client_secret`) |
-| `GIGACHAT_SCOPE`, `GIGACHAT_MODEL` | scope (по умолчанию `GIGACHAT_API_PERS`) и модель |
-| `GUI` | `1` — GUI (рабочий стол и браузер), `0` — только сервер |
-| `TWO_FACTOR` | `1` — TOTP обязательна, `0` — только пароль (не рекомендуется) |
-| `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
-| `SSH_PORT` | порт SSH (Remote SSH) |
-| `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
-| `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
-| `DESKTOP_WIDTH`, `DESKTOP_HEIGHT` | разрешение рабочего стола (1280 / 800) |
-| `DESKTOP_LANG` | язык рабочего стола: `ru_RU.UTF-8` или `en_US.UTF-8` |
-| `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
+| `GIGACHAT_SCOPE`, `GIGACHAT_MODEL` | scope (default `GIGACHAT_API_PERS`) and model |
+| `GUI` | `1` - GUI (desktop and browser), `0` - server only |
+| `TWO_FACTOR` | `1` - TOTP required, `0` - password only (not recommended) |
+| `AGENTPORT_REPO_PATH` | path to the repository on the host (for `/api/env`, calculated) |
+| `SSH_PORT` | SSH port (Remote SSH) |
+| `SHELL_MEM`, `SHELL_CPUS` | Shell container RAM/CPU (default 6g/4) |
+| `DESKTOP_MEM`, `DESKTOP_CPUS` | Desktop RAM/CPU (5g/2) |
+| `DESKTOP_WIDTH`, `DESKTOP_HEIGHT` | desktop resolution (1280 / 800) |
+| `DESKTOP_LANG` | desktop language: `ru_RU.UTF-8` or `en_US.UTF-8` |
+| `SLEEP_AT`, `SLEEP_SERVICES` | Auto-sleep heavy services |
 
-Глобальные переменные для приложений и CLI добавляются в `/env.html` и хранятся
-отдельно в `.env.global` (создаётся `install.sh`/`scripts/migrate.sh`, в git не
-попадает, включается в бэкап).
-При обновлении существующей установки сначала запусти `./update.sh` или
-`./scripts/migrate.sh` — иначе `docker compose` не найдёт файл `env_file`.
+Global variables for applications and CLI are added to `/env.html` and stored
+separately in `.env.global` (created `install.sh`/`scripts/migrate.sh`, not in git
+gets in, is included in the backup).
+When upgrading an existing installation, first run `./update.sh` or
+`./scripts/migrate.sh` - otherwise `docker compose` will not find the file `env_file`.
 
-Пример — [.env.example](.env.example).
+Example - [.env.example](.env.example).
 
-## Переменные окружения в UI
+## Environment variables in the UI
 
-`/env.html` (⚙ в шапке портала) показывает конфигурацию из `.env`: домен, email,
-TZ, 2FA, `HERMES`, образы, GigaChat, ресурсы, SSH-порт, автосон и секреты
-(пароль Hermes, GLM key, GigaChat — в полях типа password). Вычисляемые хосты и `AGENTPORT_REPO_PATH` показаны только
-для чтения.
+`/env.html` (⚙ in the portal header) shows the configuration from `.env`: domain, email,
+TZ, 2FA, `HERMES`, images, GigaChat, resources, SSH port, autosleep and secrets
+(Hermes, GLM key, GigaChat password - in fields like password). Computed hosts and `AGENTPORT_REPO_PATH` are shown only
+for reading.
 
-На той же странице можно добавить произвольную **глобальную переменную**:
-имя и значение. Они хранятся в `.env.global` и через `env_file` попадают в
-контейнеры `shell`, `desktop`, `browser`, `files`, `hermes`, `code` и `dsh`.
-Значение сохраняется одной строкой (поддерживаются пробелы, кавычки и `$`);
-имена, уже занятые agentport (`.env`, системные вроде `PATH`/`HOME`, внутренние
-переменные compose), не принимаются.
+On the same page you can add an arbitrary **global variable**:
+name and meaning. They are stored in `.env.global` and through `env_file` they reach
+containers `shell`, `desktop`, `browser`, `files`, `hermes`, `code` and `dsh`.
+The value is stored as one line (spaces, quotes and `$` are supported);
+names already occupied by agentport (`.env`, system like `PATH`/`HOME`, internal
+compose variables) are not accepted.
 
-Это глобальный слой: проектные `.env.project` по-прежнему подключаются для
-конкретного проекта.
+This is a global layer: project `.env.project` are still connected for
+specific project.
 
-Для `shell` с агентами новая переменная, как и остальные env-переменные,
-появится после пересоздания контейнера (`FORCE=1 ./update.sh`); активные
-tmux-сессии при этом завершатся. Приложения пересоздаются при применении
-изменений автоматически.
+For `shell` with agents, a new variable, like the rest of the env variables,
+will appear after the container is recreated (`FORCE=1 ./update.sh`); active
+tmux sessions will end. Applications are recreated when applied
+changes automatically.
 
-Сохранение/создание/удаление:
+Saving/creating/deleting:
 
-1. пишет значение в `.env` (известное поле) или в `.env.global` (глобальная переменная);
-2. прогоняет `scripts/check-env.sh` (невалидное не применяется);
-3. прогоняет `scripts/migrate.sh` — перегенерирует конфиги Authelia/Caddy и
+1. writes the value to `.env` (known field) or to `.env.global` (global variable);
+2. drives away `scripts/check-env.sh` (invalid does not apply);
+3. runs `scripts/migrate.sh` - regenerates Authelia/Caddy configs and
    `portal/hosts.js`;
-4. подтягивает нужные образы (pull) и пересоздаёт сервисы
-   (`docker compose up -d --no-build`, профили `gui`/`hermes`).
+4. pulls up the necessary images (pull) and recreates the services
+   (`docker compose up -d --no-build`, profiles `gui`/`hermes`).
 
-`shell` с агентами намеренно не перезапускается, чтобы не убить tmux-сессии —
-его изменения (например, `TZ` или `SHELL_MEM`) применятся при следующем
-`./update.sh`. `power` тоже не пересоздаёт сам себя. `HERMES` переключает
-`shell`/`shell-hermes` и профиль `hermes`. `GIGACHAT_*` попадают в shell только
-после `./update.sh` (контейнер перезапускается).
+`shell` with agents is not intentionally restarted so as not to kill tmux sessions -
+its changes (for example, `TZ` or `SHELL_MEM`) will be applied the next time
+`./update.sh`. `power` also does not recreate itself. `HERMES` switches
+`shell`/`shell-hermes` and profile `hermes`. `GIGACHAT_*` only gets into the shell
+after `./update.sh` (the container is restarted).
 
-## Удаление
-
-```sh
-make uninstall        # стек, volume'ы, образы, CA, hosts, конфиги; репозиторий остаётся
-make purge            # то же + удалить каталог репозитория (спросит подтверждение)
-```
-
-Или напрямую:
+## Uninstall
 
 ```sh
-./scripts/uninstall.sh                 # спросит подтверждение
-./scripts/uninstall.sh --yes           # без вопросов
-./scripts/uninstall.sh --purge-repo --yes   # полностью, включая каталог
-./scripts/uninstall.sh --dry-run       # только показать, что будет удалено
+make uninstall        # stack, volumes, images, CA, hosts, configs; repository remains
+make purge            # same + delete repository directory (prompts for confirmation)
 ```
 
-Удаляет контейнеры, сети и named volume'ы проекта, образы `agentport-*` и
-`ghcr.io/katrov/agentport/*`, записи в `/etc/hosts`, локальный CA из system trust
-и NSS, `.env`, `.env.global`, `authelia/configuration.yml|users_database.yml|db.sqlite3`,
+Or directly:
+
+```sh
+./scripts/uninstall.sh                 # prompts for confirmation
+./scripts/uninstall.sh --yes           # no questions
+./scripts/uninstall.sh --purge-repo --yes   # completely, including the directory
+./scripts/uninstall.sh --dry-run       # show what will be deleted
+```
+
+Deletes containers, networks and named volumes of the project, images `agentport-*` and
+`ghcr.io/katrov/agentport/*`, entries in `/etc/hosts`, local CA from system trust
+and NSS, `.env`, `.env.global`, `authelia/configuration.yml|users_database.yml|db.sqlite3`,
 `portal/hosts.js`, `caddy-root.crt`, `tools.conf`, `backups/`.
-Не трогает общие образы (caddy, authelia, nginx), firewall и TOTP в
-аутентификаторе — их удали вручную. `--keep-backups`, `--keep-ca`,
-`--keep-images`, `--dry-run` — опции.
+Does not touch shared images (caddy, authelia, nginx), firewall and TOTP in
+authenticator - delete them manually. `--keep-backups`, `--keep-ca`,
+`--keep-images`, `--dry-run` - options.
 
-## Безопасность
+## Security
 
-- вход через Authelia; по умолчанию `two_factor` (при `TWO_FACTOR=0` — только пароль);
-- агенты, DSH, Hermes и VS Code имеют root **внутри своих контейнеров**, но не
-  на хосте; это одна доверительная зона с общим `HOME`, сетью и PID;
-- глобальные переменные из `.env.global` (права `600`, в git не входят)
-  подключаются к приложениям и CLI; как и другие env, видны в `docker inspect`;
-- `ttyd`, `dufs`, `dsh`, `hermes`, `code` наружу не публикуются — только через Caddy;
-- сети: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
+- sign-in via Authelia; by default `two_factor` (with `TWO_FACTOR=0` - password only);
+- agents, DSH, Hermes and VS Code have root **inside their containers**, but not
+  on the host; this is one trust zone with a shared `HOME`, network and PID;
+- global variables from `.env.global` (permissions `600`, not included in git)
+  are passed to applications and the CLI; like other envs, they are visible in `docker inspect`;
+- `ttyd`, `dufs`, `dsh`, `hermes`, `code` are not published outside - only through Caddy;
+- networks: `net_edge` (caddy+cli-proxy+agent-net), `net_front` (caddy+files/desktop),
   `net_auth` (internal: caddy+auth-proxy+authelia), `net_power` (internal: caddy+power+docker-proxy);
-  агенты не видят Authelia/files/desktop/power напрямую;
-- общий `localhost`: shell, DSH, Hermes, VS Code, браузер и CDP-мост подключены
-  к `agent-net`; веб-страницы браузера поэтому могут обращаться к внутренним
-  портам пода (DSH, Hermes, VS Code, dev-серверы). Не размещай в поде сервисы,
-  которые нельзя показывать браузеру;
-- `power`: без raw `docker.sock` — через `docker-socket-proxy` (allowlist:
-  containers/images/networks/volumes + POST; без exec/build/swarm/system/auth/
-  secrets). Это нужно для env apply и backup, поэтому RCE в power всё ещё даёт
-  разрешённые Docker-операции — остаточный риск описан в [SECURITY.md](SECURITY.md);
-  код и скрипты в репозитории смонтированы ro, rw оставлен для `.env`,
-  `.env.global`, `.env-apply.log`, `tools.conf`, `authelia/`, `portal/` и
-  `backups/`; API закрыт Authelia;
-- VS Code работает от root в общем `HOME` и с `--without-connection-token`
-  (вход даёт Caddy/Authelia); его настройки лежат в `codehome`, а `/workspace`
-  доступен и GUI/uid 1000 через ACL;
-- Caddy удаляет входящие `Remote-*` до `forward_auth`; мутирующие API
+  agents do not see Authelia/files/desktop/power directly;
+- shared `localhost`: shell, DSH, Hermes, VS Code, browser and CDP bridge connected
+  to `agent-net`; browser web pages can therefore access internal
+  pod ports (DSH, Hermes, VS Code, dev servers). Don't put services in the pod
+  which cannot be shown to the browser;
+- `power`: without raw `docker.sock` - through `docker-socket-proxy` (allowlist:
+  containers/images/networks/volumes, POST, BUILD/SYSTEM - to clean up the build
+  cache and `/system/df` on the Docker page; without exec/swarm/auth/secrets).
+  This is needed for env apply and backups, so RCE in power still exposes the
+  permitted Docker operations — the residual risk is described in [SECURITY.md](SECURITY.md);
+  the code and scripts in the repository are mounted by ro, rw is left for `.env`,
+  `.env.global`, `.env-apply.log`, `tools.conf`, `authelia/`, `portal/` and
+  `backups/`; the API is protected by Authelia;
+- VS Code runs as root in shared `HOME` and with `--without-connection-token`
+  (sign-in is enforced by Caddy/Authelia); its settings are in `codehome`, and `/workspace`
+  is also available to the GUI/uid 1000 via ACL;
+- Caddy strips incoming `Remote-*` before `forward_auth`; mutating APIs
   (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
-  требуют `X-Agentport: 1` (CSRF) и проверяют `Origin`/`Sec-Fetch-Site`;
-  cookie Authelia — `SameSite=Lax`;
-  rate limit 60/мин (power/git/projects) и 300/мин (sessions) на пользователя/IP,
-  HTTP-таймаут 15s, превышение — 429;
-  аудит действий — `/var/log/agentport/audit.log` в volume `auditlog`
+  require `X-Agentport: 1` (CSRF) and validate `Origin`/`Sec-Fetch-Site`;
+  the Authelia cookie is `SameSite=Lax`;
+  rate limit 60/min (power/git/projects) and 300/min (sessions) per user/IP,
+  HTTP timeout 15s; exceeding the limit returns 429;
+  action audit — `/var/log/agentport/audit.log` in volume `auditlog`
   (`docker compose exec power cat /var/log/agentport/audit.log`);
-- секреты (`.env`, `authelia/`) не коммитятся; `.env` — `600`; бэкапы — `umask 077`, 600;
-- Caddy ограничивает тело запросов (1 ГБ для загрузки проектов; JSON-тела серверы ограничивают отдельно); проекты: `projects/api.py` (порт 8095),
-  клон использует git-креды shell, slug валидируется, удаление необратимо;
-- SSH — только по ключам; проект рассчитан на одного владельца.
+- secrets (`.env`, `authelia/`) are not committed; `.env` - `600`; backups - `umask 077`, 600;
+- Caddy limits the body of requests (1 GB for uploading projects; servers limit JSON bodies separately); projects: `projects/api.py` (port 8095),
+  clones use the shell's git credentials, slugs are validated, and deletion is irreversible;
+- SSH keys only; the project is designed for a single owner.
 
-Если нашёл уязвимость — [SECURITY.md](SECURITY.md).
+If you find a vulnerability - [SECURITY.md](SECURITY.md).
 
-## Эксплуатация
+## Operations
 
 ```sh
-make start     # полный старт/установка через мастер (./start.sh)
-make up        # поднять уже настроенный стек (без GUI)
-make gui       # добавить GUI-десктоп
-make logs      # логи
-make ps        # статус
-make backup    # бэкап
-make update    # обновление с защитой сессий
-make upgrade   # миграция + обновление без сброса секретов (pull готовых образов)
-make vpn       # применить VPN-режим (после подключения VPN на хосте)
-make vpn-off   # убрать VPN-режим и вернуть обычные сети
-make audit     # аудит секретов и прав
-make test      # юнит-тесты Python-API
-make check-tls # быстрая проверка TLS (hosts, CA, NSS)
-make trust-ca  # поставить локальный CA на этой машине (домен из .env)
-make 2fa-code  # код подтверждения TOTP из notifications.txt
-make check-env # проверить .env
-make ports     # кто держит 80/443 (процессы и контейнеры)
-make check-auth # Caddy → auth-proxy → Authelia, тема и 2FA
-make check-cert # диагностика сертификата: issuer/SAN, CA в системе/NSS
-make reset-2fa  # сбросить TOTP (бэкап БД), привязать заново
-make recover-2fa # вход без старого телефона (USER=...)
-make fix-perms  # вернуть владельца файлов репозитория (если что-то писалось от root)
-make uninstall  # удалить стек и данные (репозиторий остаётся)
-make purge      # полностью, включая каталог репозитория
+make start     # full start/install via wizard (./start.sh)
+make up        # start the configured stack (without GUI)
+make gui       # add the GUI desktop
+make logs      # logs
+make ps        # status
+make backup    # backup
+make update    # update with session protection
+make upgrade   # migration + update without resetting secrets (pull prebuilt images)
+make vpn       # enable VPN mode (after connecting VPN on the host)
+make vpn-off   # disable VPN mode and restore normal networks
+make audit     # secrets and permissions audit
+make test      # Python API unit tests
+make check-tls # quick TLS check (hosts, CA, NSS)
+make trust-ca  # install local CA on this machine (domain from .env)
+make 2fa-code  # TOTP code from notifications.txt
+make check-env # validate .env
+make ports     # who holds 80/443 (processes and containers)
+make check-auth # Caddy → auth-proxy → Authelia, theme and 2FA
+make check-cert # certificate diagnostics: issuer/SAN, CA in system/NSS
+make reset-2fa  # reset TOTP (DB backup), re-enroll
+make recover-2fa # sign in without the old phone (USER=...)
+make fix-perms  # restore repository file ownership (if something was written as root)
+make uninstall  # delete stack and data (repository remains)
+make purge      # completely, including the repository directory
 ```
 
-CI (`checks`) гоняет unittest, shellcheck, hadolint и `docker buildx --check`.
+CI (`checks`) runs unittest, shellcheck, hadolint and `docker buildx --check`.
 
-### Обновление и сессии
+### Updates and sessions
 
-`tmux`-сессии живут внутри контейнера `shell`. Пересоздание или перезапуск
-контейнера их завершает. `update.sh` проверяет активные сессии и отказывается
-пересоздавать `shell` без `FORCE=1`. `tools.conf` хранится локально — `git pull`
-не падает из-за него.
+`tmux`-sessions live inside the `shell` container. Rebuilding or restarting the container terminates them. `update.sh` checks active
+sessions and refuses to recreate `shell` without `FORCE=1`. `tools.conf` is stored
+locally, so `git pull` does not fail because of it.
 
-`update.sh` по умолчанию **скачивает готовые образы** (прогресс по слоям виден в
-выводе `docker compose pull`); `BUILD=1 ./update.sh` — пересобрать локально
-(например, после правки `tools.conf`).
+`update.sh` by default **downloads ready-made images** (progress by layers is visible in
+output `docker compose pull`); `BUILD=1 ./update.sh` — rebuild locally
+(for example, after editing `tools.conf`).
 
-Сами диалоги агентов сохраняются в volume `agenthome`. После пересоздания
-контейнера сессии останавливаются и запускаются из workspace (кнопкой
-«Включить» в шапке панели или запуском экземпляра в сайдбаре; иначе
-авто-restore при старте): раскладка из tmux-resurrect + resume-команды
-(см. «Восстановление сессий»).
+The agent dialogues themselves are saved in volume `agenthome`. After re-creation
+container sessions are stopped and started from the workspace (with the button
+“Enable” in the panel header or by launching an instance in the sidebar; otherwise
+auto-restore at startup): layout from tmux-resurrect + resume command
+(See “Session recovery”).
 
-Для обновления с миграцией `.env` и конфигов:
+To update with migration `.env` and configs:
 
 ```sh
 ./scripts/upgrade.sh
 ```
 
-### Обновление по кнопке
+### Update via button
 
-В «Управлении» есть страница **«Обновление системы»** (`/update.html`). Кнопка
-запускает на хосте отдельный helper-контейнер: он делает `./backup.sh`,
-`git pull --ff-only`, затем `./update.sh` (pull образов и пересоздание
-контейнеров) и `scripts/update-health.sh`. Helper не входит в compose, поэтому
-переживает пересоздание `power`, а результат и лог пишет в
-`.agentport-update.rc` / `.agentport-update.log`. При ошибке обновления или
-health-check helper откатывает репозиторий к предыдущему коммиту,
-восстанавливает конфиги из бэкапа и возвращает предыдущие image ID.
+In "Management" there is a page **"System update"** (`/update.html`). Button
+runs a separate helper container on the host: it does `./backup.sh`,
+`git pull --ff-only`, then `./update.sh` (pull images and recreate
+containers) and `scripts/update-health.sh`. The helper is not part of compose, so it survives
+the recreation of `power`, and the result and log are written to
+`.agentport-update.rc` / `.agentport-update.log`. If the update fails, the health-check helper rolls back the repository to the previous
+commit, restores configs from backup and returns the previous image IDs.
 
-- по умолчанию `update.sh` не трогает `shell` с активными tmux-сессиями; для
-  принудительного обновления на странице есть чекбокс;
-- helper берёт образ и путь репозитория из меток контейнера `power`, поэтому
-  обновление работает и при нестандартном каталоге установки;
-- если `git pull` не смог достучаться до remote (например, нет SSH-ключей),
-  образы всё равно обновятся, а ошибка попадёт в лог;
-- на следующем запуске helper использует уже новый образ `power`, а после
-  `git pull` выполняет уже новый `update.sh` — так обновляется и сама система
-  обновления;
-- helper получает Docker socket и каталог репозитория на хосте; это осознанное
-  расширение прав `power` для самообновления (см. `docs/SECURITY.md`);
-- данные volume'ов автоматически не откатываются — только код, конфиги и
-  образы; путь к бэкапу пишется в лог.
+- by default `update.sh` does not touch `shell` with active tmux sessions; a
+  force-refresh checkbox is available on the update page;
+- helper takes the image and repository path from the container labels `power`, so
+  the update also works in a non-standard installation directory;
+- if `git pull` could not reach the remote (for example, there are no SSH keys),
+  the images will still be updated, but the error will appear in the log;
+- after the update, the helper uses the new `power` image, and subsequent
+  `git pull` runs are performed by the new `update.sh` — that is how agentport updates itself;
+- the helper receives the Docker socket and host repository directory; this is a
+  deliberate privilege elevation for `power` self-update (see `docs/SECURITY.md`);
+- volume data is not rolled back automatically — only code, configs and images;
+  the path to the backup is written to the log.
 
-### Бэкап и восстановление
+### Backup and restore
 
 ```sh
-./backup.sh                          # все volume'ы + конфиги в backups/
+./backup.sh                          # all volumes + configs into backups/
 KEEP=14 BACKUP_DIR=/mnt/bak ./backup.sh
 CONFIRM=1 ./restore.sh backups/20261206-120000
 ```
 
-Шифрованный бэкап (AES-256, пароль не хранится в репозитории):
+Encrypted backup (AES-256, password is not stored in the repository):
 
 ```sh
-BACKUP_PASSPHRASE='длинный пароль' ./backup.sh
-BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/20261206-120000
+BACKUP_PASSPHRASE='long-passphrase' ./backup.sh
+BACKUP_PASSPHRASE='long-passphrase' CONFIRM=1 ./restore.sh backups/20261206-120000
 ```
 
-Файлы получают расширение `.tgz.enc`. Пароль храни отдельно от бэкапа.
-Без пароля restore зашифрованных файлов откажется работать.
+The files receive the extension `.tgz.enc`. Store the password separately from the backup.
+Without the password, `restore.sh` refuses to restore encrypted files.
 
-Каждый бэкап содержит `SHA256SUMS`; `restore.sh` проверяет контрольные суммы
-до остановки контейнеров и восстановления. Для копии не на тот же диск задай
-`BACKUP_DIR=/mnt/...` — каталог назначения поддерживается и в `backup.sh`.
+Each backup contains `SHA256SUMS`; `restore.sh` verifies checksums
+before containers are stopped and restored. For a copy not on the same disk, set
+`BACKUP_DIR=/mnt/...` - the destination directory is also supported in `backup.sh`.
 
-База Authelia (2FA) живёт в named volume `authelia_data` (`/data/db.sqlite3`)
-и бэкапится **консистентно** через `sqlite3 .backup` в `authelia-db.sqlite`
-(в т.ч. WAL); restore кладёт её обратно в volume.
+Authelia (2FA) base lives in named volume `authelia_data` (`/data/db.sqlite3`)
+and is backed up **consistently** via `sqlite3 .backup` to `authelia-db.sqlite`
+(including WAL); restore puts it back into volume.
 
-### Автосон
+### Auto-sleep
 
-По умолчанию `desktop`, `browser`, `dsh`, `hermes` останавливаются в 03:00;
-`SLEEP_AT=""` выключает, `SLEEP_SERVICES` задаёт список.
-Ручной запуск: `POST /api/power/sleep`.
+By default, `desktop`, `browser`, `dsh`, `hermes` stop at 03:00;
+`SLEEP_AT=""` turns it off, `SLEEP_SERVICES` sets the list.
+Manual start: `POST /api/power/sleep`.
 
-## Агенты и авторизация
+## Agents and authorization
 
-Авторизация почти везде рассчитана на удалённый браузер:
+Authorization is almost always designed for a remote browser:
 
-| Агент | Команда |
+| Agent | How to sign in |
 |---|---|
-| Claude Code | `claude setup-token` — открыть URL и вставить код |
+| Claude Code | `claude setup-token` - open URL and paste code |
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
-| Cursor Agent | `agent login` (legacy `cursor-agent login`) — открыть ссылку, CLI ждёт; или `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
+| Cursor Agent | `agent login` (legacy `cursor-agent login`) — open the link, CLI is waiting; or `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | OpenCode | `opencode auth login` |
-| oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
+| oh-my-pi | `omp login` - select provider, OAuth or `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
-| Hermes CLI | `hermes portal login --no-browser` (при `HERMES=1`) |
+| Hermes CLI | `hermes portal login --no-browser` (at `HERMES=1`) |
 | Devin | `devin auth login` |
-| GLM | `glm` — ключ Z.ai при первом запуске |
-| GigaChat | `GIGACHAT_CREDENTIALS` (Authorization Key) в `.env` / `/env.html`; модель `GigaChat-2`; сертификат Минцифры уже в образе |
+| GLM | `glm` - Z.ai key on first launch |
+| GigaChat | `GIGACHAT_CREDENTIALS` (Authorization Key) to `.env` / `/env.html`; model `GigaChat-2`; the certificate of the Ministry of Digital Development is already in the form |
 
-Токены сохраняются в `/root` (volume `agenthome`).
+Tokens are stored in `/root` (volume `agenthome`).
 
-Cursor Agent — это **Cursor CLI** (пакет `agent-cli-runtime`, команды `agent` и
-`cursor-agent`), а не Cursor IDE и не команда `cursor`. В контейнере он
-использует файловое хранилище (`AGENT_CLI_CREDENTIAL_STORE=file`), токены
-лежат в `~/.config/cursor/auth.json`. Старые копии из
-`~/.local/share/cursor-agent/versions` и `~/.local/bin` больше не перекрывают
-версию из образа: wrapper всегда запускает CLI из `/opt/cursor-agent`.
+Cursor Agent is the **Cursor CLI** (package `agent-cli-runtime`, commands `agent`
+and `cursor-agent`), not Cursor IDE or the `cursor` command. It runs in a container
+with file-based storage (`AGENT_CLI_CREDENTIAL_STORE=file`), and tokens live at
+`~/.config/cursor/auth.json`. Old copies in `~/.local/share/cursor-agent/versions`
+and `~/.local/bin` no longer shadow the image version: the wrapper always runs the
+CLI from `/opt/cursor-agent`.
 
-### SSH и Git CLI
+### SSH and Git CLI
 
-Отдельный экран `/git.html`:
+Separate screen `/git.html`:
 
-- выпускает ed25519-ключ в `~/.ssh` (agenthome) и показывает публичный для копирования;
-- тот же ключ доступен в `~/.ssh` всех агентских контейнеров и приложений
-  (`shell`, `dsh`, `hermes`, VS Code, GUI, браузер) через общий том `sshkeys`,
-  а для `github.com`/`gitlab.com` заранее включён `StrictHostKeyChecking=accept-new`;
-- GitHub: device-code (`gh auth login --web`) или Personal Access Token;
-- GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
+- releases the ed25519 key to `~/.ssh` (agenthome) and shows the public one for copying;
+- the same key is available in `~/.ssh` of all agent containers and applications
+  (`shell`, `dsh`, `hermes`, VS Code, GUI, browser) via shared volume `sshkeys`,
+  and for `github.com`/`gitlab.com` `StrictHostKeyChecking=accept-new` is enabled in advance;
+- GitHub: device-code (`gh auth login --web`) or Personal Access Token;
+- GitLab: Personal Access Token (glab 1.53 does not support device-code), scopes `api`, `write_repository`.
 
-GitHub и GitLab могут быть несколькими хостами: на `/git.html` для каждого
-провайдера добавляются хосты, и токен вводится отдельно для каждого хоста
-(`--hostname`). Хост из `.env` (`GH_HOST`/`GLAB_HOST`) остаётся хостом по
-умолчанию; остальные хранятся в `~/.agentport/git-hosts.json`.
+GitHub and GitLab can be multiple hosts: at `/git.html` for each
+provider, hosts are added, and the token is entered separately for each host
+(`--hostname`). The host from `.env` (`GH_HOST`/`GLAB_HOST`) remains the host for
+default; the rest are stored in `~/.agentport/git-hosts.json`.
 
-### GitLab за VPN
+### GitLab over VPN
 
-Если ошибка выглядит как `ssh: connect to host gitlab.example.com port 22:
-Connection timed out` — это не ключ и не права: контейнер не устанавливает
-TCP-соединение с хостом. На macOS Docker Desktop работает в отдельной VM,
-и VPN-маршруты хоста (в том числе Cisco AnyConnect) не всегда ей видны.
-GitHub при этом доступен, потому что он в публичном интернете.
+If the error looks like `ssh: connect to host gitlab.example.com port 22:
+Connection timed out`, it is not a key or permission problem: the container cannot
+establish a TCP connection to the host. On macOS Docker Desktop runs in a separate VM,
+and host VPN routes (including Cisco AnyConnect) are not always visible to it.
+GitHub is accessible because it is on the public Internet.
 
-Проверь раздельно на хосте и в контейнере:
+Check separately on the host and in the container:
 
 ```sh
-# на хосте — должно работать
+# on the host — should work
 ssh -T git@gitlab.example.com
 
-# в контейнере — здесь часто и обнаруживается проблема
+# in the container — this is often where the problem shows up
 docker compose exec shell sh -lc '
   getent hosts gitlab.example.com
   timeout 5 bash -c "</dev/tcp/gitlab.example.com/22" && echo "tcp ok" || echo "tcp fail"
 '
 ```
 
-Если на хосте работает, а в контейнере нет:
+If it works on the host but not in the container:
 
-- проверь, что GitLab SSH слушает именно порт 22 — возьми Clone URL со
-  страницы GitLab (часто там `ssh://git@host:2222/...`);
-- настрой прокси в Docker Desktop (Settings → Resources → Proxies) или
-  задай `HTTP_PROXY`/`HTTPS_PROXY` в `.env` и клонируй по HTTPS;
-- для доступа через SSH-прокси задай `GIT_SSH_COMMAND` в `.env`
-  (например, с `ProxyCommand`);
-- если `GIT_SSH_COMMAND` не задан, во всех агентских контейнерах используется
-  `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new` (пустое значение
-  раньше ломало `git clone`/`ls-remote` по SSH);
-- для self-hosted GitLab укажи `GLAB_HOST=gitlab.example.com` в `.env`
-  (для GitHub — `GH_HOST`), иначе `glab`/`gh` пойдут на публичные домены.
+- check that GitLab SSH is listening on port 22 - take the Clone URL from
+  GitLab pages (often there `ssh://git@host:2222/...`);
+- setting up a proxy in Docker Desktop (Settings → Resources → Proxies) or
+  set `HTTP_PROXY`/`HTTPS_PROXY` in `.env` and clone via HTTPS;
+- to access via SSH proxy, set `GIT_SSH_COMMAND` in `.env`
+  (for example, with `ProxyCommand`);
+- if `GIT_SSH_COMMAND` is not specified, it is used in all agent containers
+  `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new` (an empty value
+  is used to break `git clone`/`ls-remote` over SSH);
+- for self-hosted GitLab, specify `GLAB_HOST=gitlab.example.com` in `.env`
+  (for GitHub - `GH_HOST`), otherwise `glab`/`gh` will go to public domains.
 
-Прокси-переменные из `.env` (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`,
-`NO_PROXY`) и `GIT_SSH_COMMAND` получают все агентские контейнеры: `shell`,
-`code`, `desktop`, `browser`, `dsh`, `hermes`. Это покрывает git/curl/HTTP-клиенты, но
-не даёт маршрут для произвольных TCP-протоколов. На macOS + Docker Desktop
-маршруты и DNS VPN настраивает отдельная команда `./vpn.sh` (ниже). Если
-VPN-маршруты в Docker Desktop недоступны, остаются прокси на хосте или
-VPN-клиент внутри Linux-ВМ, где работает Docker; на Linux с обычным Docker
-VPN-маршруты хоста обычно видны контейнерам через NAT (проверь `ip_forward`,
-firewall и split-tunnel политику VPN-клиента).
+Proxy variables from `.env` (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`,
+`NO_PROXY`) and `GIT_SSH_COMMAND` are passed to all agent containers: `shell`,
+`code`, `desktop`, `browser`, `dsh`, `hermes`. This covers git/curl/HTTP clients, but
+does not provide a route for arbitrary TCP protocols. On macOS + Docker Desktop
+routes and DNS VPN are configured by a separate command `./vpn.sh` (below). If
+VPN routes in Docker Desktop are unavailable, proxies remain on the host or
+VPN client inside a Linux VM running Docker; on Linux with regular Docker
+Host VPN routes are usually visible to containers via NAT (check `ip_forward`,
+firewall and split-tunnel VPN client policy).
 
-Агентские контейнеры резолвят `host.docker.internal` через
-`extra_hosts: host-gateway`, поэтому прокси, запущенный на хосте, доступен
-изнутри (слушать он должен не только loopback). Это запасной путь для
-HTTP(S), когда не хочется прокидывать VPN-DNS в Docker. DSH читает
-`HTTP(S)_PROXY` при старте; SOCKS он не поддерживает.
+Agent containers resolve `host.docker.internal` via
+`extra_hosts: host-gateway` so the proxy running on the host is available
+from the inside (he should listen not only to the loopback). This is a backup route for
+HTTP(S), when you don’t want to forward VPN-DNS to Docker. DSH reads
+`HTTP(S)_PROXY` at start; It does not support SOCKS.
 
-После изменения `.env` выполни `./scripts/migrate.sh` и пересоздай `shell`
-(а также `code`/`desktop`/`browser`/`dsh`/`hermes` при изменении прокси):
-`./update.sh`, при активных tmux-сессиях — `FORCE=1 ./update.sh`.
+After changing `.env` execute `./scripts/migrate.sh` and recreate `shell`
+(and also `code`/`desktop`/`browser`/`dsh`/`hermes` when changing proxy):
+`./update.sh`, with active tmux sessions - `FORCE=1 ./update.sh`.
 
-Диалоги агентов хранятся в `agenthome`; после пересоздания контейнера их возвращают resume-команды (см. «Восстановление сессий»).
+Agent dialogues are stored in `agenthome`; after the container is recreated, they are returned by resume commands (see “Restoring sessions”).
 
-### Корпоративные ресурсы за VPN
+### Corporate resources behind VPN
 
-Установка и обычные обновления не зависят от VPN: `./install.sh` и
-`./update.sh` не запускают VPN-настройку и не включают `compose.vpn.yaml`.
-Поэтому образы и пакеты можно скачать с выключенным VPN, а VPN-режим
-применить отдельной командой после установки.
+Installation and regular updates are independent of VPN: `./install.sh` and
+`./update.sh` do not launch VPN setup and do not enable `compose.vpn.yaml`.
+Therefore, images and packages can be downloaded with VPN turned off, and VPN mode
+apply as a separate command after installation.
 
-Когда VPN на хосте подключён, выполни:
+When the VPN on the host is connected, run:
 
 ```sh
 ./vpn.sh
 ```
 
-Команда находит DNS-серверы VPN (на macOS через `scutil`/`route`, на Linux
-через `resolvectl`/`/etc/resolv.conf` и `ip route get`) и локально генерирует
-`compose.vpn.yaml` — он в `.gitignore` и в репозиторий не попадает. Затем
-настройки применяются через `./update.sh`. В `compose.vpn.yaml`:
+The command finds VPN DNS servers (on macOS via `scutil`/`route`, on Linux
+via `resolvectl`/`/etc/resolv.conf` and `ip route get`) and generates locally
+`compose.vpn.yaml` - it is in `.gitignore` and does not go into the repository. Then
+settings are applied via `./update.sh`. In `compose.vpn.yaml`:
 
-- якорь `agent-net` получает DNS VPN и публичный fallback; весь под
-  (`shell`, `browser`, `hermes`, `code`, `dsh`) наследует его
-  `/etc/resolv.conf`, а `desktop` задаётся отдельно (у него свой namespace);
-- сети `net_edge`, `net_front`, `net_auth`, `net_power` переносятся в
-  зарезервированный диапазон (`198.18.0.0/15`, при пересечении — `198.19` или
-  `100.64.252.0/22`), чтобы Docker-мост не перехватывал трафик к внутренним
-  адресам.
+- the `agent-net` anchor receives the VPN DNS servers and a public fallback; all
+  containers under it (`shell`, `browser`, `hermes`, `code`, `dsh`) inherit its
+  `/etc/resolv.conf`, while `desktop` is configured separately (it has its own namespace);
+- networks `net_edge`, `net_front`, `net_auth`, `net_power` are moved to reserved
+  ranges (`198.18.0.0/15`, with `198.19` or `100.64.252.0/22` as fallbacks) so the
+  Docker bridge does not intercept traffic to internal addresses.
 
-Если изменился DNS VPN или состав сервисов, просто повтори `./vpn.sh`.
-Изменение состава `compose.vpn.yaml` пересоздаёт стек целиком — портал, DSH и
-остальные сервисы на время перезапустятся. Если в `shell` активны tmux-сессии,
-обновление откажется их завершать: сохрани работу и запусти `FORCE=1 ./vpn.sh`.
+If the DNS VPN or the composition of services has changed, just repeat `./vpn.sh`.
+The `compose.vpn.yaml` composition change recreates the entire stack - portal, DSH and
+other services will restart temporarily. If tmux sessions are active in `shell`,
+the update will refuse to complete them: save your work and run `FORCE=1 ./vpn.sh`.
 
-Когда VPN больше не нужен:
+When VPN is no longer needed:
 
 ```sh
 ./vpn.sh --off
 ```
 
-Команда удаляет сгенерированный override и возвращает обычные сети Docker.
-Без `./vpn.sh` контейнеры работают как обычно, но видят только публичные
-ресурсы и DNS хоста — VPN-DNS и VPN-маршруты им не подмешиваются.
+The command removes the generated override and returns normal Docker networks.
+Without `./vpn.sh` containers work as usual, but only public ones are visible
+resources and DNS of the host - VPN-DNS and VPN routes are not mixed with them.
 
-Проверка из контейнера:
+Checking from the container:
 
 ```sh
 docker compose exec dsh sh -lc 'getent hosts internal.example.com'
 ```
 
-После этого `web_fetch` DSH, `curl`, `git`/`gh`/`glab` в агентских контейнерах
-ходят на внутренние имена.
+After that `web_fetch` DSH, `curl`, `git`/`gh`/`glab` in agent containers
+go to internal names.
 
-На Linux с обычным Docker Engine VPN-маршруты обычно уже видны контейнерам, а
-этот режим дополнительно исправляет split-DNS и пересечение подсетей. Если
-Docker Desktop на Linux работает в отдельной ВМ, VPN на хосте в неё не
-попадёт — там нужен VPN внутри ВМ или прокси на хосте.
+On Linux with a regular Docker Engine, VPN routes are usually already visible to containers, and
+this mode additionally corrects split-DNS and subnet crossing. If
+Docker Desktop on Linux runs in a separate VM, VPN on the host does not connect to it
+gets there - you need a VPN inside the VM or a proxy on the host.
 
-Без VPN-режима Docker выдаёт сетям agentport адреса из `172.16.0.0/12`, и если
-VPN-DNS или внутренние сети тоже в этом диапазоне, контейнер уходит в локальный
-docker-мост вместо VPN. Диагностика:
+Without VPN mode, Docker gives agentport addresses from `172.16.0.0/12` to networks, and if
+VPN-DNS or internal networks are also in this range, the container goes to the local
+docker bridge instead of VPN. Diagnostics:
 
 ```sh
 dscacheutil -q host -a name internal.example.com   # macOS
@@ -1271,187 +1259,188 @@ getent hosts internal.example.com                  # Linux
 docker compose exec dsh sh -lc 'getent hosts internal.example.com'
 ```
 
-Если хост резолвит имя, а контейнер нет — запусти `./vpn.sh` и проверь его
-вывод. Если маршрутов в Docker Desktop нет совсем (TCP до внутреннего IP не
-поднимается), поможет прокси на хосте с VPN (см. выше про `HTTP(S)_PROXY`) или
-VPN-клиент внутри Linux-ВМ, где работает Docker.
+If the host resolves the name, but the container does not, run `./vpn.sh` and check it
+conclusion. If there are no routes in Docker Desktop at all (TCP to internal IP is not
+rises), a proxy on the host with VPN will help (see above about `HTTP(S)_PROXY`) or
+VPN client inside a Linux VM running Docker.
 
-### Ссылки из CLI
+### Links from the CLI
 
-Из терминала агента можно открыть ссылку в общем браузере:
+From the agent terminal, you can open the link in a shared browser:
 
 ```sh
 open-url https://github.com/katrov/agentport
 ```
 
-Из shell, DSH, Hermes и терминала VS Code работает и `localhost`:
+From shell, DSH, Hermes and VS Code terminal, `localhost` also works:
 
 ```sh
 open-url http://localhost:5173
 ```
 
-Все они делят network namespace с браузером, поэтому сервер, слушающий
-`127.0.0.1` или `localhost` в любом инструменте, доступен по тому же адресу
-остальным.
+They all share a network namespace with the browser, so the server listening
+`127.0.0.1` or `localhost` in any tool, available at the same address
+to the rest.
 
-Если общий браузер недоступен, команда откроет Chromium на GUI-рабочем столе
-(для этого нужен запущенный `desktop`).
+If the shared browser is not available, the command will open Chromium on the GUI desktop
+(this requires running `desktop`).
 
-### Общий браузер и CDP
+### Shared browser and CDP
 
-Плитка «Браузер» открывает отдельный Chromium без XFCE. Другие агенты могут
-управлять им через Chrome DevTools Protocol:
+The Browser tile opens a separate Chromium without XFCE. Other agents may
+manage it via Chrome DevTools Protocol:
 
-- в shell, DSH, Hermes и VS Code — `BROWSER_CDP_URL=http://127.0.0.1:9222`;
-- с GUI-рабочего стола — через внутренний прокси Caddy `http://caddy:9223`
-  (этот порт не публикуется на хост).
+- in shell, DSH, Hermes and VS Code - `BROWSER_CDP_URL=http://127.0.0.1:9222`;
+- from the GUI desktop - through the internal proxy Caddy `http://caddy:9223`
+  (this port is not published to the host).
 
-Chromium слушает CDP только на loopback `127.0.0.1:9222` в общем network
-namespace пода, поэтому агенты ходят туда напрямую. Nginx-мост `browser-cdp`
-в том же namespace публикует `:9223` для desktop/Caddy, переписывает `Host`
-для Chrome и подменяет возвращаемые WebSocket-URL на адрес, по которому пришёл
-клиент.
+Chromium listens to CDP only on loopback `127.0.0.1:9222` in the shared network
+namespace pod, so agents go there directly. Nginx bridge `browser-cdp`
+in the same namespace publishes `:9223` for desktop/Caddy, rewrites `Host`
+for Chrome and replaces the returned WebSocket-URL with the address it came from
+client.
 
-Проверка и открытие вкладки:
+Checking and opening a tab:
 
 ```sh
 curl -s http://127.0.0.1:9222/json/version
 curl -s -X PUT 'http://127.0.0.1:9222/json/new?https%3A%2F%2Fexample.com'
 ```
 
-Для Playwright/Puppeteer достаточно `connectOverCDP('http://127.0.0.1:9222')`.
+For Playwright/Puppeteer, `connectOverCDP('http://127.0.0.1:9222')` is enough.
 
-У CDP нет отдельной аутентификации: `9222` — loopback в поде, `9223` — только
-внутренний порт, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
-рабочем столе тоже сначала пробуют открыться в общем браузере через
-`xdg-open`, а при его недоступности открываются в Chromium рабочего стола.
+CDP does not have separate authentication: `9222` - loopback in the pod, `9223` - only
+internal port, so don't publish them to the host. Links from GUI applications to
+desktop also first try to open in a shared browser via
+`xdg-open`, and if it is unavailable, they open in the Chromium desktop.
 
-## Структура
+## Structure
 
 ```
-Caddyfile              маршруты и TLS
-Caddyfile.localhost    HTTP-маршруты локального режима (без Authelia)
-compose.yaml           сервисы
-compose.public.yaml    публикация 80/443
-compose.localhost.yaml публикация localhost-портов на 127.0.0.1
+Caddyfile              routes and TLS
+Caddyfile.localhost    HTTP routes for local mode (without Authelia)
+compose.yaml           services
+compose.public.yaml    publish 80/443
+compose.localhost.yaml publish localhost ports on 127.0.0.1
 Dockerfile             multi-stage: base (+ OpenVSCode Server) / shell / shell-hermes
-tools.conf             какие агенты собирать
-initial.sh             подготовка чистого хоста
-deploy-remote.sh       деплой на удалённый сервер одной командой
-start.sh               тонкая обёртка: запускает install.sh
-install.sh             хост + ресурсы + конфигурация + установка
-update.sh              обновление с защитой сессий
-vpn.sh                 применить/снять VPN-режим (после подключения VPN)
-backup.sh / restore.sh бэкап и восстановление
-portal/                портал (PWA), workspace, projects.html, env/2fa/status
-authelia/              конфиг и ассеты входа
-auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
-browser-cdp/           nginx-мост CDP (:9223 → loopback Chrome 9222 в поде)
-cli-proxy/             nginx перед ttyd: отключает системное контекстное меню браузера
+tools.conf             which agents to build
+initial.sh             clean host preparation
+deploy-remote.sh       one-command deploy to a remote server
+start.sh               thin wrapper: runs install.sh
+install.sh             host + resources + configuration + install
+update.sh              update with session protection
+vpn.sh                 enable/disable VPN mode (after connecting VPN)
+backup.sh / restore.sh backup and restore
+portal/                portal (PWA), workspace, projects.html, env/2fa/status
+authelia/              login config and assets
+auth-proxy/            nginx injecting the pixel theme into Authelia
+browser-cdp/           CDP nginx bridge (:9223 → loopback Chrome 9222 in the pod)
+cli-proxy/             nginx in front of ttyd: disables the browser context menu
 desktop/               webtop + Chromium + xdg-open/launcher
-sessions/              API статуса и управления tmux (+ проекты сессий)
-projects/              API проектов: список/создание/клон/удаление
-git/                   API SSH-ключей и авторизации gh/glab
-power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
-shell/                 bashrc/profile: ble.sh, fzf, история, git-prompt
+sessions/              tmux status/control API (+ session projects)
+projects/              projects API: list/create/clone/delete
+git/                   SSH keys and gh/glab auth API
+power/                 container management/auto-sleep/env (+ its own Dockerfile)
+shell/                 bashrc/profile: ble.sh, fzf, history, git-prompt
 bin/                   agentport-status, open-url
-scripts/               мастер, хелперы, install-hermes.sh, push-sender.js
+scripts/               wizard, helpers, install-hermes.sh, push-sender.js
 tests/                 unittest: sessions/git/power/projects/portal JS
-dsh/, hermes-web/      шлюзы веб-интерфейсов
+docs/                  architecture, security, troubleshooting, contributing (EN/RU)
+dsh/, hermes-web/      web interface gateways
 ```
 
 ## API
 
-Внутренние API слушают только сеть compose; снаружи — Caddy + Authelia.
+The internal APIs only listen to the compose network; outside - Caddy + Authelia.
 
-**power** (`power:8093`, маршрут `/api/power*`): `GET /api/power/events?stream=status|services|update|backups` — SSE-снимки для живых страниц управления.
+**power** (`power:8093`, route `/api/power*`): `GET /api/power/events?stream=status|services|update|backups` - SSE snapshots for live control pages.
 
-**sessions** (`shell:8092`, маршрут `/api/sessions*`):
+**sessions** (`shell:8092`, route `/api/sessions*`):
 
-| Метод | Путь | Что |
+| Method | Path | What |
 |---|---|---|
-| GET | `/` | сессии, available, statuses, activity, projects, session_projects |
-| POST | `/status?name=&state=` | статус агента (`working`/`waiting`/`done`/`unknown`) |
-| POST | `/start?name=` / `/kill?name=` | запуск/остановка tmux-сессии |
-| POST | `/send?name=&key=` | клавиша в tmux (`ctrl-c`, `esc`, …) |
-| GET | `/capture?name=&lines=` | последний вывод |
-| GET | `/wait?name=&timeout=&for=done\|exit` | ждать завершения хода/выхода процесса |
-| GET | `/events` | SSE-поток событий (`status`/`start`/`kill`/`restore`/`type`) |
-| POST | `/type?name=&enter=1` | ввести текст в панель (тело — текст) |
-| POST | `/restore` | восстановить сессии и агентов |
-| GET/PUT | `/api/clipboard` | серверный буфер обмена |
-| GET | `/api/sys` | диск/память/load/uptime |
+| GET | `/` | sessions, available, statuses, activity, projects, session_projects |
+| POST | `/status?name=&state=` | agent status (`working`/`waiting`/`done`/`unknown`) |
+| POST | `/start?name=` / `/kill?name=` | start/stop tmux session |
+| POST | `/send?name=&key=` | key in tmux (`ctrl-c`, `esc`, ...) |
+| GET | `/capture?name=&lines=` | last output |
+| GET | `/wait?name=&timeout=&for=done\|exit` | wait for process progress/exit to complete |
+| GET | `/events` | SSE event stream (`status`/`start`/`kill`/`restore`/`type`) |
+| POST | `/type?name=&enter=1` | enter text into the panel (body - text) |
+| POST | `/restore` | restore sessions and agents |
+| GET/PUT | `/api/clipboard` | server clipboard |
+| GET | `/api/sys` | disk/memory/load/uptime |
 | GET | `/api/push/key` | VAPID public key |
-| POST | `/api/push/subscribe` / `/unsubscribe` | подписки Web Push |
-| PUT | `/upload?name=` | файл в `/workspace` |
+| POST | `/api/push/subscribe` / `/unsubscribe` | Web Push Subscriptions |
+| PUT | `/upload?name=` | file to `/workspace` |
 
-**git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
+**git** (`shell:8094`, route `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
 
-**projects** (`shell:8095`, маршрут `/api/projects*`):
-`GET /api/projects` — список; `POST /api/projects` — `{mode:"empty"|"clone", …}`;
-`DELETE /api/projects?slug=` — удалить (необратимо).
+**projects** (`shell:8095`, route `/api/projects*`):
+`GET /api/projects` - list; `POST /api/projects` - `{mode:"empty"|"clone", …}`;
+`DELETE /api/projects?slug=` — delete (irreversible).
 
-**power** (`power:8093`, маршруты `/api/power*`, `/api/env*`):
-`GET /api/power/status` — состояние сервисов (`desktop`, `browser`,
-`dsh`, `hermes`, `files`, `code`) и `health` (`starting`/`healthy`/`unhealthy`)
-по Docker API; `POST /?service=&action=start|stop`
+**power** (`power:8093`, routes `/api/power*`, `/api/env*`):
+`GET /api/power/status` — service status (`desktop`, `browser`,
+`dsh`, `hermes`, `files`, `code`) and `health` (`starting`/`healthy`/`unhealthy`)
+via Docker API; `POST /?service=&action=start|stop`
 (start/stop: `desktop`, `browser`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
-`PUT/DELETE /api/env?key=&value=` (для глобальных переменных добавь `&scope=global`),
+`PUT/DELETE /api/env?key=&value=` (for global variables add `&scope=global`),
 `POST /api/env/apply`.
 
 ## CLI
 
-В образе есть `agentport` — обёртка над sessions API (аналог `rex` для терминала):
+The image contains `agentport` - a wrapper over the sessions API (analogous to `rex` for the terminal):
 
 ```sh
 agentport status
 agentport start codex
-agentport wait codex --for done --timeout 600   # ждать завершения хода
-agentport wait codex --for exit                 # ждать выхода процесса
+agentport wait codex --for done --timeout 600   # wait for the turn to finish
+agentport wait codex --for exit                 # wait for the process to exit
 agentport capture codex --lines 80
 agentport send codex --text "fix the tests"
 agentport send codex --key ctrl-c
-agentport watch                                 # SSE-поток статусов
+agentport watch                                 # SSE status stream
 ```
 
-Изнутри контейнера API — `http://127.0.0.1:8092/api/sessions`; снаружи:
+From inside the API container - `http://127.0.0.1:8092/api/sessions`; outside:
 `AGENTPORT_API=https://DOMAIN/api/sessions agentport status`.
 
-## Диагностика
+## Diagnostics
 
-- **Сертификат/CA в браузере** — см. «Сертификат (локальный CA)». Быстро: `make check-cert` на машине с браузером; `certutil -L -d sql:$HOME/snap/chromium/current/.pki/nssdb | grep -i agentport` (ожидаемо `C,,`). В новых Chromium нет `chrome://settings/certificates`.
-- **порты 80/443 заняты при установке** — их держит старый agentport или другой сервис. Посмотри `make ports` (процессы и контейнеры) или `docker ps` / `ss -ltnp`. В интерактивной установке при занятых портах установщик покажет владельцев и предложит остановить контейнеры (y/N). Старый agentport останови: `docker compose -p <project> down` (или `docker stop <имя>`); `FORCE=1 ./install.sh` (или `--force`) остановит старые agentport-контейнеры, но чужие сервисы не трогает.
-- **вход не в теме / голый Authelia** — Caddy/auth-proxy не перечитали `Caddyfile`/`nginx.conf` (bind-mount). Пересоздай: `docker compose up -d --force-recreate --no-deps caddy auth-proxy authelia`; проверь `make check-auth`. Если в `Caddyfile` нет `reverse_proxy auth-proxy` — установка старая, нужен `./install.sh --upgrade`.
-- **2FA перестала работать после `--force`** — старый TOTP был зашифрован прежним `STORAGE_KEY`; после переустановки ключ сменился, и база не читается. Сбрось: `make reset-2fa` (сделает бэкап `db.sqlite3`) и привяжи 2FA заново. Начиная с этой версии `--force` **сохраняет** ключ, если `authelia/db.sqlite3` на месте.
-- **`/env.html` не применяет изменения** — `check-env` мог остановить (пустой обязательный ключ) или образ не скачался: смотри `docker compose logs power` и `.env-apply.log`; для сборки — `--build`.
-- **Hermes не открывается** — по умолчанию выключен: `HERMES=1` в `/env.html` или `./install.sh --with-hermes`; проверь `docker compose --profile hermes ps`.
-- **образы не скачиваются / нужна сборка** — GHCR недоступен: `./install.sh --build` или `BUILD=1 ./update.sh`; проверь `docker compose pull`.
-- **`gui.DOMAIN refused to connect` (в локальном HTTP-режиме — `localhost:GUI_PORT`)** — рабочий стол или браузер не установлены/остановлены. Проверь `docker compose --profile gui ps`; включить: `docker compose --profile gui up -d desktop browser` (готовый образ; `--build` — если собираешь сам) или переустановить с `--with-gui`. При `GUI=0` портал инструменты GUI не показывает.
-- **GUI не встраивается в workspace** — iframe не даёт принять предупреждение о сертификате. Сначала «Сертификат (локальный CA)», `make check-cert`; если TLS в порядке, пересоздай Caddy (`docker compose up -d caddy`) — он снимает `X-Frame-Options` и CSP с встроенных сервисов. Либо открой сервис кнопкой «↗ В новой вкладке».
-- **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
-- **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
-- **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **Cursor Agent сразу выходит в shell** — это Cursor CLI (`agent`/`cursor-agent`), а не Cursor IDE. Выполни `agent login` (ссылка откроется в общем браузере) или задай `CURSOR_API_KEY`; проверь `agent about` и `which -a cursor-agent`. Если `agent` зависает без вывода, в старом volume могла остаться самодельная рекурсивная обёртка: `docker compose exec shell sh -lc 'mv ~/.local/share/cursor-agent/versions ~/.local/share/cursor-agent/versions.broken'`.
-- **статус «—»** — у агента нет хуков. Смотрите последнюю активность в workspace; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
-- **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
-- **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.
-- **PWA не предлагает установку** — нужен HTTPS (Caddy) и Chrome/Edge/Android; на iOS — вручную через «Поделиться → На экран «Домой»».
-- **портал не отвечает** — `docker compose ps`, `docker compose logs --tail=40 caddy`.
-- **клон проекта не работает** — проверь SSH/`gh`/`glab` на странице Git; `docker compose logs shell | grep projects`; URL `git@`/`https`/`ssh`, slug `[a-z0-9.-]`.
-- **проект не появился** — каталог должен быть в `/workspace/projects`: `docker compose exec shell ls /workspace/projects`; `curl -s .../api/projects`.
+- **Certificate/CA in Browser** - See “Certificate (Local CA)”. Fast: `make check-cert` on a machine with a browser; `certutil -L -d sql:$HOME/snap/chromium/current/.pki/nssdb | grep -i agentport` (expected `C,,`). The new Chromiums don't have `chrome://settings/certificates`.
+- **ports 80/443 are occupied during installation** - they are held by the old agentport or another service. Look at `make ports` (processes and containers) or `docker ps` / `ss -ltnp`. In an interactive installation, when ports are busy, the installer will show the owners and offer to stop containers (y/N). Old agentport stop: `docker compose -p <project> down` (or `docker stop <name>`); `FORCE=1 ./install.sh` (or `--force`) will stop old agentport containers, but will not touch other people’s services.
+- **wrong login page / bare Authelia** - Caddy/auth-proxy did not reload `Caddyfile`/`nginx.conf` (bind mount). Recreate: `docker compose up -d --force-recreate --no-deps caddy auth-proxy authelia`; check `make check-auth`. If `Caddyfile` has no `reverse_proxy auth-proxy`, the installation is old; run `./install.sh --upgrade`.
+- **2FA stopped working after `--force`** - the old TOTP was encrypted with the old `STORAGE_KEY`; After reinstallation, the key was changed and the database is not readable. Reset: `make reset-2fa` (will make a backup `db.sqlite3`) and re-link 2FA. Starting with this version, `--force` **saves** the key if `authelia/db.sqlite3` is in place.
+- **`/env.html` does not apply changes** - `check-env` could have stopped (empty required key) or the image did not download: see `docker compose logs power` and `.env-apply.log`; for a local build use `--build`.
+- **Hermes does not open** - disabled by default: `HERMES=1` to `/env.html` or `./install.sh --with-hermes`; check `docker compose --profile hermes ps`.
+ - **images do not download / local build required** - GHCR is unavailable: `./install.sh --build` or `BUILD=1 ./update.sh`; check `docker compose pull`.
+- **`gui.DOMAIN refused to connect` (in local HTTP mode - `localhost:GUI_PORT`)** - desktop or browser is not installed/stopped. Check `docker compose --profile gui ps`; enable: `docker compose --profile gui up -d desktop browser` (ready-made image; `--build` - if you build it yourself) or reinstall from `--with-gui`. With `GUI=0` the portal does not show GUI tools.
+- **GUI is not built into the workspace** - the iframe does not allow the certificate warning to be accepted. First "Certificate (Local CA)", `make check-cert`; if TLS is ok, recreate Caddy (`docker compose up -d caddy`) - it removes `X-Frame-Options` and CSP from built-in services. Or open the service with the “↗ In a new tab” button.
+- **`git pull`: `Permission denied` / files owned by root** - installation, `reset-2fa` or editor worked under sudo. Run `make fix-perms` (restores ownership), then `git pull`. Do not run `git`, an editor or file edits under sudo; `./install.sh`/`./update.sh` elevate privileges only where needed and restore ownership at the end.
+- **`docker compose`: “variable is not set”** - no `.env` or you are not launching from the project directory. Run `./install.sh` (will create `.env`) or `./scripts/migrate.sh` (will add to the existing one), check `./scripts/check-env.sh`. `make` is installed separately on bare Ubuntu (`sudo apt install make`); commands can also be run directly.
+- **no QR when registering TOTP** - the code step is not skipped in Authelia 4.39. The code is not sent to your email address, but to `authelia/notifications.txt` (`./scripts/2fa-code.sh`). After entering the code, a QR will appear. If there is no file - `docker compose logs authelia --tail=30` and `docker compose exec authelia sh -c 'id; ls -la /config'`.
+- **Cursor Agent immediately exits to the shell** - this is Cursor CLI (`agent`/`cursor-agent`), not Cursor IDE. Execute `agent login` (the link will open in a shared browser) or ask `CURSOR_API_KEY`; check `agent about` and `which -a cursor-agent`. If `agent` hangs without output, a homemade recursive wrapper could remain in the old volume: `docker compose exec shell sh -lc 'mv ~/.local/share/cursor-agent/versions ~/.local/share/cursor-agent/versions.broken'`.
+- **status “—”** — the agent has no hooks. See the latest activity in the workspace; for Codex, check `notify` to `~/.codex/config.toml` (`["agentport-status", "done"]`).
+- **push does not arrive** - allow notifications (🔔), `shell` must be combined with `web-push`; check `/root/.agentport/vapid.json` and `docker compose logs shell | grep -i push`.
+- **restore did not return agent** - `docker compose logs shell | grep audit` (lines `action=restore`), volume `agenthome` should not be recreated.
+- **PWA does not offer installation** - requires HTTPS (Caddy) and Chrome/Edge/Android; on iOS - manually via “Share → To Home Screen”.
+- **portal does not respond** - `docker compose ps`, `docker compose logs --tail=40 caddy`.
+- **project clone does not work** - check SSH/`gh`/`glab` on the Git page; `docker compose logs shell | grep projects`; URL `git@`/`https`/`ssh`, slug `[a-z0-9.-]`.
+- **project did not appear** - the directory should be in `/workspace/projects`: `docker compose exec shell ls /workspace/projects`; `curl -s .../api/projects`.
 
-## Ограничения
+## Limitations
 
-- один владелец, без мультитенантности;
-- 5 экземпляров на CLI-инструмент (суммарно по проектам);
-- проект — это каталог + правила, не sandbox: агенты в одном shell-контейнере;
-- GUI только x86_64;
-- Hermes — отдельный вариант образа (+~2.8 ГБ), по умолчанию выключен;
-- полноценный GUI — это поток рабочего стола: печатать удобно, видео — нет.
+- one owner, without multi-tenancy;
+- 5 instances per CLI tool (total for projects);
+- a project is a directory + rules, not a sandbox: agents in one shell container;
+- GUI only x86_64;
+- Hermes - a separate image option (+~2.8 GB), disabled by default;
+- a full-fledged GUI is a desktop flow: typing is convenient, video is not.
 
-## Лицензия
+## License
 
-История изменений — [CHANGELOG.md](CHANGELOG.md).
+Change history (Russian) — [CHANGELOG.md](CHANGELOG.md).
 
 
 [MIT](LICENSE) © Aleksandr Katrov

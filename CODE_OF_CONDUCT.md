@@ -1,7 +1,9 @@
 # Code of Conduct
 
-Проект следует [Contributor Covenant v2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+**English** · [Русский](CODE_OF_CONDUCT.ru.md)
 
-Коротко: будь уважителен, не переходи на личности, не публикуй чужие секреты
-и персональные данные. Нарушения — через GitHub (report content) или приватно
-владельцу репозитория.
+The project follows the [Contributor Covenant v2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+
+In short: be respectful, do not make personal attacks, and do not publish other
+people's secrets or personal data. Report violations through GitHub (report content)
+or privately to the repository owner.

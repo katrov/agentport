@@ -1,58 +1,62 @@
 # Security
 
-agentport даёт браузерный доступ к терминалу с root **внутри контейнера**.
-Это инструмент для личного сервера, а не многопользовательская платформа.
+**English** · [Русский](SECURITY.ru.md)
 
-## Как сообщить об уязвимости
+agentport gives browser access to a root terminal **inside the container**.
+It is a tool for a personal server, not a multi-user platform.
 
-Используй GitHub Security Advisories: **Security → Report a vulnerability**
-в репозитории. Пожалуйста, не открывай публичный issue до исправления.
+## Reporting a vulnerability
 
-Дай шаги воспроизведения, версию (commit), и что именно затронуто.
+Use GitHub Security Advisories: **Security → Report a vulnerability** in the
+repository. Please do not open a public issue before the fix is available.
 
-## Модель угроз
+Include reproduction steps, the version (commit), and what exactly is affected.
 
-- Интернет → Caddy → Authelia (`two_factor`) → сервис. Публично не должно быть ничего, кроме 80/443.
-- Агенты имеют root внутри контейнера `shell`. Компромисс агента = компромисс общего
-  пода (shell/DSH/Hermes/VS Code/браузер), но не хоста, пока контейнер не запущен
-  с `privileged` и в него не смонтирован `docker.sock`.
-- `power` — доверенный сервис администрирования в отдельной internal-сети
-  `net_power`; контейнеры агентов к ней не подключены. `docker.sock` в power не
-  монтируется: он работает через `docker-proxy` с allowlist.
-- `power` умеет не только `start`/`stop`: env apply, бэкапы, диагностика, логи,
-  перезапуск Caddy/shell и очистка dangling-образов требуют Docker API. Поэтому
-  allowlist прокси включает создание/запуск/остановку контейнеров, образы, тома
-  и сети. Это осознанный остаточный риск выбранной схемы: при RCE в power
-  разрешённые Docker-операции всё ещё доступны. Полная изоляция потребует
-  отдельного минимального helper'а и вынесения обслуживания из HTTP-сервиса.
-- `power` получает репозиторий rw, потому что env apply пишет `.env`/`.env.global`
-  атомарным replace и обновляет `authelia/` и `portal/hosts.js`; код, скрипты и
-  документация перекрыты read-only маунтами.
-- Caddy удаляет клиентские `Remote-*` до `forward_auth`, а мутирующие API
-  требуют `X-Agentport: 1` и проверяют `Origin`/`Sec-Fetch-Site`.
-- Секреты (`.env`, `authelia/`, `.env.global`) не коммитятся и должны иметь
-  `chmod 600`. `tools.conf` локальный и игнорируется.
-- Бэкапы по умолчанию локальные и **не шифруются**; шифрование доступно только
-  для CLI-запуска `backup.sh` с `BACKUP_PASSPHRASE`. Каталог `backups/` содержит
-  секреты и должен быть защищён правами доступа и хостом. `backup.sh` пишет
-  `SHA256SUMS`, `restore.sh` проверяет его до восстановления.
-- Аудит хранится в named volume `auditlog` (`/var/log/agentport/audit.log`).
+## Threat model
 
-## Что считается уязвимостью
+- Internet → Caddy → Authelia (`two_factor`) → service. Nothing except 80/443 should be public.
+- Agents have root inside the `shell` container. Compromising an agent means
+  compromising the shared agent pod (shell/DSH/Hermes/VS Code/browser), but not the
+  host unless the container runs with `privileged` or has `docker.sock` mounted.
+- `power` is a trusted administration service on a separate internal network,
+  `net_power`; agent containers are not connected to it. `power` does not mount
+  `docker.sock`: it talks to Docker through `docker-proxy` with an allowlist.
+- `power` does more than `start`/`stop`: env apply, backups, diagnostics, logs,
+  restarting Caddy/shell, cleaning unused images/build cache and deleting selected
+  volumes all need the Docker API. The proxy allowlist therefore includes creating,
+  starting and stopping containers, images, volumes, networks, and `BUILD`/`SYSTEM`
+  for build-cache cleanup and `/system/df`. This is a deliberate residual risk of
+  the chosen design: after an RCE in `power`, the permitted Docker operations remain
+  available. Full isolation would require a separate minimal helper and moving
+  maintenance out of the HTTP service.
+- `power` gets the repository read-write because env apply atomically writes
+  `.env`/`.env.global` and updates `authelia/` and `portal/hosts.js`; code, scripts
+  and documentation are covered by read-only mounts.
+- Caddy strips client-supplied `Remote-*` headers before `forward_auth`; mutating
+  APIs require `X-Agentport: 1` and validate `Origin`/`Sec-Fetch-Site`.
+- Secrets (`.env`, `authelia/`, `.env.global`) are not committed and should be
+  `chmod 600`. `tools.conf` is local and gitignored.
+- Backups are local and **unencrypted** by default; encryption is available only
+  for CLI runs of `backup.sh` with `BACKUP_PASSPHRASE`. The `backups/` directory
+  contains secrets and must be protected by filesystem permissions and the host.
+  `backup.sh` writes `SHA256SUMS`; `restore.sh` verifies them before restoring.
+- The audit log lives in the named volume `auditlog` (`/var/log/agentport/audit.log`).
 
-- обход Authelia или 2FA;
-- RCE вне контейнера `shell`;
-- утечка секретов из репозитория или образов;
-- подделка `Remote-User`/`Remote-Groups` через Caddy/Authelia;
-- CSRF, path traversal, SSRF в API;
-- компрометация supply chain (подменённые образы, пакеты или скачиваемые бинарники).
+## What counts as a vulnerability
 
-## Что не считается
+- bypassing Authelia or 2FA;
+- RCE outside the `shell` container;
+- leaking secrets from the repository or images;
+- forging `Remote-User`/`Remote-Groups` through Caddy/Authelia;
+- CSRF, path traversal or SSRF in an API;
+- supply-chain compromise (spoofed images, packages or downloaded binaries).
 
-- root внутри `shell` — это заявленное поведение;
-- действия, доступные аутентифицированному администратору через `power` API
-  (env apply, бэкапы, перезапуск сервисов) — это штатная функциональность;
-- наличие Docker API у `power` через `docker-proxy` — необходимо для обслуживания;
-  остаточный риск описан выше;
-- локальные бэкапы без шифрования при пустом `BACKUP_PASSPHRASE` — осознанный
-  режим, если каталог бэкапов защищён от посторонних.
+## What does not count
+
+- root inside `shell` is intended behavior;
+- actions available to an authenticated administrator through the `power` API
+  (env apply, backups, service restarts) are standard functionality;
+- Docker API access from `power` through `docker-proxy` is required for maintenance;
+  the residual risk is described above;
+- unencrypted local backups when `BACKUP_PASSPHRASE` is empty are a deliberate mode
+  for protected backup directories.
