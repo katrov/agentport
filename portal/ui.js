@@ -289,6 +289,268 @@
     if (modal) modal.hidden = true;
   });
 
+  // Кастомные выпадающие списки: сохраняем нативный <select> для логики/форм,
+  // но рисуем свой trigger и меню.
+  (function () {
+    const INSTANCES = new WeakMap();
+    let openInstance = null;
+    let seq = 0;
+
+    function closeOpen(except) {
+      if (!openInstance || openInstance === except) return;
+      openInstance.close();
+    }
+
+    function enhance(select) {
+      if (!select || INSTANCES.has(select)) return;
+      const wrapper = document.createElement("span");
+      wrapper.className = "agentport-select";
+      const cs = window.getComputedStyle(select);
+      if (cs.flex && cs.flex !== "0 1 auto") wrapper.style.flex = cs.flex;
+      if (cs.minWidth && cs.minWidth !== "auto" && cs.minWidth !== "0px") wrapper.style.minWidth = cs.minWidth;
+      if (cs.maxWidth && cs.maxWidth !== "none") wrapper.style.maxWidth = cs.maxWidth;
+
+      select.parentNode.insertBefore(wrapper, select);
+      wrapper.appendChild(select);
+      select.classList.add("agentport-select__native");
+      select.tabIndex = -1;
+      select.setAttribute("aria-hidden", "true");
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "agentport-select__button";
+      button.dataset.noI18n = "";
+      button.setAttribute("aria-haspopup", "listbox");
+      button.setAttribute("aria-expanded", "false");
+      const label = document.createElement("span");
+      label.className = "agentport-select__label";
+      const arrow = document.createElement("span");
+      arrow.className = "agentport-select__arrow";
+      arrow.textContent = "▾";
+      button.append(label, arrow);
+      wrapper.appendChild(button);
+
+      const menu = document.createElement("div");
+      menu.className = "agentport-select__menu";
+      menu.dataset.noI18n = "";
+      menu.setAttribute("role", "listbox");
+      menu.hidden = true;
+      menu.id = "agentport-select-menu-" + (++seq);
+      button.setAttribute("aria-controls", menu.id);
+      document.body.appendChild(menu);
+
+      let activeIndex = -1;
+      let originalValueDesc = null;
+      try {
+        originalValueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+      } catch (e) { /* ignore */ }
+
+      function options() {
+        return Array.from(select.options || []);
+      }
+
+      function selectedOption() {
+        const opts = options();
+        return opts[select.selectedIndex] || null;
+      }
+
+      function syncLabel() {
+        const opt = selectedOption();
+        const text = opt ? (opt.textContent || "").trim() : "";
+        label.textContent = text || "—";
+        button.disabled = !!select.disabled;
+        const aria = select.getAttribute("aria-label");
+        button.setAttribute("aria-label", aria || text || "—");
+        if (select.getAttribute("title")) button.title = select.getAttribute("title");
+      }
+
+      function renderOptions() {
+        menu.replaceChildren();
+        const opts = options();
+        if (!opts.length) {
+          const empty = document.createElement("div");
+          empty.className = "agentport-select__empty";
+          empty.textContent = "—";
+          menu.appendChild(empty);
+          return;
+        }
+        opts.forEach(function (opt, index) {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "agentport-select__option";
+          item.setAttribute("role", "option");
+          item.dataset.value = opt.value;
+          item.disabled = !!opt.disabled;
+          item.textContent = (opt.textContent || "").trim() || "—";
+          item.setAttribute("aria-selected", index === select.selectedIndex ? "true" : "false");
+          item.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            choose(index);
+          });
+          menu.appendChild(item);
+        });
+      }
+
+      function setActive(index) {
+        const items = menu.querySelectorAll(".agentport-select__option");
+        if (!items.length) {
+          activeIndex = -1;
+          return;
+        }
+        activeIndex = Math.max(0, Math.min(items.length - 1, index));
+        items.forEach(function (item, i) {
+          item.classList.toggle("is-active", i === activeIndex);
+        });
+        const active = items[activeIndex];
+        const ar = active.getBoundingClientRect();
+        const mr = menu.getBoundingClientRect();
+        if (ar.top < mr.top) menu.scrollTop -= (mr.top - ar.top);
+        else if (ar.bottom > mr.bottom) menu.scrollTop += (ar.bottom - mr.bottom);
+      }
+
+      function positionMenu() {
+        const rect = button.getBoundingClientRect();
+        const width = Math.max(rect.width, 180);
+        menu.style.width = Math.min(width, window.innerWidth - 16) + "px";
+        menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.min(width, window.innerWidth - 16) - 8)) + "px";
+        const below = window.innerHeight - rect.bottom;
+        menu.style.bottom = "";
+        if (below >= 200 || below >= rect.top) {
+          menu.style.top = (rect.bottom + 4) + "px";
+        } else {
+          menu.style.top = "";
+          menu.style.bottom = (window.innerHeight - rect.top + 4) + "px";
+        }
+        const selected = menu.querySelectorAll(".agentport-select__option")[select.selectedIndex];
+        if (selected) {
+          const sr = selected.getBoundingClientRect();
+          const mr = menu.getBoundingClientRect();
+          if (sr.top < mr.top) menu.scrollTop -= (mr.top - sr.top);
+          else if (sr.bottom > mr.bottom) menu.scrollTop += (sr.bottom - mr.bottom);
+        }
+      }
+
+      function outside(event) {
+        if (wrapper.contains(event.target) || menu.contains(event.target)) return;
+        close();
+      }
+      function reposition() { openInstance === inst && positionMenu(); }
+
+      function open() {
+        if (button.disabled || select.disabled) return;
+        closeOpen(inst);
+        renderOptions();
+        menu.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        openInstance = inst;
+        setActive(select.selectedIndex);
+        positionMenu();
+        document.addEventListener("pointerdown", outside, true);
+        window.addEventListener("resize", reposition);
+      }
+
+      function close() {
+        if (menu.hidden) return;
+        menu.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+        document.removeEventListener("pointerdown", outside, true);
+        window.removeEventListener("resize", reposition);
+        if (openInstance === inst) openInstance = null;
+      }
+
+      function choose(index) {
+        const opt = options()[index];
+        if (!opt || opt.disabled) return;
+        const changed = select.selectedIndex !== index;
+        if (originalValueDesc && originalValueDesc.set) originalValueDesc.set.call(select, opt.value);
+        else select.value = opt.value;
+        syncLabel();
+        close();
+        if (changed) select.dispatchEvent(new Event("change", {bubbles: true}));
+        button.focus({preventScroll: true});
+      }
+
+      const inst = {close: close};
+      INSTANCES.set(select, inst);
+
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (menu.hidden) open();
+        else close();
+      });
+      button.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (menu.hidden) {
+            open();
+            if (select.selectedIndex < 0) setActive(0);
+          } else {
+            const items = menu.querySelectorAll(".agentport-select__option");
+            setActive((activeIndex < 0 ? 0 : activeIndex) + (event.key === "ArrowDown" ? 1 : -1));
+          }
+        } else if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          if (menu.hidden) open();
+          else if (activeIndex >= 0) choose(activeIndex);
+        } else if (event.key === "Escape") {
+          if (!menu.hidden) { event.preventDefault(); close(); }
+        } else if (event.key === "Home" || event.key === "End") {
+          if (!menu.hidden) {
+            event.preventDefault();
+            const items = menu.querySelectorAll(".agentport-select__option");
+            setActive(event.key === "Home" ? 0 : items.length - 1);
+          }
+        } else if (event.key === "Tab") {
+          close();
+        }
+      });
+
+      if (originalValueDesc && originalValueDesc.set) {
+        try {
+          Object.defineProperty(select, "value", {
+            configurable: true,
+            enumerable: true,
+            get: function () { return originalValueDesc.get.call(this); },
+            set: function (value) {
+              originalValueDesc.set.call(this, value);
+              syncLabel();
+            },
+          });
+        } catch (e) { /* ignore */ }
+      }
+
+      const observer = new MutationObserver(function () {
+        setTimeout(syncLabel, 0);
+      });
+      observer.observe(select, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["disabled", "aria-label", "title"],
+      });
+      window.addEventListener("agentport:languagechange", function () {
+        syncLabel();
+        if (!menu.hidden) {
+          renderOptions();
+          positionMenu();
+        }
+      });
+      syncLabel();
+    }
+
+    function init() {
+      document.querySelectorAll("select").forEach(enhance);
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  })();
+
   // Назад: возвращает на предыдущую страницу, если она того же портала;
   // при прямом открытии/новой вкладке — на fallback (по умолчанию «Управление»).
   window.agentportBack = function (fallback) {

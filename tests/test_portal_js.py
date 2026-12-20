@@ -84,6 +84,17 @@ class PortalJsTest(unittest.TestCase):
         projects = (ROOT / "portal" / "projects.html").read_text(encoding="utf-8")
         self.assertIn('html[data-theme="light"] .badge', projects)
 
+    def test_custom_selects_and_internal_page_persistence(self):
+        ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
+        components = (ROOT / "portal" / "components.css").read_text(encoding="utf-8")
+        self.assertIn("agentport-select__button", ui)
+        self.assertIn("agentport-select__menu", ui)
+        self.assertIn(".agentport-select__button", components)
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsToolHref(tool, slot.session, slot.project, slot.page)", index)
+        self.assertIn("page: p.page || null", index)
+        self.assertIn("item.page", index)
+
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportCommandPalette", ui)

@@ -238,6 +238,7 @@
       document.documentElement.lang = lang;
       apply(document.documentElement || document.body);
       syncSelects();
+      window.dispatchEvent(new CustomEvent("agentport:languagechange", {detail: {lang: lang}}));
     });
     observer = new MutationObserver(function (mutations) {
       for (const mutation of mutations) {

@@ -14,15 +14,15 @@
 <link rel="stylesheet" href="/app.css">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  .interface-card{max-width:760px}
-  .interface-list{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin-top:8px}
-  .interface-group{grid-column:1/-1;font-family:var(--font);font-size:.7rem;letter-spacing:.1em;color:var(--muted);margin:14px 0 4px}
-  .interface-item{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px;border:2px solid transparent;border-radius:4px;cursor:pointer;font-size:.86rem}
+  .interface-card{max-width:none;width:100%}
+  .interface-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:1px 10px;margin-top:4px}
+  .interface-group{grid-column:1/-1;font-family:var(--font);font-size:.68rem;letter-spacing:.1em;color:var(--muted);margin:9px 0 2px}
+  .interface-item{display:flex;align-items:center;gap:6px;min-width:0;padding:3px 6px;border:2px solid transparent;border-radius:4px;cursor:pointer;font-size:.8rem;line-height:1.35}
   .interface-item:hover{background:var(--panel)}
   .interface-item span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .interface-item.is-missing{opacity:.7}
   .interface-note{flex:none;margin-left:auto;color:var(--warn);font-size:.64rem;white-space:nowrap}
-  .interface-item input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent);cursor:pointer}
+  .interface-item input{width:14px;height:14px;flex:0 0 14px;margin:0;accent-color:var(--accent);cursor:pointer}
   .interface-actions{display:flex;justify-content:flex-end;margin-top:16px}
   .interface-count{font-family:var(--font);font-size:.72rem;color:var(--muted)}
   .interface-theme{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:.88rem}
@@ -67,19 +67,19 @@
     <div class="card__head">
       <div class="card__title">Оформление</div>
     </div>
-    <label class="interface-theme">Тема
+    <div class="interface-theme"><span>Тема</span>
       <select id="interface-theme">
         <option value="dark">Тёмная</option>
         <option value="light">Светлая</option>
         <option value="auto">Как в системе</option>
       </select>
-    </label>
-    <label class="interface-theme">Язык
+    </div>
+    <div class="interface-theme"><span>Язык</span>
       <select id="interface-language" data-lang-select aria-label="Язык">
         <option value="ru">Русский</option>
         <option value="en">English</option>
       </select>
-    </label>
+    </div>
     <p class="hint">Тема хранится в этом браузере. Ctrl+K (Cmd+K) открывает быстрый переход по разделам.</p>
   </div>
 </main>

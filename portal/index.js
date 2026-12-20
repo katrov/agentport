@@ -636,9 +636,15 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return session.slice(tool.id.length + 1);
   }
 
-  function wsToolHref(tool, session, project) {
+  function wsToolHref(tool, session, project, page) {
     if (!tool) return "";
-    if (tool.kind !== "cli") return tool.href;
+    if (tool.kind !== "cli") {
+      if (tool.kind === "gui" && !tool.service && page &&
+          typeof page === "string" && page.startsWith("/") && !page.startsWith("//")) {
+        return page;
+      }
+      return tool.href;
+    }
     const s = session || tool.session || tool.id;
     let url = tool.href;
     if (project) {
@@ -877,7 +883,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         continue;
       }
       el.empty.hidden = true;
-      const href = wsToolHref(tool, slot.session, slot.project);
+      const href = wsToolHref(tool, slot.session, slot.project, slot.page);
       if (el.iframe && el.iframe.dataset.key !== slot.key) {
         el.iframe.remove();
         el.iframe = null;
@@ -889,7 +895,22 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         iframe.allow = "clipboard-read; clipboard-write; fullscreen";
         iframe.referrerPolicy = "same-origin";
         iframe.addEventListener("load", () => {
-          if (el.iframe === iframe) wsSetPaneLoading(el, false);
+          if (el.iframe !== iframe) return;
+          wsSetPaneLoading(el, false);
+          if (tool.kind === "gui" && !tool.service) {
+            try {
+              const loc = iframe.contentWindow.location;
+              if (loc.origin === window.location.origin) {
+                const page = loc.pathname + loc.search + loc.hash;
+                if (page && slot.page !== page) {
+                  slot.page = page;
+                  wsSavePanes();
+                }
+              }
+            } catch (e) {
+              /* cross-origin или iframe ещё не готов — оставляем последнюю страницу */
+            }
+          }
         });
         el.body.appendChild(iframe);
         el.iframe = iframe;
@@ -938,7 +959,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsSavePanes() {
     try {
-      const data = wsPanes.slice(0, wsLayout).map((p) => p ? { tool: p.toolKey, session: p.session, project: p.project } : null);
+      const data = wsPanes.slice(0, wsLayout).map((p) => p ? { tool: p.toolKey, session: p.session, project: p.project, page: p.page || null } : null);
       localStorage.setItem(WS_PANES_KEY, JSON.stringify(data));
       localStorage.setItem(WS_ACTIVE_KEY, String(wsActivePane));
     } catch (e) { /* localStorage может быть недоступен */ }
@@ -956,7 +977,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const session = tool.kind === "cli" ? (item.session || tool.session || tool.id) : null;
       const project = tool.kind === "cli" ? (item.project !== undefined ? item.project : null) : null;
       const key = tool.kind === "cli" ? item.tool + "#" + session : item.tool;
-      wsPanes[i] = { key, toolKey: item.tool, tool, session, project };
+      const page = tool.kind === "gui" && !tool.service && typeof item.page === "string" &&
+        item.page.startsWith("/") && !item.page.startsWith("//") ? item.page : null;
+      wsPanes[i] = { key, toolKey: item.tool, tool, session, project, page };
       n++;
     });
     if (n) {
