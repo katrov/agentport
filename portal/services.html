@@ -101,7 +101,7 @@
   <div class="toolbar">
     <button class="btn" id="refresh" type="button">Обновить</button>
     <button class="btn btn--danger" id="sleep-now" type="button">Усыпить сейчас</button>
-    <span class="toolbar__state" id="state">Загрузка…</span>
+    <span class="toolbar__state" id="state" role="status" aria-live="polite">Загрузка…</span>
   </div>
   <p class="sleep" id="sleep"></p>
   <div id="services"></div>
@@ -114,6 +114,7 @@
   const listEl = $("services");
   const stateEl = $("state");
   const pending = new Set();
+  let lastLoaded = null;
   const useEvents = !!window.EventSource;
   const STATE_LABEL = { running: "запущен", exited: "остановлен", created: "создан",
     restarting: "перезапуск", paused: "пауза", removing: "удаляется", dead: "остановлен" };
@@ -125,7 +126,10 @@
     $("sleep").textContent = "Автосон: " + (state.at || "—") +
       " · сервисы: " + ((state.services || []).join(", ") || "—");
     const running = services.filter((s) => s.running).length;
-    stateEl.textContent = "Запущено: " + running + " из " + services.length;
+    lastLoaded = new Date();
+    stateEl.dataset.state = "ok";
+    stateEl.textContent = "Запущено: " + running + " из " + services.length +
+      " · обновлено " + lastLoaded.toLocaleTimeString("ru-RU");
     listEl.replaceChildren();
     services.forEach((svc) => {
       const row = document.createElement("div");
@@ -221,10 +225,15 @@
   async function load() {
     try {
       const res = await agentportApi("/api/power/services", { cache: "no-store" }, { silent: true });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("HTTP " + res.status);
       render(await res.json());
     } catch (e) {
-      stateEl.textContent = "API недоступен";
+      stateEl.dataset.state = "error";
+      if (lastLoaded) {
+        stateEl.textContent = "API недоступен · обновлено " + lastLoaded.toLocaleTimeString("ru-RU");
+      } else {
+        stateEl.textContent = "API недоступен — нажми «Обновить»";
+      }
     }
   }
 

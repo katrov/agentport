@@ -14,14 +14,35 @@
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
-  .update-card{max-width:760px}
+  .update-card{max-width:none;width:100%}
   .update-state{font-family:var(--font);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border:2px solid #45454e;border-radius:3px;color:var(--muted)}
   .update-state--running{color:var(--accent);border-color:#3f5a2e}
   .update-state--done{color:var(--accent);border-color:#3f5a2e}
   .update-state--failed{color:#ffb3b3;border-color:#8a3a3a}
+  .update-meta{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin:12px 0 2px;color:var(--muted);font-size:.78rem}
+  .update-meta strong{color:var(--ink);font-family:var(--mono);font-weight:600}
+  .update-meta code{font-family:var(--mono);font-size:.74rem}
+  .update-steps{list-style:none;margin:14px 0;padding:0;display:grid;gap:5px}
+  .update-step{display:flex;align-items:center;gap:9px;padding:7px 9px;border:2px solid var(--line-soft);border-radius:4px;background:var(--control);color:var(--muted);font-size:.8rem}
+  .update-step__mark{width:17px;height:17px;flex:0 0 17px;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--line-soft);border-radius:3px;color:var(--on-accent);font-size:.72rem}
+  .update-step__label{flex:1 1 auto;min-width:0}
+  .update-step__state{font-size:.68rem;color:var(--muted);white-space:nowrap}
+  .update-step[data-state="active"]{border-color:var(--accent);color:var(--ink)}
+  .update-step[data-state="active"] .update-step__mark{border-color:var(--accent);color:var(--accent)}
+  .update-step[data-state="active"] .update-step__mark::after{content:"…"}
+  .update-step[data-state="done"]{border-color:#3f5a2e;color:var(--muted)}
+  .update-step[data-state="done"] .update-step__mark{background:var(--accent);border-color:var(--accent)}
+  .update-step[data-state="done"] .update-step__mark::after{content:"✓"}
+  .update-step[data-state="failed"]{border-color:#8a3a3a;color:#ffb3b3}
+  .update-step[data-state="failed"] .update-step__mark{border-color:#8a3a3a;color:#ffb3b3}
+  .update-step[data-state="failed"] .update-step__mark::after{content:"!"}
+  .update-rollback{margin:12px 0;padding:10px 12px;border:2px solid #8a3a3a;border-radius:4px;background:var(--control);color:#ffb3b3;font-size:.8rem;line-height:1.5}
+  .update-rollback[hidden],.update-backup[hidden]{display:none}
+  .update-backup{margin:10px 0 0;color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}
   .update-check{display:flex;align-items:center;gap:8px;margin:14px 0;color:var(--muted);font-size:.82rem}
   .update-check input{width:18px;height:18px;flex:0 0 18px;margin:0;accent-color:var(--accent)}
   .update-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+  .update-actions [hidden], .update-meta [hidden], .update-card [hidden]{display:none!important}
   #update-log{margin:12px 0 0;padding:12px;max-height:46vh;overflow:auto;background:#1d1d22;border:2px solid var(--line);border-radius:4px;color:#c3c7d1;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
@@ -41,14 +62,23 @@
   <div class="card update-card">
     <div class="card__head">
       <div class="card__title">Система обновления</div>
-      <span class="update-state" id="update-state">…</span>
+      <span class="update-state" id="update-state" role="status" aria-live="polite">…</span>
+    </div>
+    <div class="update-meta">
+      <span>Установлено: <strong id="update-version">…</strong></span>
+      <span id="update-commit"></span>
+      <span id="update-sessions">Активные tmux-сессии: загрузка…</span>
     </div>
     <p class="hint">Обычный запуск не тронет shell с активными tmux-сессиями: update.sh остановится и попросит принудительный режим. Лог и результат сохраняются в репозитории и переживают пересоздание power.</p>
+    <ol class="update-steps" id="update-steps" aria-label="Этапы обновления"></ol>
+    <div class="update-rollback" id="update-rollback" hidden></div>
+    <p class="update-backup" id="update-backup" hidden></p>
     <label class="update-check"><input type="checkbox" id="update-force"> Принудительно: пересоздать shell и завершить активные tmux-сессии</label>
     <div class="update-actions">
       <button class="btn btn--accent" id="update-start" type="button">Обновить систему</button>
+      <button class="btn" id="update-reload" type="button" hidden>Перезагрузить страницу</button>
     </div>
-    <p class="status" id="update-message">Загружаю состояние…</p>
+    <p class="status" id="update-message" role="status" aria-live="polite">Загружаю состояние…</p>
     <pre id="update-log" hidden></pre>
   </div>
 </main>
@@ -63,9 +93,22 @@
     const logEl = document.getElementById("update-log");
     const btn = document.getElementById("update-start");
     const force = document.getElementById("update-force");
+    const versionEl = document.getElementById("update-version");
+    const commitEl = document.getElementById("update-commit");
+    const sessionsEl = document.getElementById("update-sessions");
+    const stepsEl = document.getElementById("update-steps");
+    const rollbackEl = document.getElementById("update-rollback");
+    const backupEl = document.getElementById("update-backup");
+    const reloadBtn = document.getElementById("update-reload");
     let timer = null;
+    let activeSessions = null;
     const useEvents = !!window.EventSource;
     const labels = {running: "выполняется", done: "готово", failed: "ошибка", stopped: "остановлено", idle: "ожидание"};
+    const steps = [
+      {id: "backup", label: "Резервная копия"},
+      {id: "update", label: "Git pull и обновление образов"},
+      {id: "health", label: "Health-check"},
+    ];
 
     function setState(state) {
       stateEl.textContent = labels[state] || state;
@@ -75,9 +118,80 @@
       clearTimeout(timer);
       timer = setTimeout(load, 2500);
     }
+    function renderVersion(data) {
+      versionEl.textContent = data.version ? "v" + data.version : "—";
+      commitEl.textContent = data.commit ? "(" + data.commit + ")" : "";
+    }
+    function renderSessions() {
+      if (activeSessions === null) {
+        sessionsEl.textContent = "Активные tmux-сессии: неизвестно";
+      } else if (!activeSessions.length) {
+        sessionsEl.textContent = "Активных tmux-сессий нет";
+      } else {
+        sessionsEl.textContent = "Активные tmux-сессии: " + activeSessions.join(", ");
+      }
+    }
+    async function loadSessions() {
+      try {
+        const res = await agentportApi("/api/sessions", {cache: "no-store"}, {silent: true});
+        if (res.ok) {
+          const data = await res.json();
+          activeSessions = Array.isArray(data.sessions) ? data.sessions : [];
+        }
+      } catch (e) { activeSessions = null; }
+      renderSessions();
+    }
+    function renderSteps(data) {
+      const log = data.log || "";
+      const backupDone = /^backup:/m.test(log) || /^== update ==/m.test(log);
+      const updateDone = /^== health check ==/m.test(log);
+      const rollback = /^== rollback ==/m.test(log);
+      const failed = data.state === "failed" || data.state === "stopped";
+      let states = ["pending", "pending", "pending"];
+      if (data.state === "done") {
+        states = ["done", "done", "done"];
+      } else if (data.running) {
+        if (!backupDone) states[0] = "active";
+        else if (!updateDone) { states[0] = "done"; states[1] = "active"; }
+        else { states[0] = "done"; states[1] = "done"; states[2] = "active"; }
+      } else if (failed) {
+        if (!backupDone) states[0] = "failed";
+        else if (!updateDone) { states[0] = "done"; states[1] = "failed"; }
+        else { states[0] = "done"; states[1] = "done"; states[2] = "failed"; }
+      }
+      const stateLabels = {pending: "ожидание", active: "выполняется", done: "готово", failed: "ошибка"};
+      stepsEl.replaceChildren();
+      steps.forEach(function (step, i) {
+        const item = document.createElement("li");
+        item.className = "update-step";
+        item.dataset.state = states[i];
+        const mark = document.createElement("span");
+        mark.className = "update-step__mark";
+        mark.setAttribute("aria-hidden", "true");
+        const label = document.createElement("span");
+        label.className = "update-step__label";
+        label.textContent = step.label;
+        const state = document.createElement("span");
+        state.className = "update-step__state";
+        state.textContent = stateLabels[states[i]];
+        item.append(mark, label, state);
+        stepsEl.appendChild(item);
+      });
+      rollbackEl.hidden = !rollback;
+      if (rollback) {
+        rollbackEl.textContent = "Выполнен откат: код, конфиги и образы возвращены. Данные томов не откатываются.";
+      }
+      const backupMatch = log.match(/^backup:\s*(.+)$/m);
+      backupEl.hidden = !backupMatch;
+      if (backupMatch) backupEl.textContent = "Бэкап: " + backupMatch[1];
+    }
     function render(data) {
       setState(data.state);
+      renderVersion(data);
+      renderSteps(data);
+      renderSessions();
       btn.disabled = !!data.running;
+      reloadBtn.hidden = data.state !== "done";
       logEl.hidden = !data.log;
       if (data.log) {
         logEl.textContent = data.log;
@@ -87,7 +201,7 @@
         msgEl.textContent = "Обновление идёт… можно закрыть страницу, процесс продолжится на хосте.";
         if (!useEvents) schedule();
       } else if (data.state === "done") {
-        msgEl.textContent = "Готово. Обнови страницу браузера, чтобы увидеть новую версию портала.";
+        msgEl.textContent = "Готово. Перезагрузите страницу, чтобы открыть новую версию портала.";
       } else if (data.state === "failed") {
         msgEl.textContent = "Обновление завершилось ошибкой — смотри лог ниже.";
       } else if (data.state === "stopped") {
@@ -114,19 +228,19 @@
       }
       const source = new EventSource("/api/power/events?stream=update");
       source.onmessage = function (event) {
-        try {
-          render(JSON.parse(event.data));
-        } catch (e) {
-          /* битое событие игнорируем; EventSource переподключится */
-        }
+        try { render(JSON.parse(event.data)); } catch (e) { /* битое событие игнорируем */ }
       };
+      source.onerror = function () { setTimeout(load, 2000); };
     }
     btn.addEventListener("click", async function () {
+      await loadSessions();
       const forced = force.checked;
+      const sessionNote = activeSessions && activeSessions.length
+        ? "\nАктивные tmux-сессии: " + activeSessions.join(", ") : "";
       const ok = await agentportConfirm(
         forced
-          ? "Принудительно обновить agentport? Shell будет пересоздан, активные tmux-сессии завершатся."
-          : "Обновить agentport? Будут скачаны новые образы и пересозданы контейнеры.",
+          ? "Принудительно обновить agentport? Shell будет пересоздан, активные tmux-сессии завершатся." + sessionNote
+          : "Обновить agentport? Будут скачаны новые образы и пересозданы контейнеры." + sessionNote,
         {danger: forced, confirmLabel: "Обновить"});
       if (!ok) return;
       btn.disabled = true;
@@ -147,7 +261,13 @@
         msgEl.textContent = e.message || "Не удалось запустить обновление";
       }
     });
+    reloadBtn.addEventListener("click", function () {
+      if (window.top && window.top !== window) window.top.location.reload();
+      else window.location.reload();
+    });
+    renderSessions();
     load();
+    loadSessions();
     connectEvents();
   })();
 </script>

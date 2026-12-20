@@ -49,6 +49,8 @@
         </button>
       </div>
       <div class="ws-actions">
+        <span class="ws-conn" id="ws-conn" data-state="connecting" role="status" aria-live="polite"><i></i><span id="ws-conn-text">Подключение…</span></span>
+        <span class="ws-version" id="ws-version" hidden></span>
         <button class="ws-btn" id="ws-close" type="button" hidden title="Закрыть активную панель" aria-label="Закрыть активную панель">✕</button>
         <button class="ws-btn" id="ws-output" type="button" hidden title="Вывод" aria-label="Вывод">☰</button>
         <button class="ws-btn" id="ws-select" type="button" hidden title="Режим выделения" aria-label="Режим выделения">⌶</button>
@@ -58,11 +60,31 @@
         <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
       </div>
     </header>
+    <div class="ws-banner" id="ws-banner" hidden role="status" aria-live="polite">
+      <span class="ws-banner__text" id="ws-banner-text"></span>
+      <a class="ws-btn ws-banner__link" id="ws-banner-link" href="/update.html" target="_blank" rel="noopener">Подробнее</a>
+      <button class="ws-btn ws-banner__reload" id="ws-banner-reload" type="button" hidden>Перезагрузить</button>
+      <button class="ws-banner__close" id="ws-banner-close" type="button" hidden aria-label="Скрыть уведомление">×</button>
+    </div>
+    <div class="ws-pane-tabs" id="ws-pane-tabs" hidden></div>
     <div class="ws-body">
       <div class="ws-empty" id="ws-empty">
         <img src="/icon-192.png" alt="">
         <h3>Выберите инструмент</h3>
         <p>Агент или приложение откроется здесь, без перезагрузки страницы.<br>Сайдбар сворачивается до иконок, а затем прячется за узкую полоску — наведите на неё.</p>
+        <div class="ws-onboarding" id="ws-onboarding" hidden>
+          <div class="ws-onboarding__head">
+            <strong>Быстрый старт</strong>
+            <span class="ws-onboarding__count" id="ws-onboarding-count"></span>
+            <button class="ws-onboarding__close" id="ws-onboarding-close" type="button" aria-label="Скрыть быстрый старт">×</button>
+          </div>
+          <ul class="ws-onboarding__list">
+            <li data-step="agent"><span class="ws-onboarding__mark"></span><span>Запусти агента в сайдбаре</span></li>
+            <li data-step="pwa"><span class="ws-onboarding__mark"></span><span><a href="/controls.html">Установи приложение</a></span></li>
+            <li data-step="notify"><span class="ws-onboarding__mark"></span><span><a href="/notifications.html">Включи уведомления</a></span></li>
+            <li data-step="backup"><span class="ws-onboarding__mark"></span><span><a href="/backups.html">Сделай первый бэкап</a></span></li>
+          </ul>
+        </div>
       </div>
       <div class="ws-panes" id="ws-panes" data-layout="1" hidden></div>
       <div class="ws-keys" id="ws-keys">

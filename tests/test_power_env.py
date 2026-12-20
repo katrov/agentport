@@ -54,6 +54,16 @@ class PowerEnvTest(unittest.TestCase):
     def test_apply_disabled(self):
         self.assertFalse(self.api.apply_env()["applying"])
 
+    def test_version_info(self):
+        version_file = pathlib.Path(self.tmp.name) / "VERSION"
+        version_file.write_text("9.9.9\n", encoding="utf-8")
+        try:
+            self.api.version_info.cache_clear()
+            self.assertEqual(self.api.version_info()["version"], "9.9.9")
+        finally:
+            version_file.unlink(missing_ok=True)
+            self.api.version_info.cache_clear()
+
     def test_update_helper_body(self):
         item = {
             "Image": "sha256:deadbeef",

@@ -24,7 +24,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **VS Code in the browser** — OpenVSCode Server at `code.DOMAIN`, installed in the same image: its terminal sees all CLI agents, tmux sessions, logins and `localhost`, and `/workspace` is shared.
 - **Files** — dufs on top of the same `/workspace` the agents see: upload, download and delete files.
 - **Single sign-in** — Authelia with password and TOTP for all subdomains.
-- **Portal** — workspace with a sidebar and up to 4 panels, service and agent statuses, icon buttons for power, output and file upload in the panel header (labels in tooltips), drag-and-drop ordering of terminals and applications, and two-stage sidebar collapsing: first to icons, then to a narrow strip with a hover toolbar. In the collapsed sidebar, running sessions open in a popover on hover (tap on touch devices). Unused tools can be hidden in **Management → Interface settings** (stored in the browser); management actions live on the **Management** page.
+- **Portal** — workspace with a sidebar and up to 4 panels, service and agent statuses, icon buttons for power, output and file upload in the panel header (labels in tooltips), drag-and-drop ordering of terminals and applications, and two-stage sidebar collapsing: first to icons, then to a narrow strip with a hover toolbar. In the collapsed sidebar, running sessions open in a popover on hover (tap on touch devices). Unused tools can be hidden in **Management → Interface settings** (stored in the browser); management actions live on the **Management** page. The header shows connection state and the installed version, update/offline banners appear above the panels, and a dismissible onboarding checklist helps on first run. On phones, multi-panel layouts show the active panel plus a tab strip.
 - **Git and SSH** — a dedicated screen for issuing an SSH key (with public-key copy) and signing in to the GitHub / GitLab CLI via device code.
 - **Agent statuses** — "working / waiting / ready" in the workspace and a browser notification when an agent waits for input (Claude hooks, Codex notify; for the rest, last activity).
 - **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/omp, plus a **Restore** button.
@@ -37,7 +37,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **Global npm packages** — the installer adds `revdeck` and `@alibaba-group/open-code-review` (plus any extras) globally to the shell image, available to agents and the terminal (`npm_packages=` in `tools.conf`).
 - **Memory saving** — scheduled and manual stopping of `desktop`, `browser`, `dsh` and `hermes`.
 - **Live updates** — workspace status, services, backups, updates and the status page receive changes via SSE (`/api/power/events?stream=...`, `/api/sessions/events`) with no client polling; older browsers keep a fallback.
-- **Interface language** — Russian/English; the switch is in **Management** and **Interface settings**, and the choice is stored in the browser and synced across tabs and panels.
+- **Interface language** — Russian/English; the switch is in **Management** and **Interface settings**. On first visit the browser language is used, then an explicit choice is stored and synced across tabs and panels.
 - **Appearance and accessibility** — "dark / light / system" themes in **Interface settings** (the sidebar follows the theme), a `Ctrl+K` quick switcher, `Esc` to close modals, focus traps, `focus-visible`, `prefers-reduced-motion` and responsive tables on mobile.
 - **Operations** — healthchecks, limits, log rotation, backup/restore and updates that preserve active sessions.
 
@@ -63,7 +63,8 @@ Layers: **host adapter** (`platform.sh`) → **Docker/Compose** → **Caddy + au
   hadolint/buildx; `compat` covers macOS; `e2e` runs on PRs and pushes to `main`
   (portal/compose/Caddy/sessions/power/git/projects/scripts): smoke tests and
   integration through Caddy/Authelia (API protection without login, sign-in,
-  `/api/sessions`, CSRF 403/200, `/api/projects`).
+  `/api/sessions`, CSRF 403/200, `/api/projects`); UI smoke covers light theme,
+  English UI/custom selects and the mobile workspace viewport.
 - `pre-commit`: shellcheck, ruff, YAML/whitespace checks.
 - `dependabot`: GitHub Actions, pip (`requirements-ci.txt`), npm (`tests/e2e`),
   Docker and docker-compose.
@@ -156,7 +157,8 @@ these files, so basic rules do not need to be duplicated in every project.
 - **Server status** (`/status.html`) — disk, memory, load, uptime and service health.
 - **Internal pages** keep their URL in the workspace panel: refreshing the page or
   restarting the panel returns to the same page, not to **Management**. Dropdowns on
-  pages are custom, with no native menus.
+  pages are custom, with no native menus. Management pages keep a persistent load/error
+  state with the last-updated time and a retry action instead of relying only on toasts.
 - **Variables** (`/env.html`) — view and edit `.env` and global `.env.global` variables
   from the UI.
 - **2FA and Google Authenticator** (`/2fa.html`) — step-by-step enrollment, QR/secret,
@@ -1051,6 +1053,11 @@ containers) and `scripts/update-health.sh`. The helper is not part of compose, s
 the recreation of `power`, and the result and log are written to
 `.agentport-update.rc` / `.agentport-update.log`. If the update fails, the health-check helper rolls back the repository to the previous
 commit, restores configs from backup and returns the previous image IDs.
+
+The page shows the installed version/commit, active tmux sessions and a step list
+(backup, update, health check). It also displays the backup path and a rollback
+notice, and works with an update banner in the workspace that offers a reload after
+success.
 
 - by default `update.sh` does not touch `shell` with active tmux sessions; a
   force-refresh checkbox is available on the update page;

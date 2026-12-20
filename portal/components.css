@@ -75,6 +75,9 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
 .top-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lang-picker{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:.8rem}
 .lang-picker select{padding:7px 9px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;font: .82rem var(--font-body);outline:none}
+.toolbar__state[data-state="error"], .summary[data-state="error"], .status[data-state="error"] { color: var(--red); }
+.toolbar__state[data-state="loading"], .summary[data-state="loading"] { color: var(--muted); }
+.toolbar__state[data-state="ok"], .summary[data-state="ok"] { color: var(--muted); }
 .agentport-select{position:relative;display:inline-block;min-width:0;vertical-align:middle}
 .agentport-select__native{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important;overflow:hidden!important;white-space:nowrap!important;border:0!important;padding:0!important;margin:0!important}
 .agentport-select__button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;padding:7px 9px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;font: .85rem var(--font-body);line-height:1.35;text-align:left;cursor:pointer;outline:none;box-shadow:inset 2px 2px 0 var(--panel-light),inset -2px -2px 0 var(--panel-dark)}
@@ -115,6 +118,10 @@ html[data-theme="light"] .backup,
 html[data-theme="light"] .agentport-confirm__box,
 html[data-theme="light"] .agentport-palette__box { background: var(--panel); }
 html[data-theme="light"] .btn--ghost { background: var(--control); }
+html[data-theme="light"] .update-state { border-color: var(--line-soft); }
+html[data-theme="light"] .update-state--failed,
+html[data-theme="light"] .update-rollback,
+html[data-theme="light"] .update-step[data-state="failed"] { color: #8a2b2b; border-color: #b35a5a; }
 html[data-theme="light"] .btn--accent,
 html[data-theme="light"] .btn[aria-pressed="true"],
 html[data-theme="light"] .agentport-confirm__btn--accent {

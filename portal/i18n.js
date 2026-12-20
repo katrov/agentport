@@ -19,6 +19,14 @@
   // Точные правила для строк, собранных из JS-фрагментов и переменных.
   const PATTERNS = [
     [/^Запуск (.+)…$/, "Starting $1…"],
+    [/^Обновление завершено · v(.+)\. Перезагрузите страницу, чтобы открыть новую версию\.$/, "Update complete (v$1). Reload the page to open the new version."],
+    [/^Обновление завершено\. Перезагрузите страницу, чтобы открыть новую версию\.$/, "Update complete. Reload the page to open the new version."],
+    [/^Активные tmux-сессии: (.+)$/, "Active tmux sessions: $1"],
+    [/^Бэкап: (.+)$/, "Backup: $1"],
+    [/^Запущено: (\d+) из (\d+) · обновлено (.+)$/, "Running: $1 of $2 · updated $3"],
+    [/^Бэкапов: (\d+) · обновлено (.+)$/, "Backups: $1 · updated $2"],
+    [/^API недоступен · обновлено (.+)$/, "API unavailable · updated $1"],
+    [/^(.+) из 4$/, "$1 of 4"],
     [/^Перезапуск (.+)…$/, "Restarting $1…"],
     [/^Выключение (.+)…$/, "Stopping $1…"],
     [/^Запущено: (\d+) из (\d+)$/, "Running: $1 of $2"],
@@ -92,7 +100,13 @@
 
   function getLang() {
     try {
-      return localStorage.getItem(LANG_KEY) === "en" ? "en" : "ru";
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === "en" || saved === "ru") return saved;
+    } catch (e) { /* localStorage недоступен */ }
+    try {
+      const languages = navigator.languages && navigator.languages.length
+        ? navigator.languages : [navigator.language || ""];
+      return /^en(?:-|$)/i.test(String(languages[0] || "")) ? "en" : "ru";
     } catch (e) {
       return "ru";
     }

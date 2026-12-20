@@ -103,7 +103,7 @@
   <div class="toolbar">
     <button class="btn btn--accent" id="create" type="button">Сделать бэкап</button>
     <button class="btn" id="refresh" type="button">Обновить</button>
-    <span class="toolbar__state" id="state">Загрузка…</span>
+    <span class="toolbar__state" id="state" role="status" aria-live="polite">Загрузка…</span>
   </div>
   <div class="job" id="job" hidden>
     <p class="job__title" id="job-title"></p>
@@ -130,6 +130,7 @@
   const jobOutput = $("job-output");
   let pollTimer = null;
   const useEvents = !!window.EventSource;
+  let lastLoaded = null;
 
   function sizeText(bytes) {
     if (!bytes) return "0 Б";
@@ -171,7 +172,10 @@
     const backups = data.backups || [];
     const job = data.job || {};
     renderJob(job);
-    stateEl.textContent = "Бэкапов: " + backups.length;
+    lastLoaded = new Date();
+    stateEl.dataset.state = "ok";
+    stateEl.textContent = "Бэкапов: " + backups.length +
+      " · обновлено " + lastLoaded.toLocaleTimeString("ru-RU");
     listEl.replaceChildren();
     emptyEl.hidden = backups.length > 0;
     backups.forEach((b) => {
@@ -234,11 +238,16 @@
   async function load() {
     try {
       const res = await agentportApi("/api/power/backups", { cache: "no-store" }, { silent: true });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       render(data);
     } catch (e) {
-      stateEl.textContent = "API недоступен";
+      stateEl.dataset.state = "error";
+      if (lastLoaded) {
+        stateEl.textContent = "API недоступен · обновлено " + lastLoaded.toLocaleTimeString("ru-RU");
+      } else {
+        stateEl.textContent = "API недоступен — нажми «Обновить»";
+      }
     }
   }
 

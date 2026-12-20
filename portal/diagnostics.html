@@ -99,7 +99,7 @@
     <button class="btn" id="copy" type="button">Скопировать отчёт</button>
     <span class="toolbar__updated" id="updated"></span>
   </div>
-  <p class="summary" id="summary">Загрузка…</p>
+  <p class="summary" id="summary" role="status" aria-live="polite">Загрузка…</p>
   <div id="checks"></div>
   <p class="note" id="note" hidden></p>
 </main>
@@ -116,6 +116,7 @@
   function render(data) {
     lastReport = data;
     const checks = data.checks || [];
+    summaryEl.dataset.state = data.ok ? "ok" : "error";
     summaryEl.textContent = data.ok ? "Всё в порядке" : "Есть проблемы — смотри ниже";
     summaryEl.classList.toggle("is-bad", !data.ok);
     checksEl.replaceChildren();
@@ -167,6 +168,7 @@
       if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
       render(data);
     } catch (e) {
+      summaryEl.dataset.state = "error";
       summaryEl.textContent = "Не удалось получить диагностику: " + e.message;
       summaryEl.classList.add("is-bad");
     } finally {

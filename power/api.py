@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -683,6 +684,28 @@ def update_start(force=False):
     return {"ok": True, "running": True, "container": UPDATE_CONTAINER}, 200
 
 
+@lru_cache(maxsize=1)
+def version_info():
+    """Версия из VERSION и короткий commit репозитория (если доступен)."""
+    version = ""
+    try:
+        with open(os.path.join(REPO, "VERSION"), encoding="utf-8") as fh:
+            version = fh.read().strip()
+    except OSError:
+        pass
+    commit = ""
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "safe.directory=*", "-C", REPO, "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if proc.returncode == 0:
+            commit = proc.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {"version": version, "commit": commit}
+
+
 def update_status():
     running = False
     exists = False
@@ -717,7 +740,7 @@ def update_status():
     else:
         state_name = "idle"
     return {"ok": True, "state": state_name, "running": running,
-            "rc": rc, "log": log}
+            "rc": rc, "log": log, **version_info()}
 
 
 def _project_from_items(items):

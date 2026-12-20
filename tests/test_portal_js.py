@@ -101,6 +101,36 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("Shell не запущен", index)
         self.assertIn("if (!wsIsReady(tool))", index)
 
+    def test_workspace_status_update_and_onboarding(self):
+        index_html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
+        for marker in ("ws-conn", "ws-banner", "ws-onboarding", "ws-pane-tabs"):
+            self.assertIn('id="' + marker + '"', index_html, marker)
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        for marker in ("wsRenderUpdate", "wsRenderOnboarding", "wsLoadUpdateStatus",
+                       "wsRenderBanner", "wsSetConn", "wsRenderPaneTabs",
+                       "/api/power/events?stream=update"):
+            self.assertIn(marker, index, marker)
+        css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
+        self.assertIn(".ws-pane-tabs", css)
+        self.assertIn('.ws-pane:not(.is-active)', css)
+        i18n = (ROOT / "portal" / "i18n.js").read_text(encoding="utf-8")
+        self.assertIn("navigator.languages", i18n)
+        update = (ROOT / "portal" / "update.html").read_text(encoding="utf-8")
+        for marker in ("id=\"update-version\"", "id=\"update-commit\"",
+                       "id=\"update-sessions\"", "id=\"update-steps\"",
+                       "id=\"update-rollback\"", "id=\"update-reload\""):
+            self.assertIn(marker, update, marker)
+        for name in ("services.html", "backups.html", "docker.html", "diagnostics.html"):
+            html = (ROOT / "portal" / name).read_text(encoding="utf-8")
+            self.assertIn("dataset.state", html, name)
+            self.assertIn("aria-live", html, name)
+        power = (ROOT / "power" / "api.py").read_text(encoding="utf-8")
+        self.assertIn("def version_info", power)
+        self.assertIn('**version_info()', power)
+        e2e = (ROOT / "tests" / "e2e" / "ui.spec.js").read_text(encoding="utf-8")
+        self.assertIn("interface-light-en", e2e)
+        self.assertIn("workspace-mobile", e2e)
+
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportCommandPalette", ui)

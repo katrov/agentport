@@ -504,6 +504,23 @@
           }
         } else if (event.key === "Tab") {
           close();
+        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          if (menu.hidden) open();
+          const items = menu.querySelectorAll(".agentport-select__option");
+          const wanted = event.key.toLocaleLowerCase();
+          const start = activeIndex < 0 ? 0 : activeIndex + 1;
+          let found = -1;
+          for (let i = 0; i < items.length; i++) {
+            const idx = (start + i) % items.length;
+            if ((items[idx].textContent || "").trim().toLocaleLowerCase().startsWith(wanted)) {
+              found = idx;
+              break;
+            }
+          }
+          if (found >= 0) {
+            event.preventDefault();
+            setActive(found);
+          }
         }
       });
 

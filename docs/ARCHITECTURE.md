@@ -58,4 +58,5 @@ Layers (bottom to top):
   `scripts/update-health.sh` helper is not part of compose and survives pod recreation.
 - Workspace panels replace unavailable tools with a loading placeholder while a shell
   or service restarts (or the portal API/SSE connection is lost) and recreate the iframe
-  when the backend is ready.
+  when the backend is ready. The workspace header exposes connection state/version
+  and update/offline banners, while management pages keep persistent load/error states.

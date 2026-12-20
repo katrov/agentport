@@ -109,7 +109,7 @@
   <div class="toolbar">
     <button class="btn" id="refresh" type="button">Обновить</button>
     <button class="btn btn--danger" id="cleanup" type="button">Очистить dangling-образы</button>
-    <span class="toolbar__state" id="state">Загрузка…</span>
+    <span class="toolbar__state" id="state" role="status" aria-live="polite">Загрузка…</span>
   </div>
 
   <h2>Диск</h2>
@@ -443,6 +443,7 @@
     renderUnusedVolumes(data.unused_volumes || {});
     updateDockerCleanupButtons(data);
     renderContainers(data.cleanup || {});
+    $("state").dataset.state = "ok";
     $("state").textContent = "обновлено " + new Date().toLocaleTimeString("ru-RU");
   }
 
@@ -455,6 +456,7 @@
       if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
       render(data);
     } catch (e) {
+      $("state").dataset.state = "error";
       $("state").textContent = "Не удалось получить данные: " + e.message;
     }
   }

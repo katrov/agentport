@@ -405,15 +405,18 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!window.EventSource) {
       // Старые браузеры: оставляем прежний polling как fallback.
       setInterval(refreshSessions, 3000);
+      setInterval(wsLoadUpdateStatus, 5000);
       return;
     }
     function liveError(which) {
       wsLiveDown[which] = true;
       if (wsLiveDown.power && wsLiveDown.session) wsMarkLinkDown();
+      else if (!wsLinkDown) wsSetConn("connecting");
       wsScheduleLinkProbe(1200);
     }
     function liveOpen(which) {
       wsLiveDown[which] = false;
+      if (!wsLinkDown && !wsLiveDown.power && !wsLiveDown.session) wsSetConn("live");
       wsScheduleSessionsRefresh();
     }
     const powerEvents = new EventSource("/api/power/events?stream=status");
@@ -426,6 +429,17 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     });
     sessionEvents.onopen = function () { liveOpen("session"); };
     sessionEvents.onerror = function () { liveError("session"); };
+    const updateEvents = new EventSource("/api/power/events?stream=update");
+    updateEvents.onmessage = function (event) {
+      try { wsRenderUpdate(JSON.parse(event.data)); } catch (e) { /* ignore */ }
+    };
+    updateEvents.onerror = function () {
+      if (wsUpdateRetryTimer) return;
+      wsUpdateRetryTimer = setTimeout(function () {
+        wsUpdateRetryTimer = null;
+        wsLoadUpdateStatus();
+      }, 2000);
+    };
   }
 
   async function refreshSessions() {
@@ -599,6 +613,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsLinkRetryTimer = null;
   let wsServicesKnown = false;
   let wsLiveDown = { power: false, session: false };
+  let wsConnState = "connecting";
+  let wsUpdate = null;
+  let wsUpdateDismissed = "";
+  let wsUpdateRetryTimer = null;
+  let wsOnboardingDismissed = false;
+  let wsOnboardingBackup = null;
+  try {
+    wsUpdateDismissed = localStorage.getItem("agentport:update-banner-dismissed") || "";
+    wsOnboardingDismissed = localStorage.getItem("agentport:onboarding-dismissed") === "1";
+  } catch (e) { /* localStorage недоступен */ }
   let wsSideCollapseDir = "closing";
   let wsSessionPop = null;
   let wsSessionPopTool = null;
@@ -635,6 +659,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   function wsToolWaitLabel(tool) {
+    if (wsUpdate && wsUpdate.running) return "Обновление agentport…";
     if (wsLinkDown) return "Ожидание связи с сервером…";
     if (tool.kind === "cli") {
       const services = wsStatus.services || {};
@@ -670,8 +695,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function wsMarkLinkDown() {
     if (!wsLinkDown) {
       wsLinkDown = true;
+      wsSetConn("offline");
       wsSyncPanes();
       updateActiveChrome();
+      wsRenderBanner();
     }
     wsScheduleLinkProbe(1500);
   }
@@ -686,6 +713,149 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsSyncPanes();
       updateActiveChrome();
     }
+    wsSetConn("live");
+    wsRenderBanner();
+  }
+
+  function wsSetConn(state) {
+    wsConnState = state;
+    const el = document.getElementById("ws-conn");
+    if (!el) return;
+    el.dataset.state = state;
+    const text = state === "live" ? "Онлайн" : state === "offline" ? "Нет связи" : "Подключение…";
+    const label = document.getElementById("ws-conn-text");
+    if (label) label.textContent = text;
+    el.title = state === "live" ? "Соединение с сервером активно"
+      : state === "offline" ? "Связь с сервером потеряна — переподключение"
+        : "Подключение к серверу…";
+  }
+
+  function wsUpdateKey(data) {
+    if (!data) return "";
+    return [data.state || "", data.commit || "", data.rc == null ? "" : data.rc].join(":");
+  }
+
+  function wsRenderVersion(data) {
+    const el = document.getElementById("ws-version");
+    if (!el) return;
+    const parts = [];
+    if (data && data.version) parts.push("v" + data.version);
+    if (data && data.commit) parts.push(data.commit);
+    el.textContent = parts.join(" · ");
+    el.hidden = !parts.length;
+  }
+
+  function wsRenderBanner() {
+    const banner = document.getElementById("ws-banner");
+    if (!banner) return;
+    const textEl = document.getElementById("ws-banner-text");
+    const linkEl = document.getElementById("ws-banner-link");
+    const actionEl = document.getElementById("ws-banner-reload");
+    const closeEl = document.getElementById("ws-banner-close");
+    const u = wsUpdate || {};
+    let mode = "";
+    let message = "";
+    let action = "";
+    let showLink = false;
+    let showClose = false;
+    if (u.running) {
+      mode = "running";
+      message = "Обновление agentport идёт…";
+      showLink = true;
+    } else if (wsLinkDown) {
+      mode = "offline";
+      message = "Связь с сервером потеряна — переподключение…";
+      action = "retry";
+    } else if (u.state === "done" || u.state === "failed" || u.state === "stopped") {
+      const key = wsUpdateKey(u);
+      if (wsUpdateDismissed !== key) {
+        if (u.state === "done") {
+          mode = "done";
+          message = "Обновление завершено" + (u.version ? " · v" + u.version : "") +
+            ". Перезагрузите страницу, чтобы открыть новую версию.";
+          action = "reload";
+          showLink = true;
+          showClose = true;
+        } else {
+          mode = "failed";
+          message = "Обновление завершилось ошибкой — подробности в логе.";
+          showLink = true;
+          showClose = true;
+        }
+      }
+    }
+    if (!mode) {
+      banner.hidden = true;
+      return;
+    }
+    banner.hidden = false;
+    banner.dataset.state = mode;
+    if (textEl) textEl.textContent = message;
+    if (linkEl) {
+      linkEl.hidden = !showLink;
+      linkEl.textContent = u.running ? "Ход обновления" : "Подробнее";
+    }
+    if (actionEl) {
+      actionEl.hidden = !action;
+      actionEl.dataset.action = action;
+      actionEl.textContent = action === "reload" ? "Перезагрузить" : "Повторить";
+    }
+    if (closeEl) closeEl.hidden = !showClose;
+  }
+
+  function wsRenderUpdate(data) {
+    wsUpdate = data || {};
+    wsRenderVersion(wsUpdate);
+    wsRenderBanner();
+    wsSyncPanes();
+  }
+
+  async function wsLoadUpdateStatus() {
+    try {
+      const res = await agentportApi("/api/power/update", {cache: "no-store"}, {silent: true});
+      if (res.ok) wsRenderUpdate(await res.json());
+    } catch (e) { /* API недоступен — покажем баннер связи */ }
+  }
+
+  function wsIsStandalone() {
+    return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+  }
+
+  function wsRenderOnboarding() {
+    const card = document.getElementById("ws-onboarding");
+    if (!card) return;
+    if (wsOnboardingDismissed) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    const steps = {
+      agent: (wsStatus.sessions || []).length > 0,
+      pwa: wsIsStandalone(),
+      notify: "Notification" in window && Notification.permission === "granted",
+      backup: wsOnboardingBackup === true,
+    };
+    let done = 0;
+    card.querySelectorAll("[data-step]").forEach(function (item) {
+      const ok = !!steps[item.dataset.step];
+      item.classList.toggle("is-done", ok);
+      if (ok) done += 1;
+    });
+    const count = document.getElementById("ws-onboarding-count");
+    if (count) count.textContent = done + " из 4";
+  }
+
+  async function wsLoadOnboardingBackup() {
+    if (wsOnboardingDismissed) return;
+    try {
+      const res = await agentportApi("/api/power/backups", {cache: "no-store"}, {silent: true});
+      if (res.ok) {
+        const data = await res.json();
+        wsOnboardingBackup = Array.isArray(data.backups) && data.backups.length > 0;
+      }
+    } catch (e) { /* нет связи — пункт останется неотмеченным */ }
+    wsRenderOnboarding();
   }
 
   function wsPendingKey(tool, session) {
@@ -1030,6 +1200,35 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         iframe.src = href;
       }
     }
+    wsRenderPaneTabs();
+  }
+
+  function wsRenderPaneTabs() {
+    const box = document.getElementById("ws-pane-tabs");
+    if (!box) return;
+    const occupied = [];
+    wsPanes.slice(0, wsLayout).forEach(function (slot, idx) {
+      if (slot) occupied.push({slot: slot, idx: idx});
+    });
+    const show = occupied.length > 1 && window.innerWidth <= 760;
+    box.hidden = !show;
+    if (!show) {
+      box.replaceChildren();
+      return;
+    }
+    box.replaceChildren();
+    occupied.forEach(function (item) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = item.idx === wsActivePane ? "is-on" : "";
+      button.setAttribute("aria-pressed", item.idx === wsActivePane ? "true" : "false");
+      const inst = wsSessionLabel(item.slot.tool, item.slot.session);
+      button.textContent = item.slot.tool.name + (inst ? " · " + inst : "") +
+        (item.slot.project ? " · " + item.slot.project : "");
+      button.title = "Показать панель";
+      button.addEventListener("click", function () { wsActivatePane(item.idx); });
+      box.appendChild(button);
+    });
   }
 
   function wsActivatePane(i) {
@@ -1507,6 +1706,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     filterWorkspace();
     wsSyncPanes();
     updateActiveChrome();
+    wsRenderOnboarding();
   }
 
   function filterWorkspace() {
@@ -2103,6 +2303,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsOpenTool(bootParams.get("app"));
   }
 
+  wsSetConn("connecting");
+  wsRenderOnboarding();
+  wsLoadOnboardingBackup();
+  wsLoadUpdateStatus();
   refreshSessions();
   wsConnectLiveEvents();
   document.addEventListener("pointerdown", (event) => {
@@ -2114,9 +2318,44 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }, true);
   document.getElementById("ws-nav").addEventListener("scroll", wsHideSessionPopover, {passive: true});
   window.addEventListener("resize", wsHideSessionPopover);
+  window.addEventListener("resize", wsRenderPaneTabs);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshSessions();
+    if (!document.hidden) {
+      refreshSessions();
+      wsRenderOnboarding();
+      wsLoadOnboardingBackup();
+    }
   });
+  const bannerAction = document.getElementById("ws-banner-reload");
+  if (bannerAction) {
+    bannerAction.addEventListener("click", () => {
+      const action = bannerAction.dataset.action || "";
+      if (action === "retry") {
+        refreshSessions();
+        return;
+      }
+      if (action === "reload") {
+        if (window.top && window.top !== window) window.top.location.reload();
+        else window.location.reload();
+      }
+    });
+  }
+  const bannerClose = document.getElementById("ws-banner-close");
+  if (bannerClose) {
+    bannerClose.addEventListener("click", () => {
+      wsUpdateDismissed = wsUpdateKey(wsUpdate);
+      try { localStorage.setItem("agentport:update-banner-dismissed", wsUpdateDismissed); } catch (e) { /* ignore */ }
+      wsRenderBanner();
+    });
+  }
+  const onboardingClose = document.getElementById("ws-onboarding-close");
+  if (onboardingClose) {
+    onboardingClose.addEventListener("click", () => {
+      wsOnboardingDismissed = true;
+      try { localStorage.setItem("agentport:onboarding-dismissed", "1"); } catch (e) { /* ignore */ }
+      wsRenderOnboarding();
+    });
+  }
   // PWA install: beforeinstallprompt работает только в top-level документе.
   // Страница «Управление» открыта в iframe панели и просит установку через postMessage.
   let pwaInstallEvent = null;
@@ -2126,6 +2365,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   });
   window.addEventListener("appinstalled", () => {
     pwaInstallEvent = null;
+    wsRenderOnboarding();
   });
   window.addEventListener("message", (event) => {
     if (event.origin !== location.origin) return;
