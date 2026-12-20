@@ -72,6 +72,9 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
 .agentport-palette__item:hover,.agentport-palette__item:focus-visible,.agentport-palette__item.is-active{background:var(--panel-hover);border-color:var(--accent);outline:none}
 .agentport-palette__hint{color:var(--muted);font-size:.7rem;white-space:nowrap}
 .agentport-palette__empty{color:var(--muted);font-size:.85rem;padding:10px}
+.top-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lang-picker{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:.8rem}
+.lang-picker select{padding:7px 9px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;font: .82rem var(--font-body);outline:none}
 :where(a,button,input,select,textarea):focus-visible{outline:3px solid var(--accent) !important;outline-offset:2px}
 @media (max-width:640px){
   header.wrap{padding:32px 16px 0}
@@ -99,7 +102,23 @@ html[data-theme="light"] .agentport-palette__box { background: var(--panel); }
 html[data-theme="light"] .btn--ghost { background: var(--control); }
 html[data-theme="light"] .btn--accent,
 html[data-theme="light"] .btn[aria-pressed="true"],
-html[data-theme="light"] .agentport-confirm__btn--accent { color: #fff; }
+html[data-theme="light"] .agentport-confirm__btn--accent {
+  background: var(--grass-dark) !important;
+  color: #fff !important;
+}
+html[data-theme="light"] .check,
+html[data-theme="light"] .service,
+html[data-theme="light"] .update-card,
+html[data-theme="light"] .interface-card { background: var(--panel); }
+html[data-theme="light"] .check pre,
+html[data-theme="light"] .card pre,
+html[data-theme="light"] pre { background: var(--well); color: var(--ink); }
+html[data-theme="light"] .text { background: var(--panel); color: var(--ink); }
+html[data-theme="light"] code { background: var(--control); color: var(--ink); }
+html[data-theme="light"] .container-row,
+html[data-theme="light"] #volumes .row,
+html[data-theme="light"] #unused-volumes .row { background: var(--panel); }
+html[data-theme="light"] .ws-side { background: var(--panel-alt); }
 html[data-theme="light"] .btn--danger,
 html[data-theme="light"] .agentport-confirm__btn--danger { background: #a33a3a; color: #fff; }
 html[data-theme="light"] .log-box,

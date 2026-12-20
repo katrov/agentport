@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
 <script src="/theme.js"></script>
+<script src="/i18n-en.js"></script>
+<script src="/i18n.js"></script>
 <title>Настройки интерфейса — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -70,6 +72,12 @@
         <option value="dark">Тёмная</option>
         <option value="light">Светлая</option>
         <option value="auto">Как в системе</option>
+      </select>
+    </label>
+    <label class="interface-theme">Язык
+      <select id="interface-language" data-lang-select aria-label="Язык">
+        <option value="ru">Русский</option>
+        <option value="en">English</option>
       </select>
     </label>
     <p class="hint">Тема хранится в этом браузере. Ctrl+K (Cmd+K) открывает быстрый переход по разделам.</p>

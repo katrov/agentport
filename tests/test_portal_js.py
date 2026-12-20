@@ -60,6 +60,28 @@ class PortalJsTest(unittest.TestCase):
                        'id="log-meta"', '&since=', 'aria-pressed="false"'):
             self.assertIn(marker, html)
 
+    def test_language_switch_and_theme_fixes(self):
+        for page in sorted((ROOT / "portal").glob("*.html")):
+            text = page.read_text(encoding="utf-8")
+            self.assertIn('<script src="/i18n-en.js"></script>', text, page.name)
+            self.assertIn('<script src="/i18n.js"></script>', text, page.name)
+        controls = (ROOT / "portal" / "controls.html").read_text(encoding="utf-8")
+        interface = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
+        self.assertIn("data-lang-select", controls)
+        self.assertIn("data-lang-select", interface)
+        dictionary = (ROOT / "portal" / "i18n-en.js").read_text(encoding="utf-8")
+        self.assertIn('"Сервисы и питание": "Services & power"', dictionary)
+        self.assertIn('"Система обновления": "Update system"', dictionary)
+        self.assertIn('"Инструменты в сайдбаре": "Sidebar tools"', dictionary)
+        theme = (ROOT / "portal" / "theme.js").read_text(encoding="utf-8")
+        self.assertIn('addEventListener("storage"', theme)
+        i18n = (ROOT / "portal" / "i18n.js").read_text(encoding="utf-8")
+        self.assertIn('addEventListener("storage"', i18n)
+        components = (ROOT / "portal" / "components.css").read_text(encoding="utf-8")
+        for selector in ('html[data-theme="light"] .check', 'html[data-theme="light"] .service',
+                         'html[data-theme="light"] .text', 'html[data-theme="light"] .btn--accent'):
+            self.assertIn(selector, components)
+
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportCommandPalette", ui)

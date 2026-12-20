@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#26262b">
 <script src="/theme.js"></script>
+<script src="/i18n-en.js"></script>
+<script src="/i18n.js"></script>
 <title>Управление — agentport</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -25,6 +27,14 @@
         <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
       </svg>
       <h1>Управление</h1>
+    </div>
+    <div class="top-actions">
+      <label class="lang-picker">Язык
+        <select data-lang-select aria-label="Язык">
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+        </select>
+      </label>
     </div>
   </div>
   <p class="sub">Уведомления, установка PWA, буфер обмена, статус, окружение, настройки интерфейса, 2FA, Git и выход — в одном месте.</p>

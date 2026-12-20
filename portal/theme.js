@@ -21,6 +21,9 @@
     if (scheme) scheme.setAttribute("content", mode);
   }
   apply(savedTheme());
+  window.addEventListener("storage", function (event) {
+    if (event.key === "agentport:theme" || event.key === null) apply(savedTheme());
+  });
   if (window.matchMedia) {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
     const onChange = function () {
