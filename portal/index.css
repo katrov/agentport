@@ -498,23 +498,47 @@
   .ws-conn[data-state="live"] i { background: var(--accent); box-shadow: 0 0 5px var(--accent); }
   .ws-conn[data-state="connecting"] i { background: var(--warn); }
   .ws-conn[data-state="offline"] i { background: var(--red); }
-  .ws-banner {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 7px 14px; background: var(--panel-card); border-bottom: 3px solid var(--line);
-    color: var(--ink); font-size: .78rem; line-height: 1.4;
+  .ws-side__foot {
+    flex: 0 0 auto; padding: 8px; border-top: 3px solid var(--line);
+    display: flex; justify-content: center; background: var(--panel-alt);
   }
-  .ws-banner[hidden] { display: none !important; }
-  .ws-banner[data-state="running"] { border-left: 5px solid var(--accent); }
-  .ws-banner[data-state="done"] { border-left: 5px solid var(--accent); }
-  .ws-banner[data-state="failed"], .ws-banner[data-state="offline"] { border-left: 5px solid var(--red); }
-  .ws-banner__text { flex: 1 1 260px; min-width: 0; }
-  .ws-banner__link, .ws-banner__reload { padding: 4px 9px; font-size: .68rem; }
-  .ws-banner__close {
-    width: 24px; height: 24px; padding: 0; border: 0; border-radius: 3px;
-    background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1; cursor: pointer;
+  .ws-notify {
+    position: relative; width: 38px; height: 38px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); background: var(--panel); border: 2px solid var(--line);
+    border-radius: 4px; box-shadow: 2px 2px 0 var(--line); cursor: pointer;
   }
-  .ws-banner__close:hover { background: var(--panel-hover); color: var(--ink); }
-  .ws-banner [hidden] { display: none !important; }
+  .ws-notify:hover, .ws-notify.is-open { background: var(--panel-hover); color: var(--ink); }
+  .ws-notify svg { width: 18px; height: 18px; display: block; }
+  .ws-notify[data-state="running"], .ws-notify[data-state="done"] { color: var(--accent); }
+  .ws-notify[data-state="failed"], .ws-notify[data-state="offline"] { color: var(--red); }
+  .ws-notify__badge {
+    position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--red); border: 2px solid var(--panel);
+  }
+  .ws-notify[data-state="running"] .ws-notify__badge,
+  .ws-notify[data-state="done"] .ws-notify__badge { background: var(--accent); }
+  .ws-notify__badge[hidden] { display: none !important; }
+  .ws-notify-pop {
+    position: fixed; z-index: 2000; width: min(360px, calc(100vw - 24px));
+    max-height: min(60vh, 420px); overflow: auto; padding: 12px 14px;
+    background: var(--panel); color: var(--ink); border: 3px solid var(--line);
+    border-radius: 4px; box-shadow: 5px 5px 0 rgba(0,0,0,.35);
+    font-size: .8rem; line-height: 1.5;
+  }
+  .ws-notify-pop[hidden] { display: none !important; }
+  .ws-notify-pop[data-state="running"], .ws-notify-pop[data-state="done"] { border-left: 5px solid var(--accent); }
+  .ws-notify-pop[data-state="failed"], .ws-notify-pop[data-state="offline"] { border-left: 5px solid var(--red); }
+  .ws-notify-pop__text { padding-right: 22px; overflow-wrap: anywhere; }
+  .ws-notify-pop__close {
+    position: absolute; top: 5px; right: 6px; width: 22px; height: 22px; padding: 0;
+    border: 0; border-radius: 3px; background: transparent; color: var(--muted);
+    font-size: 1.1rem; line-height: 1; cursor: pointer;
+  }
+  .ws-notify-pop__close:hover { background: var(--panel-hover); color: var(--ink); }
+  .ws-notify-pop__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .ws-notify-pop__actions .ws-btn { padding: 4px 9px; font-size: .68rem; }
+  .ws-notify-pop [hidden] { display: none !important; }
   .ws-btn {
     display: inline-flex; align-items: center; gap: 6px;
     font-family: var(--font); font-size: .72rem; letter-spacing: .06em;
@@ -727,8 +751,6 @@
       justify-content: flex-end; gap: 6px;
     }
     .ws-actions .ws-btn { width: 30px; height: 30px; padding: 0; font-size: 15px; }
-    .ws-banner { padding: 8px 10px; }
-    .ws-banner__text { flex-basis: 100%; }
     .ws-actions .ws-btn#ws-open { display: none; }
     .ws-pane-tabs {
       display: flex; gap: 4px; padding: 5px 8px; overflow-x: auto;

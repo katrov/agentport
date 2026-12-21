@@ -623,6 +623,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsUpdate = null;
   let wsUpdateDismissed = "";
   let wsUpdateRetryTimer = null;
+  let wsNotifyOpen = false;
   let wsOnboardingDismissed = false;
   let wsOnboardingBackup = null;
   try {
@@ -741,8 +742,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   function wsRenderBanner() {
-    const banner = document.getElementById("ws-banner");
-    if (!banner) return;
+    const pop = document.getElementById("ws-banner");
+    const icon = document.getElementById("ws-notify");
+    const badge = document.getElementById("ws-notify-badge");
     const textEl = document.getElementById("ws-banner-text");
     const linkEl = document.getElementById("ws-banner-link");
     const actionEl = document.getElementById("ws-banner-reload");
@@ -778,23 +780,71 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         }
       }
     }
-    if (!mode) {
-      banner.hidden = true;
+    const has = !!mode;
+    if (icon) {
+      icon.dataset.state = has ? mode : "idle";
+      icon.setAttribute("aria-expanded", wsNotifyOpen ? "true" : "false");
+      icon.classList.toggle("is-open", wsNotifyOpen);
+    }
+    if (badge) badge.hidden = !has;
+    if (!pop) return;
+    if (!wsNotifyOpen) {
+      pop.hidden = true;
       return;
     }
-    banner.hidden = false;
-    banner.dataset.state = mode;
-    if (textEl) textEl.textContent = message;
+    pop.hidden = false;
+    pop.dataset.state = has ? mode : "idle";
+    if (textEl) textEl.textContent = has ? message : "Нет новых уведомлений";
     if (linkEl) {
-      linkEl.hidden = !showLink;
+      linkEl.hidden = !has || !showLink;
       linkEl.textContent = u.running ? "Ход обновления" : "Подробнее";
     }
     if (actionEl) {
-      actionEl.hidden = !action;
+      actionEl.hidden = !has || !action;
       actionEl.dataset.action = action;
       actionEl.textContent = action === "reload" ? "Перезагрузить" : "Повторить";
     }
     if (closeEl) closeEl.hidden = !showClose;
+    wsPositionNotifyPop();
+  }
+
+  function wsPositionNotifyPop() {
+    const pop = document.getElementById("ws-banner");
+    const icon = document.getElementById("ws-notify");
+    if (!pop || pop.hidden || !icon) return;
+    const rect = icon.getBoundingClientRect();
+    const side = document.getElementById("ws-side");
+    const sideRect = side ? side.getBoundingClientRect() : null;
+    const width = Math.min(360, window.innerWidth - 24);
+    pop.style.width = width + "px";
+    const height = pop.offsetHeight;
+    let left = Math.max(sideRect && sideRect.right > 0 ? sideRect.right : rect.right, rect.right) + 12;
+    if (left + width > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - width - 12);
+    }
+    let top = rect.bottom - height;
+    if (top < 12) top = 12;
+    if (top + height > window.innerHeight - 12) {
+      top = Math.max(12, window.innerHeight - height - 12);
+    }
+    pop.style.left = left + "px";
+    pop.style.top = top + "px";
+  }
+
+  function wsSetNotifyOpen(open) {
+    wsNotifyOpen = !!open;
+    const icon = document.getElementById("ws-notify");
+    const pop = document.getElementById("ws-banner");
+    if (icon) {
+      icon.setAttribute("aria-expanded", wsNotifyOpen ? "true" : "false");
+      icon.classList.toggle("is-open", wsNotifyOpen);
+    }
+    wsRenderBanner();
+    if (wsNotifyOpen) {
+      if (pop) pop.focus({preventScroll: true});
+    } else if (pop && document.activeElement === pop && icon) {
+      icon.focus({preventScroll: true});
+    }
   }
 
   function wsRenderUpdate(data) {
@@ -2420,28 +2470,53 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsLoadOnboardingBackup();
     }
   });
+  const notifyIcon = document.getElementById("ws-notify");
+  if (notifyIcon) {
+    notifyIcon.addEventListener("click", (event) => {
+      event.stopPropagation();
+      wsSetNotifyOpen(!wsNotifyOpen);
+    });
+  }
   const bannerAction = document.getElementById("ws-banner-reload");
   if (bannerAction) {
     bannerAction.addEventListener("click", () => {
       const action = bannerAction.dataset.action || "";
       if (action === "retry") {
+        wsSetNotifyOpen(false);
         refreshSessions();
         return;
       }
       if (action === "reload") {
+        wsSetNotifyOpen(false);
         if (window.top && window.top !== window) window.top.location.reload();
         else window.location.reload();
       }
     });
   }
+  const bannerLink = document.getElementById("ws-banner-link");
+  if (bannerLink) {
+    bannerLink.addEventListener("click", () => wsSetNotifyOpen(false));
+  }
   const bannerClose = document.getElementById("ws-banner-close");
   if (bannerClose) {
     bannerClose.addEventListener("click", () => {
-      wsUpdateDismissed = wsUpdateKey(wsUpdate);
-      try { localStorage.setItem("agentport:update-banner-dismissed", wsUpdateDismissed); } catch (e) { /* ignore */ }
-      wsRenderBanner();
+      const u = wsUpdate || {};
+      if (u.state === "done" || u.state === "failed" || u.state === "stopped") {
+        wsUpdateDismissed = wsUpdateKey(u);
+        try { localStorage.setItem("agentport:update-banner-dismissed", wsUpdateDismissed); } catch (e) { /* ignore */ }
+      }
+      wsSetNotifyOpen(false);
     });
   }
+  document.addEventListener("pointerdown", (event) => {
+    if (!wsNotifyOpen) return;
+    if (event.target.closest && (event.target.closest("#ws-banner") || event.target.closest("#ws-notify"))) return;
+    wsSetNotifyOpen(false);
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && wsNotifyOpen) wsSetNotifyOpen(false);
+  });
+  window.addEventListener("resize", () => { if (wsNotifyOpen) wsPositionNotifyPop(); });
   const onboardingClose = document.getElementById("ws-onboarding-close");
   if (onboardingClose) {
     onboardingClose.addEventListener("click", () => {

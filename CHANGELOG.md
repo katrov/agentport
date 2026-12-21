@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Workspace: строка уведомления заменена на компактную иконку внизу сайдбара;
+  по клику открывается попап с текстом уведомления и действиями, состояние
+  показывается точкой-бейджем на иконке.
 - Агентский интерфейс: добавлен `/api/agent/*` (`open`, `notify`, `ui`,
   `capabilities`), CLI `agentport` с командами `open`, `browser tabs`,
   `screenshot`, `notify`, `panel open|focus`, `page`, `project open`, `upload`,

@@ -750,5 +750,7 @@ window.AGENTPORT_I18N_EN = {
 "Готово. Перезагрузите страницу, чтобы открыть новую версию портала.": "Done. Reload the page to open the new portal version.",
 "Перезагрузить страницу": "Reload page",
 "версия и commit": "version and commit",
+"Уведомление": "Notification",
+"Нет новых уведомлений": "No new notifications",
 "Русский": "Russian"
 };

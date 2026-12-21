@@ -33,8 +33,9 @@ make doctor
   panel URL in `localStorage`; check `agentport:ws-panes` and refresh the page.
 - **Back after refreshing a panel** — it should return to Management or the previous
   internal page; if not, verify `portal/ui.js` and refresh/redeploy the portal static files.
-- **"Connection to the server lost" banner or "Waiting for the server…" placeholder** —
+- **"Connection to the server lost" notification or "Waiting for the server…" placeholder** —
   Caddy/power is probably restarting; the workspace reconnects and reloads tools when
-  ready. Check `docker compose ps` and `docker compose logs --tail=40 caddy power`.
-- **Update banner stays after completion** — reload the portal; the banner can also be
-  dismissed with ×. If the update actually failed, open `/update.html` and inspect the log.
+  ready. The notification is behind the bell icon at the bottom of the sidebar. Check `docker compose ps` and `docker compose logs --tail=40 caddy power`.
+- **Update notification stays after completion** — reload the portal; the notification
+  can also be dismissed with × in the sidebar popup. If the update actually failed, open
+  `/update.html` and inspect the log.
