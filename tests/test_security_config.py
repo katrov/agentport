@@ -77,6 +77,11 @@ class SecurityConfigTest(unittest.TestCase):
                 continue
             self.assertIn("@sha256:", line, line)
 
+    def test_code_memory_limit_is_configurable(self):
+        self.assertIn('mem_limit: "${CODE_MEM:-2g}"', self.service("code"))
+        template = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("CODE_MEM=2g", template)
+
     def test_files_ui_opens_files_in_same_pane(self):
         block = self.service("files")
         self.assertIn('--assets", "/opt/dufs-assets', block)

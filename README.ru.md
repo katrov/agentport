@@ -910,6 +910,7 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `AGENTPORT_REPO_PATH` | путь к репозиторию на хосте (для `/api/env`, вычисляется) |
 | `SSH_PORT` | порт SSH (Remote SSH) |
 | `SHELL_MEM`, `SHELL_CPUS` | RAM/CPU контейнера shell (по умолчанию 6g / 4) |
+| `CODE_MEM` | RAM контейнера VS Code (по умолчанию 2g) |
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
 | `DESKTOP_WIDTH`, `DESKTOP_HEIGHT` | разрешение рабочего стола (1280 / 800) |
 | `DESKTOP_LANG` | язык рабочего стола: `ru_RU.UTF-8` или `en_US.UTF-8` |

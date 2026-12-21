@@ -888,6 +888,7 @@ The default list includes Playwright and its MCP server; an existing
 | `AGENTPORT_REPO_PATH` | path to the repository on the host (for `/api/env`, calculated) |
 | `SSH_PORT` | SSH port (Remote SSH) |
 | `SHELL_MEM`, `SHELL_CPUS` | Shell container RAM/CPU (default 6g/4) |
+| `CODE_MEM` | VS Code container RAM (default 2g) |
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | Desktop RAM/CPU (5g/2) |
 | `DESKTOP_WIDTH`, `DESKTOP_HEIGHT` | desktop resolution (1280 / 800) |
 | `DESKTOP_LANG` | desktop language: `ru_RU.UTF-8` or `en_US.UTF-8` |
