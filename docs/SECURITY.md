@@ -60,9 +60,9 @@
 - **API requests**: mutating endpoints require `X-Agentport: 1` and, when the browser
   sends `Origin`/`Sec-Fetch-Site`, verify same-origin. The check is applied to all
   APIs (`power`, `sessions`, `agent`, `git`, `projects`).
-- **SSH**: the key lives in volume `agenthome` and is shared with all agent containers
-  and applications (`shell`, `dsh`, `hermes`, VS Code, GUI, browser) through the shared
-  `sshkeys` volume; `ssh/authorized_keys` is not committed.
+- **SSH**: the key lives in volume `agenthome` and is shared with root-run containers
+  (`shell`, `dsh`, `hermes`, VS Code). GUI and browser run as uid 1000 and read a copy
+  from the shared `sshkeys` volume; `ssh/authorized_keys` is not committed.
 - **API limits**: request bodies are limited at Caddy (1 GB); agent JSON is capped
   at 64 KB; env apply writes `600`.
 - **Backups**: `umask 077`, directories `700`, archives `600`; `.env` is inside the

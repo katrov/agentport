@@ -30,6 +30,18 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertNotIn("./authelia:${AGENTPORT_REPO_PATH:-/opt/agentport}/authelia:ro", block)
         self.assertNotIn("./portal:${AGENTPORT_REPO_PATH:-/opt/agentport}/portal:ro", block)
 
+    def test_root_agents_use_own_root_ssh_copy(self):
+        # sshkeys принадлежит uid 1000; root-сервисы с agenthome:/root должны
+        # видеть root-owned ~/.ssh, иначе ssh падает с Bad owner/permissions.
+        for name in ("code", "dsh", "hermes"):
+            block = self.service(name)
+            self.assertIn("agenthome:/root", block, name)
+            self.assertNotIn("sshkeys:/root/.ssh", block, name)
+            self.assertIn("shell:\n        condition: service_healthy", block, name)
+        self.assertIn("sshkeys:/opt/agentport-ssh", self.service("shell"))
+        for name in ("desktop", "browser"):
+            self.assertIn("sshkeys:/config/.ssh", self.service(name), name)
+
     def test_audit_volume_and_healthchecks(self):
         self.assertIn("auditlog:/var/log/agentport", self.compose)
         self.assertIn("AGENTPORT_AUDIT_LOG: /var/log/agentport/audit.log", self.compose)

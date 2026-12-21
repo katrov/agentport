@@ -81,8 +81,9 @@ if [ -f /opt/ssh/authorized_keys ]; then
 fi
 
 # ---- общий SSH-клиентский ключ: shell, VS Code, GUI ----
-# Ключ выпускается в /root/.ssh контейнера shell. Ту же пару монтируем
-# в ~/.ssh code/desktop, чтобы git/ssh работал и там (uid/gid 1000).
+# Ключ и config выпускаются в /root/.ssh контейнера shell (agenthome);
+# code/dsh/hermes разделяют этот HOME и видят root-owned копию. Для
+# приложений с uid/gid 1000 (desktop/browser) копируем пару в sshkeys.
 setup_shared_ssh() {
   _uid="${SSH_SHARED_UID:-1000}"
   _gid="${SSH_SHARED_GID:-1000}"

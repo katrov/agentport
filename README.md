@@ -1149,8 +1149,9 @@ Separate screen `/git.html`:
 
 - releases the ed25519 key to `~/.ssh` (agenthome) and shows the public one for copying;
 - the same key is available in `~/.ssh` of all agent containers and applications
-  (`shell`, `dsh`, `hermes`, VS Code, GUI, browser) via shared volume `sshkeys`,
-  and for `github.com`/`gitlab.com` `StrictHostKeyChecking=accept-new` is enabled in advance;
+  (`shell`, `dsh`, `hermes`, VS Code share `agenthome`; GUI and browser receive the
+  uid 1000 copy via volume `sshkeys`), and for `github.com`/`gitlab.com`
+  `StrictHostKeyChecking=accept-new` is enabled in advance;
 - GitHub: device-code (`gh auth login --web`) or Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 does not support device-code), scopes `api`, `write_repository`.
 

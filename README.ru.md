@@ -1174,8 +1174,9 @@ Cursor Agent — это **Cursor CLI** (пакет `agent-cli-runtime`, кома
 
 - выпускает ed25519-ключ в `~/.ssh` (agenthome) и показывает публичный для копирования;
 - тот же ключ доступен в `~/.ssh` всех агентских контейнеров и приложений
-  (`shell`, `dsh`, `hermes`, VS Code, GUI, браузер) через общий том `sshkeys`,
-  а для `github.com`/`gitlab.com` заранее включён `StrictHostKeyChecking=accept-new`;
+  (`shell`, `dsh`, `hermes`, VS Code делят `agenthome`; GUI и браузер получают
+  копию от uid 1000 через том `sshkeys`), а для `github.com`/`gitlab.com`
+  заранее включён `StrictHostKeyChecking=accept-new`;
 - GitHub: device-code (`gh auth login --web`) или Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
 

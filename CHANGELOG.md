@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- SSH: root-сервисы (VS Code, DSH, Hermes) больше не монтируют uid-1000-том
+  `sshkeys` поверх `/root/.ssh`; они используют общий `agenthome` с
+  root-owned ключом и config, поэтому `git`/`ssh` в VS Code больше не падает
+  с «Bad owner or permissions on /root/.ssh/config». GUI и браузер по-прежнему
+  получают копию через `sshkeys`.
 - Workspace: исправлена проверка готовности shell. `/api/power/status` теперь
   отдаёт `shell` в списке сервисов, а старые снимки без ключа shell больше не
   считаются выключенным shell, поэтому вкладка «Чистый shell» снова открывает
