@@ -74,16 +74,25 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/";
+  const raw = (event.notification.data && event.notification.data.url) || "/";
+  const url = typeof raw === "string" && raw.charAt(0) === "/" && !raw.startsWith("//") ? raw : "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const client of list) {
-        if (client.url.includes(self.location.origin) && "focus" in client) {
-          client.navigate(url);
+        let pathname = "";
+        try { pathname = new URL(client.url).pathname; } catch (e) { continue; }
+        if (client.url.startsWith(self.location.origin) &&
+            (pathname === "/" || pathname === "/index.html") && "focus" in client) {
+          // Не уводим весь портал на внутреннюю страницу: открываем её
+          // в панели workspace, чтобы сайдбар остался на месте.
+          if (url !== "/") client.postMessage({ type: "agentport:open-url", url });
           return client.focus();
         }
       }
-      if (self.clients.openWindow) return self.clients.openWindow(url);
+      // Если портал закрыт, открываем приложение с сайдбаром и параметром open;
+      // workspace откроет целевую страницу в панели.
+      const target = url === "/" ? "/" : "/?open=" + encodeURIComponent(url);
+      if (self.clients.openWindow) return self.clients.openWindow(target);
     })
   );
 });

@@ -369,7 +369,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (typeof wsToast === "function") wsToast(msg);
       if ("Notification" in window && Notification.permission === "granted") {
         try {
-          new Notification("agentport", { body: msg, tag: "agentport-" + name, icon: "/icon-192.png" });
+          const note = new Notification("agentport", { body: msg, tag: "agentport-" + name, icon: "/icon-192.png" });
+          note.onclick = () => { window.focus(); note.close(); };
         } catch (e) { /* ignore */ }
       }
     });
@@ -762,6 +763,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const icon = document.getElementById("ws-notify");
     const badge = document.getElementById("ws-notify-badge");
     const textEl = document.getElementById("ws-banner-text");
+    const actionsEl = document.getElementById("ws-banner-actions");
     const linkEl = document.getElementById("ws-banner-link");
     const actionEl = document.getElementById("ws-banner-reload");
     const closeEl = document.getElementById("ws-banner-close");
@@ -810,6 +812,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     }
     pop.hidden = false;
     pop.dataset.state = has ? mode : "idle";
+    pop.dataset.close = showClose ? "1" : "0";
+    if (actionsEl) actionsEl.hidden = !has || (!showLink && !action);
     if (textEl) textEl.textContent = has ? message : "Нет новых уведомлений";
     if (linkEl) {
       linkEl.hidden = !has || !showLink;
@@ -1463,7 +1467,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsPanes[idx] = { key, toolKey, tool, session: sess, project: proj, page: safePage };
     } else {
       wsPanes[idx].project = proj;
-      if (safePage) wsPanes[idx].page = safePage;
+      if (safePage) {
+        const pageChanged = wsPanes[idx].page !== safePage;
+        wsPanes[idx].page = safePage;
+        const frame = wsPaneEls[idx] && wsPaneEls[idx].iframe;
+        if (pageChanged && frame) frame.src = safePage;
+      }
     }
     wsActivePane = idx;
     wsActive = tool;
@@ -1501,6 +1510,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsOpenTool(toolKey, null, null, path);
   }
 
+  function wsOpenNotificationTarget(url) {
+    if (typeof url !== "string" || url === "/" || url.charAt(0) !== "/" || url.startsWith("//")) return;
+    if (url.startsWith("/?")) return;
+    wsOpenPage(url);
+  }
+
   function wsHandleAgentUI(data) {
     if (!data || typeof data !== "object" || typeof data.action !== "string") return;
     if (data.action === "open") {
@@ -1535,11 +1550,16 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (typeof wsToast === "function") wsToast(title + ": " + data.body);
     if ("Notification" in window && Notification.permission === "granted") {
       try {
-        new Notification(title, {
+        const note = new Notification(title, {
           body: data.body,
           tag: data.tag || "agentport-agent",
           icon: "/icon-192.png",
         });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+          wsOpenNotificationTarget(data.url);
+        };
       } catch (e) { /* ignore */ }
     }
   }
@@ -2511,6 +2531,15 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   if (bootParams.get("app") && wsTools.has(bootParams.get("app"))) {
     wsOpenTool(bootParams.get("app"));
   }
+  const bootOpen = bootParams.get("open");
+  if (bootOpen && bootOpen.charAt(0) === "/" && !bootOpen.startsWith("//")) {
+    wsOpenNotificationTarget(bootOpen);
+    try {
+      const clean = new URL(location.href);
+      clean.searchParams.delete("open");
+      history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+    } catch (e) { /* ignore */ }
+  }
 
   wsSetConn("connecting");
   wsLoadUpdateStatus();
@@ -2557,7 +2586,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
   const bannerLink = document.getElementById("ws-banner-link");
   if (bannerLink) {
-    bannerLink.addEventListener("click", () => wsSetNotifyOpen(false));
+    bannerLink.addEventListener("click", (event) => {
+      event.preventDefault();
+      wsSetNotifyOpen(false);
+      wsOpenPage("/update.html");
+    });
   }
   const bannerClose = document.getElementById("ws-banner-close");
   if (bannerClose) {
@@ -2603,4 +2636,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || data.type !== "agentport:open-url" || typeof data.url !== "string") return;
+      wsOpenNotificationTarget(data.url);
+    });
   }
