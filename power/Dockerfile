@@ -6,8 +6,8 @@ ENV PYTHONUNBUFFERED=1
 
 RUN apk add --no-cache python3 ca-certificates curl bash openssl jq git
 
-ARG DOCKER_VERSION=27.5.1
-ARG COMPOSE_VERSION=2.32.4
+ARG DOCKER_VERSION=29.10.2
+ARG COMPOSE_VERSION=5.8.1
 ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/agentport \
     set -eux; \

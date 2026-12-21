@@ -879,7 +879,7 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 `git pull` больше не конфликтует с выбранным набором агентов.
 
 Глобальные npm-пакеты перечисляются в том же файле, например
-`npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15 playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16`.
+`npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.16 playwright@1.66.1 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16`.
 В списке по умолчанию есть Playwright и его MCP-сервер; существующий
 `tools.conf` автоматически не мигрирует, поэтому добавь недостающие пакеты в
 `npm_packages` и пересобери образ shell, чтобы включить их.

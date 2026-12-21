@@ -68,15 +68,19 @@ class SecurityConfigTest(unittest.TestCase):
     def test_supply_chain_pins(self):
         agents = (ROOT / "scripts" / "install-agents.sh").read_text(encoding="utf-8")
         for spec in (
-            "@anthropic-ai/claude-code@2.1.352",
-            "@openai/codex@0.178.0",
-            "@qwen-code/qwen-code@0.30.6",
-            "@deepseek-ai/dsh@0.3.0-rc.3",
+            "@anthropic-ai/claude-code@2.1.353",
+            "@openai/codex@0.179.0",
+            "@qwen-code/qwen-code@0.30.9",
+            "@deepseek-ai/dsh@0.3.0-rc.4",
             "@moonshot-ai/kimi-code@2.10.1",
             "opencode-ai@1.19.6",
         ):
             self.assertIn(spec, agents)
+        self.assertIn('OMP_VERSION="${OMP_VERSION:-v19.8.6}"', agents)
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("ARG OPENVSCODE_VERSION=1.109.5", dockerfile)
+        self.assertIn("ARG GH_VERSION=2.108.0", dockerfile)
+        self.assertIn("ARG GLAB_VERSION=1.140.0", dockerfile)
         self.assertIn("web-push@4.0.0", dockerfile)
         self.assertIn("YQ_VERSION=v4.55.1", dockerfile)
         self.assertIn("YQ_SHA256_AMD64=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9", dockerfile)
@@ -85,6 +89,8 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("--branch v4.0.0", dockerfile)
         self.assertIn("--branch v3.1.0", dockerfile)
         self.assertTrue((ROOT / "tests" / "e2e" / "package-lock.json").is_file())
+        e2e_package = (ROOT / "tests" / "e2e" / "package.json").read_text(encoding="utf-8")
+        self.assertIn('"@playwright/test": "^1.66.1"', e2e_package)
         e2e = (ROOT / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
         self.assertIn("npm ci", e2e)
         checks = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
@@ -96,15 +102,27 @@ class SecurityConfigTest(unittest.TestCase):
             self.assertIn(f"package-ecosystem: {ecosystem}", dependabot)
         update = (ROOT / "update.sh").read_text(encoding="utf-8")
         self.assertIn("FORCE_RECREATE=(power ", update)
+        power = (ROOT / "power" / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("ARG DOCKER_VERSION=29.10.2", power)
+        self.assertIn("ARG COMPOSE_VERSION=5.8.1", power)
+
+    def test_image_workflow_pins_qemu_and_does_not_fail_fast(self):
+        workflow = (ROOT / ".github" / "workflows" / "images.yml").read_text(encoding="utf-8")
+        self.assertIn("image: tonistiigi/binfmt:qemu-v9.2.2@sha256:"
+                      "1b804311fe87047a4c96d38b4b3ef6f62fca8cd125265917a9e3dc3c996c39e6",
+                      workflow)
+        self.assertIn("fail-fast: false", workflow)
+        self.assertIn("concurrency:", workflow)
 
     def test_playwright_is_global_and_uses_shared_browser(self):
         template = (ROOT / "tools.conf.example").read_text(encoding="utf-8")
-        self.assertIn("playwright@1.66.0", template)
+        self.assertIn("playwright@1.66.1", template)
+        self.assertIn("@alibaba-group/open-code-review@1.14.16", template)
         self.assertIn("@playwright/mcp@0.0.88", template)
         self.assertIn("typescript@7.1.2", template)
         self.assertIn("tsx@4.23.16", template)
         wizard = (ROOT / "scripts" / "setup-wizard.sh").read_text(encoding="utf-8")
-        self.assertIn("playwright@1.66.0", wizard)
+        self.assertIn("playwright@1.66.1", wizard)
         self.assertIn("@playwright/mcp@0.0.88", wizard)
         self.assertIn("typescript@7.1.2", wizard)
         self.assertIn("tsx@4.23.16", wizard)

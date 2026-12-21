@@ -41,8 +41,10 @@ jobs:
         image:
           - caddy:2.11.9
           - authelia/authelia:4.39.28
-          - nginx:1.31.10-alpine3.24
+          - nginx:1.31.11-alpine3.24
           - sigoden/dufs:v0.47.0
+          # The upstream Docker image currently lags the GitHub release; the
+          # shell image uses the 1.109.5 tarball and is scanned in trivy-built.
           - gitpod/openvscode-server:1.105.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

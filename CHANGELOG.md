@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Образы: QEMU binfmt в CI закреплён на `qemu-v9.2.2` — QEMU 10.2.1 даёт
+  `SIGILL` при `npm install` под arm64; в матрице образов включены
+  `fail-fast: false` и отмена устаревших запусков (`concurrency`).
+- Версии: Claude Code 2.1.353, Codex 0.179.0, Qwen 0.30.9, DeepSeek Harness
+  0.3.0-rc.4, oh-my-pi v19.8.6, Playwright 1.66.1, open-code-review 1.14.16,
+  OpenVSCode Server 1.109.5, GitHub CLI 2.108.0, GitLab CLI 1.140.0,
+  Docker CLI 29.10.2, Docker Compose 5.8.1.
 - Workspace: строка уведомления заменена на компактную иконку внизу сайдбара;
   по клику открывается попап с текстом уведомления и действиями, состояние
   показывается точкой-бейджем на иконке.
@@ -31,7 +38,7 @@
   health, при потере API-соединения и ошибках SSE показывается заглушка
   «Ожидание связи с сервером…»; после восстановления iframe пересоздаётся.
 - Браузер: Playwright ставится глобально по умолчанию (`npm_packages` в
-  `tools.conf` и мастер установки), версия закреплена (`playwright@1.66.0`).
+  `tools.conf` и мастер установки), версия закреплена (`playwright@1.66.1`).
   Собственные браузеры Playwright не скачиваются
   (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`); он подключается к общему Chromium по
   CDP через `connectOverCDP(BROWSER_CDP_URL)`. Глобальные npm-модули доступны

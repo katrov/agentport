@@ -46,7 +46,7 @@ RUN case "$TARGETARCH" in \
 
 # OpenVSCode Server — VS Code работает в том же образе, что и агенты:
 # общий HOME с логинами CLI, общий /workspace и общий network namespace.
-ARG OPENVSCODE_VERSION=1.105.1
+ARG OPENVSCODE_VERSION=1.109.5
 RUN --mount=type=cache,target=/root/.cache/agentport \
     set -eux; \
     case "${TARGETARCH:-amd64}" in \
@@ -101,7 +101,7 @@ RUN --mount=type=cache,target=/root/.cache/agentport \
     test -f /usr/share/blesh/ble.sh
 
 # GitHub CLI — версия закреплена, скачивание кешируется
-ARG GH_VERSION=2.63.2
+ARG GH_VERSION=2.108.0
 RUN --mount=type=cache,target=/root/.cache/agentport \
     set -eux; \
     case "${TARGETARCH:-amd64}" in arm64) A=arm64 ;; *) A=amd64 ;; esac; \
@@ -115,7 +115,7 @@ RUN --mount=type=cache,target=/root/.cache/agentport \
     rm -rf "/tmp/gh_${GH_VERSION}_linux_${A}"
 
 # GitLab CLI — версия закреплена, скачивание кешируется
-ARG GLAB_VERSION=1.53.0
+ARG GLAB_VERSION=1.140.0
 RUN --mount=type=cache,target=/root/.cache/agentport \
     set -eux; \
     case "${TARGETARCH:-amd64}" in arm64) A=arm64 ;; *) A=amd64 ;; esac; \

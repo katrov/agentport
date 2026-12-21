@@ -859,7 +859,7 @@ which are not in the image.
 `git pull` no longer conflicts with the selected agent set.
 
 Global npm packages are listed in the same file, for example
-`npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15 playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16`.
+`npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.16 playwright@1.66.1 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16`.
 The default list includes Playwright and its MCP server; an existing
 `tools.conf` is not migrated automatically, so add the missing packages to
 `npm_packages` and rebuild the shell image to enable them.

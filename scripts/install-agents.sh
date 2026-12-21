@@ -5,7 +5,7 @@ set -eu
 
 CONF="${1:-/opt/agentport/tools.conf}"
 ARCH="${TARGETARCH:-amd64}"
-OMP_VERSION="${OMP_VERSION:-v19.4.7}"
+OMP_VERSION="${OMP_VERSION:-v19.8.6}"
 
 get() {
   v="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([01]\)[[:space:]]*$/\1/p" "$CONF" 2>/dev/null | tail -1)"
@@ -26,10 +26,10 @@ add_npm() {
 
 # Версии закреплены: сборка образа должна быть воспроизводимой, а обновление
 # агентов — отдельным осознанным изменением, а не случайным latest при pull.
-add_npm claude "@anthropic-ai/claude-code@2.1.352"
-add_npm codex "@openai/codex@0.178.0"
-add_npm qwen "@qwen-code/qwen-code@0.30.6"
-add_npm dsh "@deepseek-ai/dsh@0.3.0-rc.3"
+add_npm claude "@anthropic-ai/claude-code@2.1.353"
+add_npm codex "@openai/codex@0.179.0"
+add_npm qwen "@qwen-code/qwen-code@0.30.9"
+add_npm dsh "@deepseek-ai/dsh@0.3.0-rc.4"
 add_npm kimi "@moonshot-ai/kimi-code@2.10.1"
 add_npm opencode "opencode-ai@1.19.6"
 
