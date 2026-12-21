@@ -93,6 +93,7 @@ let $emptyFolder;
  * @type Element
  */
 let $editor;
+let $closeFile;
 /**
  * @type Element
  */
@@ -106,9 +107,14 @@ let $logoutBtn;
  */
 let $userName;
 
+let editorOriginal = null;
+let allowLeave = false;
+
 // manage unload event to prevent leaving with uploads in progress
 const beforeUnloadHandler = (event) => {
-  if (Uploader.queues.length > 0 || Uploader.runnings > 0) {
+  const dirty = DATA && DATA.kind === "Edit" && editorOriginal !== null && $editor
+    && !allowLeave && $editor.value !== editorOriginal;
+  if (Uploader.queues.length > 0 || Uploader.runnings > 0 || dirty) {
     event.preventDefault();
     event.returnValue = '';
     return ''; // for some browsers
@@ -136,11 +142,20 @@ async function ready() {
   $uploadersTable = document.querySelector(".uploaders-table");
   $emptyFolder = document.querySelector(".empty-folder");
   $editor = document.querySelector(".editor");
+  $closeFile = document.querySelector(".close-file");
   $loginBtn = document.querySelector(".login-btn");
   $logoutBtn = document.querySelector(".logout-btn");
   $userName = document.querySelector(".user-name");
 
   window.addEventListener('beforeunload', beforeUnloadHandler);
+  if ($closeFile) {
+    $closeFile.addEventListener("click", closeFileView);
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !DATA || DATA.kind === "Index") return;
+    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+    closeFileView();
+  });
 
   addBreadcrumb(DATA.href, DATA.uri_prefix);
 
@@ -524,8 +539,10 @@ function addPath(file, index) {
   let actionEdit = "";
   let actionView = "";
   let isDir = file.path_type.endsWith("Dir");
+  let nameHref = url;
   if (isDir) {
     url += "/";
+    nameHref = url;
     if (DATA.allow_archive) {
       actionDownload = `
       <div class="action-btn">
@@ -533,6 +550,9 @@ function addPath(file, index) {
       </div>`;
     }
   } else {
+    // Имя файла открывает встроенный просмотр, а не «сырой» ответ dufs:
+    // иначе в iframe нет ни шапки, ни кнопки закрытия.
+    nameHref = url + "?view";
     actionDownload = `
     <div class="action-btn" >
       <a class="dlwt" href="${url}" title="Download file" download>${ICONS.download}</a>
@@ -568,7 +588,7 @@ function addPath(file, index) {
     ${getPathSvg(file.path_type)}
   </td>
   <td class="path cell-name">
-    <a href="${url}">${encodedName}</a>
+    <a href="${nameHref}">${encodedName}</a>
   </td>
   <td class="cell-mtime">${formatMtime(file.mtime)}</td>
   <td class="cell-size">${sizeDisplay}</td>
@@ -689,8 +709,18 @@ function setupNewFile() {
   });
 }
 
+function closeFileView() {
+  if (!DATA || DATA.kind === "Index") return;
+  const dirty = DATA.kind === "Edit" && editorOriginal !== null && $editor
+    && $editor.value !== editorOriginal;
+  if (dirty && !window.confirm("Закрыть файл без сохранения?")) return;
+  allowLeave = true;
+  location.href = new URL(".", baseUrl()).href;
+}
+
 async function setupEditorPage() {
   const url = baseUrl();
+  if ($closeFile) $closeFile.classList.remove("hidden");
 
   const $download = document.querySelector(".download");
   $download.classList.remove("hidden");
@@ -751,6 +781,9 @@ async function setupEditorPage() {
       const dataView = new DataView(bytes);
       const decoder = new TextDecoder(encoding);
       $editor.value = decoder.decode(dataView);
+    }
+    if (DATA.kind === "Edit") {
+      editorOriginal = $editor.value;
     }
   } catch (err) {
     alert(`Failed to get file, ${err.message}`);
@@ -847,10 +880,13 @@ async function doMovePath(fileUrl) {
  */
 async function saveChange() {
   try {
-    await fetch(baseUrl(), {
+    const res = await fetch(baseUrl(), {
       method: "PUT",
       body: $editor.value,
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    editorOriginal = $editor.value;
+    allowLeave = true;
     location.reload();
   } catch (err) {
     alert(`Failed to save file, ${err.message}`);

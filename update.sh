@@ -69,15 +69,17 @@ else
   docker compose "${PROFILE_ARGS[@]}" up -d --remove-orphans
 fi
 
-# bind-mount конфиги и ro-маунты кода power не подхватываются без пересоздания.
-FORCE_RECREATE=(power caddy auth-proxy cli-proxy authelia)
+# bind-mount конфиги и ro-маунты кода не подхватываются без пересоздания.
+# files читает index.html dufs при старте, поэтому его assets тоже требуют
+# пересоздания контейнера; helper перечитывает свой Python-код только при старте.
+FORCE_RECREATE=(power caddy auth-proxy cli-proxy authelia files git-auth-helper)
 if [ "$GUI" = 1 ]; then
   FORCE_RECREATE+=(browser-cdp)
 fi
 if [ "$GUI" = 1 ]; then
-  echo "Перезапускаю power, Caddy, auth-proxy, cli-proxy, Authelia и CDP-мост браузера..."
+  echo "Перезапускаю power, Caddy, auth-proxy, cli-proxy, Authelia, files, git-auth-helper и CDP-мост браузера..."
 else
-  echo "Перезапускаю power, Caddy, auth-proxy, cli-proxy и Authelia..."
+  echo "Перезапускаю power, Caddy, auth-proxy, cli-proxy, Authelia, files и git-auth-helper..."
 fi
 docker compose "${PROFILE_ARGS[@]}" up -d --force-recreate --no-deps "${FORCE_RECREATE[@]}"
 

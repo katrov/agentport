@@ -269,6 +269,34 @@ svg {
   user-select: none;
 }
 
+.close-file {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.close-file:hover,
+.close-file:focus-visible {
+  background: var(--bg-hover);
+  border-color: var(--text-accent);
+  outline: none;
+}
+
+.close-file__x {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
 .logout-btn {
   cursor: pointer;
   display: flex;
