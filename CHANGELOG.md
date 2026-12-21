@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Агентский интерфейс: добавлен `/api/agent/*` (`open`, `notify`, `ui`,
+  `capabilities`), CLI `agentport` с командами `open`, `browser tabs`,
+  `screenshot`, `notify`, `panel open|focus`, `page`, `project open`, `upload`,
+  `capabilities` и `skill`; общий skill для Claude Code, Codex, OpenCode
+  и DeepSeek Harness устанавливается как `agentport` из
+  `/etc/agentport/skills/agentport`. Уведомления приходят по SSE и Web Push;
+  открытие URL и скриншоты работают с общим Chromium без Playwright. Открытие
+  панелей, страниц и проектов доставляется в уже открытый workspace, фокус
+  проекта подсвечивается на странице «Проекты».
 - Workspace: переключение раскладки 1/2/3/4 больше не пересоздаёт панели и не
   перезагружает iframe открытых инструментов; при уменьшении сетки занятые
   панели переносятся логически, сохраняя загруженный инструмент.
@@ -18,6 +27,18 @@
   показывает белый iframe: для CLI учитывается готовность shell, для сервисов —
   health, при потере API-соединения и ошибках SSE показывается заглушка
   «Ожидание связи с сервером…»; после восстановления iframe пересоздаётся.
+- Браузер: Playwright ставится глобально по умолчанию (`npm_packages` в
+  `tools.conf` и мастер установки), версия закреплена (`playwright@1.66.0`).
+  Собственные браузеры Playwright не скачиваются
+  (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`); он подключается к общему Chromium по
+  CDP через `connectOverCDP(BROWSER_CDP_URL)`. Глобальные npm-модули доступны
+  скриптам через `NODE_PATH`, инструкция для агентов добавлена в
+  `/workspace/AGENTS.md`.
+- Инструменты: в глобальный npm-набор добавлены `@playwright/mcp@0.0.88`
+  (`playwright-mcp` уже настроен на общий браузер через
+  `PLAYWRIGHT_MCP_CDP_ENDPOINT`), `typescript@7.1.2` и `tsx@4.23.16`; в образ
+  добавлен `yq` v4.55.1 с проверкой SHA256 для amd64/arm64. Список обновлён в
+  `tools.conf.example` и мастере установки.
 - Документация: основной README теперь на английском (`README.md`), русская
   версия — `README.ru.md`; переключатель языков в README, SECURITY,
   CONTRIBUTING, CODE_OF_CONDUCT и docs/*, включая `docs/index.html`. По ревью

@@ -388,6 +388,9 @@ services:
       - ./agent-launcher:/usr/local/bin/agent-launcher:ro
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
+      - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
+      - ./shell/skills:/etc/agentport/skills:ro
       - ./ssh:/opt/ssh:ro
       - tmuxrun:/run/agentport-tmux
   desktop:
@@ -574,6 +577,9 @@ services:
       - workspace:/workspace
       - ./hermes-web:/opt/hermes-web:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
+      - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
+      - ./shell/skills:/etc/agentport/skills:ro
       - ./tmux.conf:/etc/tmux.conf:ro
       - tmuxrun:/run/agentport-tmux
   code:
@@ -623,6 +629,9 @@ services:
       - sshkeys:/root/.ssh
       - ./tmux.conf:/etc/tmux.conf:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
+      - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
+      - ./shell/skills:/etc/agentport/skills:ro
       - tmuxrun:/run/agentport-tmux
     security_opt:
       - no-new-privileges:true
@@ -668,6 +677,9 @@ services:
       - workspace:/workspace
       - ./dsh:/opt/dsh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
+      - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
+      - ./shell/skills:/etc/agentport/skills:ro
       - ./tmux.conf:/etc/tmux.conf:ro
       - tmuxrun:/run/agentport-tmux
 volumes:

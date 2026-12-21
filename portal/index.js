@@ -427,6 +427,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     ["hello", "status", "kill", "start", "restore", "type"].forEach(function (kind) {
       sessionEvents.addEventListener(kind, wsScheduleSessionsRefresh);
     });
+    sessionEvents.addEventListener("ui", function (event) {
+      try { wsHandleAgentUI(JSON.parse(event.data)); } catch (e) { /* ignore */ }
+    });
+    sessionEvents.addEventListener("notify", function (event) {
+      try { wsHandleAgentNotification(JSON.parse(event.data)); } catch (e) { /* ignore */ }
+    });
     sessionEvents.onopen = function () { liveOpen("session"); };
     sessionEvents.onerror = function () { liveError("session"); };
     const updateEvents = new EventSource("/api/power/events?stream=update");
@@ -1326,20 +1332,23 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return n;
   }
 
-  function wsOpenTool(toolKey, session, project) {
+  function wsOpenTool(toolKey, session, project, page) {
     const tool = wsTools.get(toolKey);
     if (!tool) return;
     if (!wsPanesBuilt) wsBuildPanes();
     const sess = tool.kind === "cli" ? (session || tool.session || tool.id) : null;
     const proj = tool.kind === "cli" ? (project !== undefined ? project : null) : null;
+    const safePage = tool.kind === "gui" && !tool.service && typeof page === "string" &&
+      page.startsWith("/") && !page.startsWith("//") ? page : null;
     const key = tool.kind === "cli" ? toolKey + "#" + sess : toolKey;
     let idx = wsPanes.findIndex((p) => p && p.key === key);
     if (idx < 0) {
       idx = wsPanes.findIndex((p) => !p);
       if (idx < 0) idx = wsActivePane;
-      wsPanes[idx] = { key, toolKey, tool, session: sess, project: proj };
+      wsPanes[idx] = { key, toolKey, tool, session: sess, project: proj, page: safePage };
     } else {
       wsPanes[idx].project = proj;
+      if (safePage) wsPanes[idx].page = safePage;
     }
     wsActivePane = idx;
     wsActive = tool;
@@ -1357,6 +1366,67 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     // Свежий статус сервиса: если инструмент как раз перезапускается после смены
     // env, панель сразу покажет «запуск/перезапуск», а не белый экран ошибки.
     refreshSessions();
+  }
+
+  function wsResolveAgentTool(value) {
+    if (!value || typeof value !== "string") return null;
+    if (wsTools.has(value)) return value;
+    if (wsTools.has("cli:" + value)) return "cli:" + value;
+    if (wsTools.has("app:" + value)) return "app:" + value;
+    return null;
+  }
+
+  function wsOpenPage(path) {
+    if (!path || typeof path !== "string" || path.charAt(0) !== "/" || path.startsWith("//")) return;
+    const pathname = path.split("?")[0];
+    let toolKey = "app:controls";
+    if (pathname === "/projects.html") toolKey = "app:projects";
+    else if (pathname === "/git.html") toolKey = "app:git";
+    else if (pathname === "/controls.html") toolKey = "app:controls";
+    wsOpenTool(toolKey, null, null, path);
+  }
+
+  function wsHandleAgentUI(data) {
+    if (!data || typeof data !== "object" || typeof data.action !== "string") return;
+    if (data.action === "open") {
+      const toolKey = wsResolveAgentTool(data.tool);
+      if (!toolKey) return;
+      wsOpenTool(toolKey, data.session || null,
+        data.project !== undefined ? data.project : null, data.page || null);
+      return;
+    }
+    if (data.action === "focus") {
+      const toolKey = wsResolveAgentTool(data.tool);
+      if (!toolKey) return;
+      const session = data.session || null;
+      const idx = wsPanes.findIndex((p) => p && p.toolKey === toolKey &&
+        (!session || p.session === session));
+      if (idx >= 0) wsActivatePane(idx);
+      else wsOpenTool(toolKey, session, null);
+      return;
+    }
+    if (data.action === "page") {
+      wsOpenPage(data.path);
+      return;
+    }
+    if (data.action === "project" && typeof data.project === "string") {
+      wsOpenPage("/projects.html?project=" + encodeURIComponent(data.project));
+    }
+  }
+
+  function wsHandleAgentNotification(data) {
+    if (!data || typeof data !== "object" || typeof data.body !== "string" || !data.body) return;
+    const title = typeof data.title === "string" && data.title ? data.title : "AgentPort";
+    if (typeof wsToast === "function") wsToast(title + ": " + data.body);
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(title, {
+          body: data.body,
+          tag: data.tag || "agentport-agent",
+          icon: "/icon-192.png",
+        });
+      } catch (e) { /* ignore */ }
+    }
   }
 
   function wsNewSession(tool, project) {

@@ -33,6 +33,10 @@
    идёт через `power` API (`/api/power/*`), сессии и Web Push — через `shell`
    API (`/api/sessions/*`, `/api/push/*`). Общие проверки Origin/CSRF и запись
    аудита вынесены в `shared/agentport_http.py`.
+   `shell` API также отдаёт `/api/agent/*` (`open`, `notify`, `ui`,
+   `capabilities`); агенты пользуются CLI `agentport` и автоматически
+   установленным skill `agentport`, чтобы открыть общий браузер, уведомить
+   пользователя и управлять панелями/страницами проектов.
 6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
    CDP), DSH, Hermes, VS Code.
 7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`

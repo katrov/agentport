@@ -19,9 +19,49 @@
 
 - Браузер доступен и по Chrome DevTools Protocol (CDP). Адрес CDP лежит в
   переменной окружения `BROWSER_CDP_URL` (`http://127.0.0.1:9222`).
-- Предпочитай `open-url`; не поднимай собственный headless-браузер без явной
-  необходимости. Для управления вкладками через CDP используй
-  `$BROWSER_CDP_URL` (например, `curl -X PUT "$BROWSER_CDP_URL/json/new?<urlencoded>"`).
+- Playwright установлен глобально (`playwright` в `PATH`, модуль доступен из
+  скриптов через `NODE_PATH`). Свои браузеры он не скачивает — подключайся к
+  общему браузеру по CDP:
+
+  ```js
+  const { chromium } = require("playwright");
+
+  (async () => {
+    const browser = await chromium.connectOverCDP(process.env.BROWSER_CDP_URL);
+    const context = browser.contexts()[0] ?? await browser.newContext();
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.goto("https://example.com");
+  })();
+  ```
+
+- Для MCP-клиентов установлен `playwright-mcp`; он уже настроен на общий
+  браузер через `PLAYWRIGHT_MCP_CDP_ENDPOINT`.
+- Предпочитай `open-url`; не поднимай собственный headless-браузер и не
+  запускай `playwright install` без явной необходимости. Для управления
+  вкладками через CDP используй `$BROWSER_CDP_URL` (например,
+  `curl -X PUT "$BROWSER_CDP_URL/json/new?<urlencoded>"`).
+
+## AgentPort изнутри
+
+- Для действий в рабочем месте есть CLI `agentport` (полная инструкция —
+  `agentport skill`):
+
+  ```sh
+  agentport open https://example.com              # ссылка в общем браузере
+  agentport screenshot /workspace/shot.png        # скриншот вкладки
+  agentport browser tabs --json                   # список вкладок
+  agentport notify "Нужно проверить результат" --title "claude"
+  agentport panel open claude --project my-app    # показать инструмент в UI
+  agentport panel focus codex                     # переключить панель
+  agentport project open my-app                   # открыть страницу проекта
+  agentport upload ./report.pdf                   # файл в /workspace
+  ```
+
+- `agentport notify` показывает уведомление в открытом workspace и отправляет
+  Web Push, если установлен PWA. Панели и страницы открываются только в уже
+  открытом workspace; если пользователь не в портале, используй уведомление.
+- Команды `agentport status|start|stop|wait|capture|send` управляют
+  tmux-сессиями остальных агентов.
 
 ## Localhost и другие инструменты
 

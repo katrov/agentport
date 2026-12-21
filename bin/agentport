@@ -5,11 +5,18 @@ set -euo pipefail
 
 API="${AGENTPORT_API:-http://127.0.0.1:8092/api/sessions}"
 API="${API%/}"
+case "$API" in
+  */api/sessions) AGENT_API="${API%/api/sessions}/api/agent" ;;
+  *) AGENT_API="http://127.0.0.1:8092/api/agent" ;;
+esac
+if [ -n "${AGENTPORT_AGENT_API:-}" ]; then
+  AGENT_API="${AGENTPORT_AGENT_API%/}"
+fi
 JQ="$(command -v jq || true)"
 
 usage() {
   cat <<EOF
-agentport — управление сессиями agentport
+agentport — рабочее место агента и управление сессиями
 
   agentport status                          список сессий и статусов
   agentport start <name>                    запустить сессию
@@ -19,8 +26,23 @@ agentport — управление сессиями agentport
   agentport send <name> --text "..."        отправить текст + Enter
   agentport send <name> --key ctrl-c        нажать клавишу
   agentport watch                           поток событий (SSE)
+  agentport upload <file> [--name <name>]   загрузить файл в /workspace
+
+  agentport open <url>                      открыть URL в общем браузере
+  agentport browser tabs [--json]           вкладки общего браузера
+  agentport screenshot [path] [--url ...]   скриншот вкладки общего браузера
+  agentport notify <message> [--title ...]  показать уведомление пользователю
+  agentport panel open <tool> [--project ...] [--session ...]
+                                            открыть инструмент в workspace
+  agentport panel focus <tool> [--session ...]
+                                            переключить панель workspace
+  agentport page <path>                     открыть внутреннюю страницу
+  agentport project open <slug>             открыть проект в портале
+  agentport capabilities                    JSON с возможностями агентского API
+  agentport skill [--path]                  инструкция-скилл для агента
 
   API: $API
+  Agent API: $AGENT_API
   Переопределить: AGENTPORT_API=https://DOMAIN/api/sessions agentport status
 EOF
 }
@@ -30,6 +52,64 @@ api_up() {
     echo "API недоступен: $API" >&2
     exit 1
   }
+}
+
+agent_api_up() {
+  curl -fsS -m 5 "$AGENT_API/capabilities" >/dev/null 2>&1 || {
+    echo "Agent API недоступен: $AGENT_API" >&2
+    exit 1
+  }
+}
+
+source_session() {
+  if [ -n "${AGENTPORT_SESSION:-}" ]; then
+    printf '%s' "$AGENTPORT_SESSION"
+    return
+  fi
+  tmux display-message -p '#S' 2>/dev/null || true
+}
+
+urlencode() {
+  python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"
+}
+
+api_error_message() {
+  if [ -n "$JQ" ]; then
+    printf '%s' "$1" | "$JQ" -r '.error // .message // "ошибка API"'
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+post_json() {
+  local path="$1" json="$2" out code body
+  out="$(curl -sS -m 15 -w '\n%{http_code}' -X POST -H "X-Agentport: 1" \
+    -H "Content-Type: application/json" --data-binary "$json" "$AGENT_API$path")" || {
+    echo "Agent API недоступен: $AGENT_API" >&2
+    return 1
+  }
+  code="${out##*$'\n'}"
+  body="${out%$'\n'*}"
+  if [ "${code#2}" = "$code" ]; then
+    echo "Agent API: $(api_error_message "$body")" >&2
+    return 1
+  fi
+  printf '%s\n' "$body"
+}
+
+print_ui_response() {
+  if [ -n "$JQ" ]; then
+    printf '%s' "$1" | "$JQ" -r '
+      if ((.sse_clients // 0) > 0) then "sent (SSE clients: \(.sse_clients))"
+      else "sent, but no open portal clients — use `agentport notify` to reach the user" end
+    '
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+need_jq() {
+  [ -n "$JQ" ] || { echo "agentport: нужен jq" >&2; exit 1; }
 }
 
 cmd_status() {
@@ -51,9 +131,21 @@ cmd_status() {
 
 cmd_start() {
   local name="${1:?agentport start <name>}"
+  shift || true
+  local project=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --project) project="${2:?--project требует slug}"; shift 2 ;;
+      *) echo "start: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
   api_up
-  curl -fsS -m 15 -X POST -H "X-Agentport: 1" "$API/start?name=$name" >/dev/null
-  echo "started $name"
+  local url="$API/start?name=$name"
+  if [ -n "$project" ]; then
+    url="$url&project=$(urlencode "$project")"
+  fi
+  curl -fsS -m 15 -X POST -H "X-Agentport: 1" "$url" >/dev/null
+  echo "started $name${project:+ in $project}"
 }
 
 cmd_stop() {
@@ -147,6 +239,266 @@ cmd_send() {
   fi
 }
 
+cmd_upload() {
+  local file="${1:?agentport upload <file>}"
+  shift || true
+  local name=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --name) name="${2:?--name требует значение}"; shift 2 ;;
+      *) echo "upload: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
+  [ -f "$file" ] || { echo "upload: файл не найден: $file" >&2; return 1; }
+  [ -n "$name" ] || name="$(basename "$file")"
+  api_up
+  local body
+  body="$(curl -fsS -m 120 -X PUT -H "X-Agentport: 1" \
+    --data-binary @"$file" "$API/upload?name=$(urlencode "$name")")" \
+    || { echo "upload: не удалось загрузить файл" >&2; return 1; }
+  if [ -n "$JQ" ]; then
+    printf '%s' "$body" | "$JQ" -r '"uploaded \(.path // "?" ) (\(.size // 0) bytes)"'
+  else
+    printf '%s\n' "$body"
+  fi
+}
+
+browser_bin() {
+  if [ -n "${AGENTPORT_BROWSER_BIN:-}" ]; then
+    printf '%s' "$AGENTPORT_BROWSER_BIN"
+    return
+  fi
+  if command -v agentport-browser >/dev/null 2>&1; then
+    command -v agentport-browser
+    return
+  fi
+  local self="${BASH_SOURCE[0]:-$0}" dir
+  dir="$(cd "$(dirname "$self")" && pwd)"
+  if [ -f "$dir/../scripts/agentport-browser.js" ]; then
+    printf '%s' "$dir/../scripts/agentport-browser.js"
+    return
+  fi
+  return 1
+}
+
+run_browser() {
+  local helper
+  helper="$(browser_bin)" || {
+    echo "agentport: agentport-browser не найден" >&2
+    return 1
+  }
+  case "$helper" in
+    *.js) node "$helper" "$@" ;;
+    *) "$helper" "$@" ;;
+  esac
+}
+
+cmd_browser() {
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    tabs) run_browser tabs "$@" ;;
+    ""|-h|--help|help) usage ;;
+    *) echo "browser: неизвестная команда $sub" >&2; exit 2 ;;
+  esac
+}
+
+cmd_screenshot() {
+  local out="" url="" title="" tab=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --out) out="${2:?--out требует значение}"; shift 2 ;;
+      --url) url="${2:?--url требует значение}"; shift 2 ;;
+      --title) title="${2:?--title требует значение}"; shift 2 ;;
+      --tab) tab="${2:?--tab требует значение}"; shift 2 ;;
+      -*) echo "screenshot: неизвестный аргумент $1" >&2; exit 2 ;;
+      *)
+        [ -z "$out" ] || { echo "screenshot: лишний аргумент $1" >&2; exit 2; }
+        out="$1"; shift ;;
+    esac
+  done
+  local args=(screenshot)
+  if [ -n "$out" ]; then args+=(--out "$out"); fi
+  if [ -n "$url" ]; then args+=(--url "$url"); fi
+  if [ -n "$title" ]; then args+=(--title "$title"); fi
+  if [ -n "$tab" ]; then args+=(--tab "$tab"); fi
+  run_browser "${args[@]}"
+}
+
+cmd_open() {
+  local url="${1:?agentport open <url>}"
+  shift || true
+  [ "$#" -eq 0 ] || { echo "open: лишний аргумент $1" >&2; exit 2; }
+  need_jq
+  agent_api_up
+  local json body
+  json="$("$JQ" -nc --arg url "$url" '{url:$url}')"
+  body="$(post_json /open "$json")"
+  printf '%s' "$body" | "$JQ" -r '"opened \(.url) (\(.via))"'
+}
+
+cmd_notify() {
+  local message="" title="AgentPort" url="/" tag=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --title) title="${2:?--title требует значение}"; shift 2 ;;
+      --url) url="${2:?--url требует значение}"; shift 2 ;;
+      --tag) tag="${2:?--tag требует значение}"; shift 2 ;;
+      --)
+        shift
+        if [ "$#" -gt 0 ]; then
+          if [ -z "$message" ]; then
+            message="$*"
+          fi
+        fi
+        break
+        ;;
+      -) message="-"; shift ;;
+      -*) echo "notify: неизвестный аргумент $1" >&2; exit 2 ;;
+      *)
+        [ -z "$message" ] || { echo "notify: лишний аргумент $1" >&2; exit 2; }
+        message="$1"; shift ;;
+    esac
+  done
+  if [ "$message" = "-" ]; then
+    message="$(cat)"
+  fi
+  [ -n "$message" ] || { echo "notify: нужен текст сообщения" >&2; exit 2; }
+  need_jq
+  agent_api_up
+  local source json body
+  source="$(source_session)"
+  json="$("$JQ" -nc --arg title "$title" --arg body "$message" --arg url "$url" \
+    --arg tag "$tag" --arg source "$source" '
+      {title:$title, body:$body, url:$url}
+      + (if $tag != "" then {tag:$tag} else {} end)
+      + (if $source != "" then {source:$source} else {} end)
+    ')"
+  body="$(post_json /notify "$json")"
+  printf '%s' "$body" | "$JQ" -r \
+    '"notification sent (SSE clients: \(.sse_clients // 0), push configured: \(.push.vapid // false))"'
+}
+
+cmd_panel() {
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    open) cmd_panel_open "$@" ;;
+    focus) cmd_panel_focus "$@" ;;
+    *) echo "panel: используй open или focus" >&2; exit 2 ;;
+  esac
+}
+
+cmd_panel_open() {
+  local tool="${1:?agentport panel open <tool>}"
+  shift || true
+  local session="" project="" page=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --session) session="${2:?--session требует значение}"; shift 2 ;;
+      --project) project="${2:?--project требует значение}"; shift 2 ;;
+      --page) page="${2:?--page требует значение}"; shift 2 ;;
+      *) echo "panel open: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
+  need_jq
+  agent_api_up
+  local source json body
+  source="$(source_session)"
+  json="$("$JQ" -nc --arg tool "$tool" --arg session "$session" \
+    --arg project "$project" --arg page "$page" --arg source "$source" '
+      {action:"open", tool:$tool}
+      + (if $session != "" then {session:$session} else {} end)
+      + (if $project != "" then {project:$project} else {} end)
+      + (if $page != "" then {page:$page} else {} end)
+      + (if $source != "" then {source:$source} else {} end)
+    ')"
+  body="$(post_json /ui "$json")"
+  print_ui_response "$body"
+}
+
+cmd_panel_focus() {
+  local tool="${1:?agentport panel focus <tool>}"
+  shift || true
+  local session=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --session) session="${2:?--session требует значение}"; shift 2 ;;
+      *) echo "panel focus: неизвестный аргумент $1" >&2; exit 2 ;;
+    esac
+  done
+  need_jq
+  agent_api_up
+  local source json body
+  source="$(source_session)"
+  json="$("$JQ" -nc --arg tool "$tool" --arg session "$session" --arg source "$source" '
+    {action:"focus", tool:$tool}
+    + (if $session != "" then {session:$session} else {} end)
+    + (if $source != "" then {source:$source} else {} end)
+  ')"
+  body="$(post_json /ui "$json")"
+  print_ui_response "$body"
+}
+
+cmd_page() {
+  local path="${1:?agentport page <path>}"
+  shift || true
+  [ "$#" -eq 0 ] || { echo "page: лишний аргумент $1" >&2; exit 2; }
+  need_jq
+  agent_api_up
+  local source json body
+  source="$(source_session)"
+  json="$("$JQ" -nc --arg path "$path" --arg source "$source" '
+    {action:"page", path:$path}
+    + (if $source != "" then {source:$source} else {} end)
+  ')"
+  body="$(post_json /ui "$json")"
+  print_ui_response "$body"
+}
+
+cmd_project() {
+  local sub="${1:-}"
+  shift || true
+  [ "$sub" = "open" ] || { echo "project: используй open <slug>" >&2; exit 2; }
+  local slug="${1:?agentport project open <slug>}"
+  shift || true
+  [ "$#" -eq 0 ] || { echo "project: лишний аргумент $1" >&2; exit 2; }
+  need_jq
+  agent_api_up
+  local source json body
+  source="$(source_session)"
+  json="$("$JQ" -nc --arg project "$slug" --arg source "$source" '
+    {action:"project", project:$project}
+    + (if $source != "" then {source:$source} else {} end)
+  ')"
+  body="$(post_json /ui "$json")"
+  print_ui_response "$body"
+}
+
+cmd_capabilities() {
+  agent_api_up
+  if [ -n "$JQ" ]; then
+    curl -fsS -m 10 "$AGENT_API/capabilities" | "$JQ" .
+  else
+    curl -fsS -m 10 "$AGENT_API/capabilities"
+  fi
+}
+
+cmd_skill() {
+  local path="${AGENTPORT_SKILL:-/etc/agentport/skills/agentport/SKILL.md}"
+  if [ ! -f "$path" ]; then
+    local self="${BASH_SOURCE[0]:-$0}" dir
+    dir="$(cd "$(dirname "$self")" && pwd)"
+    path="$dir/../shell/skills/agentport/SKILL.md"
+  fi
+  if [ "${1:-}" = "--path" ]; then
+    printf '%s\n' "$path"
+    return
+  fi
+  [ -f "$path" ] || { echo "agentport: skill не найден" >&2; return 1; }
+  cat "$path"
+}
+
 cmd_watch() {
   curl -N -sS "$API/events"
 }
@@ -160,6 +512,16 @@ case "$cmd" in
   wait) cmd_wait "$@" ;;
   capture) cmd_capture "$@" ;;
   send) cmd_send "$@" ;;
+  upload) cmd_upload "$@" ;;
+  open) cmd_open "$@" ;;
+  browser) cmd_browser "$@" ;;
+  screenshot) cmd_screenshot "$@" ;;
+  notify) cmd_notify "$@" ;;
+  panel) cmd_panel "$@" ;;
+  page) cmd_page "$@" ;;
+  project) cmd_project "$@" ;;
+  capabilities) cmd_capabilities ;;
+  skill) cmd_skill "$@" ;;
   watch) cmd_watch ;;
   ""|-h|--help|help) usage ;;
   *) usage; exit 2 ;;

@@ -39,6 +39,9 @@ http://:{$APP_PORT} {
 			flush_interval -1
 		}
 	}
+	handle /api/agent* {
+		reverse_proxy agent-net:8092
+	}
 	handle /api/git* {
 		reverse_proxy agent-net:8094
 	}

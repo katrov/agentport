@@ -17,6 +17,7 @@
   .projects-head .btn{flex:0 0 auto}
   .empty{color:var(--muted);margin:18px 0}
   .project-card{display:flex;flex-direction:column;gap:8px}
+  .project-card.is-focused{outline:2px solid var(--accent);outline-offset:2px}
   .project-card__head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
   .project-card__name{font-family:var(--font);font-size:1.05rem;margin:0}
   .project-card__path{color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis}
@@ -164,6 +165,7 @@
   function card(p) {
     const el = document.createElement("article");
     el.className = "card project-card";
+    el.dataset.slug = p.slug;
     const head = document.createElement("div");
     head.className = "project-card__head";
     const name = document.createElement("h3");
@@ -229,6 +231,15 @@
       listEl.replaceChildren();
       projects.forEach(function (p) { listEl.appendChild(card(p)); });
       emptyEl.hidden = projects.length > 0;
+      const wanted = new URLSearchParams(location.search).get("project");
+      if (wanted) {
+        const target = Array.from(listEl.querySelectorAll(".project-card"))
+          .find(function (el) { return el.dataset.slug === wanted; });
+        if (target) {
+          target.classList.add("is-focused");
+          target.scrollIntoView({block: "center"});
+        }
+      }
     } catch (e) {
       /* снекбар уже показан */
     }

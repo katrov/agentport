@@ -15,6 +15,12 @@ PUT  /api/clipboard             -> сохранить текст в буфер
 GET  /api/sys                   -> диск/память/load/uptime
 PUT  /upload?name=file.txt      -> загрузить файл в /workspace
 
+Агентский фасад:
+GET  /api/agent/capabilities    -> команды, браузер, уведомления, UI-клиенты
+POST /api/agent/open            -> {"url": "https://..."} в общий браузер
+POST /api/agent/notify          -> {"title","body","url","tag"} + SSE/Web Push
+POST /api/agent/ui              -> open/focus/page/project для workspace
+
 Слушает только внутреннюю сеть compose, доступ идёт через Caddy + Authelia.
 """
 import json
@@ -26,7 +32,8 @@ import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
+from urllib.request import Request, urlopen
 
 from shared.agentport_http import audit as audit_write
 from shared.agentport_http import same_origin
@@ -81,6 +88,16 @@ MAX_UPLOAD = 200 * 1024 * 1024
 
 CLIPBOARD_FILE = os.environ.get("AGENTPORT_CLIPBOARD", "/root/.agentport/clipboard.txt")
 MAX_CLIPBOARD = 100 * 1024
+AGENT_MAX_JSON = 64 * 1024
+
+# Агентский фасад AgentPort: им пользуются CLI `agentport`, skill и внешние
+# агенты. Здесь только проверка и нормализация входных данных; вся работа с
+# браузером/UI — в соответствующих сервисах.
+AGENT_TOOL_RE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,63}$")
+AGENT_SESSION_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+AGENT_PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
+AGENT_PAGE_RE = re.compile(r"^/[A-Za-z0-9._-]{1,80}\.html(?:\?[A-Za-z0-9_=&%./-]{0,300})?$")
+AGENT_SKILL_PATH = os.environ.get("AGENTPORT_SKILL", "/etc/agentport/skills/agentport/SKILL.md")
 
 # Статусы агентов: working / waiting / done / unknown.
 STATES = {"working", "waiting", "done", "unknown"}
@@ -233,6 +250,190 @@ def push_notify(name, state):
         alive.append(sub)
     if len(alive) != len(subs):
         _save_subs(alive)
+
+
+def push_custom(payload):
+    """Отправляет произвольный push всем подписчикам и чистит мёртвые."""
+    vapid = _load_vapid()
+    subs = _load_subs()
+    if not vapid or not subs or not os.path.isfile(PUSH_SENDER):
+        return {"ok": False, "sent": 0, "total": len(subs)}
+    sent = 0
+    alive = []
+    for sub in subs:
+        rc = _send_push(sub, payload, vapid)
+        if rc == 0:
+            sent += 1
+            alive.append(sub)
+        elif rc == 2:
+            continue  # подписка мертва (410/404)
+        else:
+            alive.append(sub)
+    if len(alive) != len(subs):
+        _save_subs(alive)
+    return {"ok": sent > 0, "sent": sent, "total": len(subs),
+            "dead_removed": len(subs) - len(alive)}
+
+
+def sse_clients():
+    with EVENT_LOCK:
+        return len(EVENT_SUBSCRIBERS)
+
+
+def _agent_session(value, field="session"):
+    value = str(value or "").strip()
+    if value and not AGENT_SESSION_RE.fullmatch(value):
+        raise ValueError(f"bad {field}")
+    return value
+
+
+def _agent_page(value):
+    value = str(value or "").strip()
+    if not value or len(value) > 512 or not AGENT_PAGE_RE.fullmatch(value):
+        raise ValueError("bad page")
+    return value
+
+
+def agent_notification(data):
+    """Нормализует уведомление от агента для SSE и Web Push."""
+    if not isinstance(data, dict):
+        raise ValueError("bad body")
+    title = str(data.get("title") or "AgentPort").strip()
+    body = str(data.get("body") or data.get("message") or "").strip()
+    if not title or not body:
+        raise ValueError("title and body required")
+    if len(title) > 120 or len(body) > 2000:
+        raise ValueError("notification too long")
+    if any(ch in title for ch in "\r\n"):
+        raise ValueError("bad title")
+    url = str(data.get("url") or "/").strip()
+    if (len(url) > 512 or not url.startswith("/") or url.startswith("//")
+            or any(ch in url for ch in "\r\n\t")):
+        raise ValueError("bad url")
+    tag = str(data.get("tag") or "agentport-agent").strip()
+    if not re.fullmatch(r"[a-z0-9._-]{1,64}", tag):
+        raise ValueError("bad tag")
+    source = _agent_session(data.get("source"), "source")
+    out = {"title": title, "body": body, "url": url, "tag": tag}
+    if source:
+        out["source"] = source
+    return out
+
+
+def agent_ui_command(data):
+    """Проверяет команду агенту для уже открытого workspace."""
+    if not isinstance(data, dict):
+        raise ValueError("bad body")
+    action = str(data.get("action") or "").strip().lower()
+    if action not in ("open", "focus", "page", "project"):
+        raise ValueError("unknown action")
+    out = {"action": action}
+    source = _agent_session(data.get("source"), "source")
+    if source:
+        out["source"] = source
+
+    if action in ("open", "focus"):
+        tool = str(data.get("tool") or "").strip()
+        if not AGENT_TOOL_RE.fullmatch(tool):
+            raise ValueError("tool required")
+        out["tool"] = tool
+        session = _agent_session(data.get("session"))
+        if session:
+            out["session"] = session
+        if action == "open":
+            project = str(data.get("project") or "").strip()
+            if project:
+                if not AGENT_PROJECT_RE.fullmatch(project):
+                    raise ValueError("bad project")
+                if not os.path.isdir(os.path.join(PROJECTS_DIR, project)):
+                    raise ValueError("project not found")
+                out["project"] = project
+            page = str(data.get("page") or "").strip()
+            if page:
+                out["page"] = _agent_page(page)
+        return out
+
+    if action == "page":
+        out["path"] = _agent_page(data.get("path") or data.get("page"))
+        return out
+
+    project = str(data.get("project") or data.get("slug") or "").strip()
+    if not project or not AGENT_PROJECT_RE.fullmatch(project):
+        raise ValueError("project required")
+    if not os.path.isdir(os.path.join(PROJECTS_DIR, project)):
+        raise ValueError("project not found")
+    out["project"] = project
+    return out
+
+
+def open_shared_url(url):
+    """Открывает URL в общем браузере через open-url (или напрямую по CDP)."""
+    url = str(url or "").strip()
+    parsed = urlparse(url)
+    if (len(url) > 2048 or parsed.scheme not in ("http", "https") or not parsed.netloc
+            or any(ch.isspace() for ch in url)):
+        raise ValueError("bad url")
+    binary = os.environ.get("AGENTPORT_OPEN_URL_BIN") or shutil.which("open-url")
+    if binary:
+        try:
+            proc = subprocess.run([binary, url], capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(str(exc)) from exc
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or "").strip() or "open-url failed")
+        return "open-url"
+
+    cdp = os.environ.get("BROWSER_CDP_URL", "http://127.0.0.1:9222").rstrip("/")
+    req = Request(f"{cdp}/json/new?{quote(url, safe='')}", method="PUT")
+    try:
+        with urlopen(req, timeout=8) as response:  # noqa: S310 - только внутренний CDP
+            response.read()
+    except Exception as exc:  # noqa: BLE001 - пробрасываем текст ошибки в API
+        raise RuntimeError(f"shared browser unavailable: {exc}") from exc
+    return "cdp"
+
+
+def _audit_url(url):
+    """URL для аудита: без query/fragment/userinfo, чтобы не писать секреты."""
+    parsed = urlparse(url)
+    host = parsed.netloc.rsplit("@", 1)[-1]
+    return (f"{parsed.scheme}://{host}{parsed.path}")[:300]
+
+
+def agent_capabilities():
+    """Короткая карта возможностей для CLI/skill и внешних агентов."""
+    return {
+        "ok": True,
+        "name": "agentport",
+        "browser": {
+            "cdp": os.environ.get("BROWSER_CDP_URL", "http://127.0.0.1:9222"),
+            "tabs": "agentport browser tabs",
+            "screenshot": "agentport screenshot [path] [--url <substring>]",
+        },
+        "notifications": {
+            "command": "agentport notify <message> [--title <title>] [--url <url>]",
+            "push": push_status(),
+        },
+        "ui": {
+            "actions": ["open", "focus", "page", "project"],
+            "sse_clients": sse_clients(),
+        },
+        "commands": [
+            "agentport open <url>",
+            "agentport screenshot [path] [--url <substring>]",
+            "agentport browser tabs",
+            "agentport notify <message> [--title <title>] [--url <url>]",
+            "agentport panel open <tool> [--session <name>] [--project <slug>]",
+            "agentport panel focus <tool> [--session <name>]",
+            "agentport page <path>",
+            "agentport project open <slug>",
+            "agentport upload <file> [--name <name>]",
+            "agentport capabilities",
+            "agentport skill",
+            "agentport status|start|stop|wait|capture|send|watch",
+        ],
+        "skill": AGENT_SKILL_PATH if os.path.isfile(AGENT_SKILL_PATH) else None,
+    }
 
 
 def system_info():
@@ -598,6 +799,68 @@ class Handler(BaseHTTPRequestHandler):
     def _qs(self):
         return parse_qs(urlparse(self.path).query)
 
+    def _json_body(self, limit=AGENT_MAX_JSON):
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            raise ValueError("empty body")
+        if length > limit:
+            raise ValueError("body too large")
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ValueError("bad json") from None
+        if not isinstance(data, dict):
+            raise ValueError("bad body")
+        return data
+
+    def _agent_post(self, path):
+        """Агентские действия: браузер, уведомления и команды workspace."""
+        path = path.rstrip("/") or "/api/agent"
+        try:
+            if path == "/api/agent/open":
+                data = self._json_body()
+                url = str(data.get("url") or "").strip()
+                via = open_shared_url(url)
+                self._audit("agent.open", f"url={_audit_url(url)}")
+                self._send({"ok": True, "via": via, "url": url})
+                return
+            if path == "/api/agent/notify":
+                payload = agent_notification(self._json_body())
+                emit("notify", payload)
+                threading.Thread(target=push_custom, args=(payload,), daemon=True).start()
+                self._audit("agent.notify", f"title={payload['title'][:120]}")
+                self._send({
+                    "ok": True,
+                    "sse_clients": sse_clients(),
+                    "push": push_status(),
+                })
+                return
+            if path == "/api/agent/ui":
+                command = agent_ui_command(self._json_body())
+                emit("ui", command)
+                self._audit(
+                    "agent.ui",
+                    f"action={command['action']} tool={command.get('tool', '-')} "
+                    f"project={command.get('project', command.get('path', '-'))}",
+                )
+                self._send({
+                    "ok": True,
+                    "action": command["action"],
+                    "sse_clients": sse_clients(),
+                })
+                return
+        except ValueError as exc:
+            self._send({"ok": False, "error": str(exc)}, 400)
+            return
+        except RuntimeError as exc:
+            self._send({"ok": False, "error": str(exc)}, 502)
+            return
+        self.send_error(404)
+
     def _sse(self):
         """Отдаёт поток событий (text/event-stream) до отключения клиента."""
         self.send_response(200)
@@ -635,6 +898,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/healthz":
             self._send({"ok": True})
+            return
+        if path in ("/api/agent", "/api/agent/", "/api/agent/capabilities"):
+            self._send(agent_capabilities())
             return
         if path in ("/", "/api/sessions", "/api/sessions/"):
             self._send(status_payload())
@@ -720,6 +986,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = url.path
         user = self.headers.get("Remote-User", "-")
+        if path.startswith("/api/agent"):
+            self._agent_post(path)
+            return
         if path == "/api/status":
             path = "/status"
         elif path.startswith("/api/sessions"):

@@ -17,6 +17,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux 3.8 с большим scrollback, синхронизированным выводом (без мерцания TUI) и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
+- **Агентский интерфейс** — CLI `agentport` и автоматически установленный skill: агент может открыть URL, снять скриншот общего Chromium, показать уведомление, открыть/переключить панель и страницу проекта, загрузить файл и управлять сессиями других агентов.
 - **Общее окружение** — shell, DSH, Hermes и VS Code работают в одном образе и делят `HOME`, `/workspace`, tmux, PID namespace и `localhost`: логин в CLI, запущенный в одном инструменте, виден остальным, а dev-сервер на `localhost` открывается в браузере и доступен всем агентам.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium, по умолчанию 1280×800 и русской локалью; отдельный браузер открывается single-app сеансом Selkies без рабочего стола.
 - **Общий браузер** — отдельный Chromium без рабочего стола; агенты управляют им по CDP, а `open-url` и `xdg-open` открывают в нём ссылки.
@@ -54,9 +55,12 @@ Self-hosted браузерное рабочее место для AI-агент�
   остановленных/осиротевших контейнеров (`/docker.html`), быстрые операции
   (`/ops.html`: восстановление сессий, перезапуск Caddy/shell). API — под
   `/api/power/*`; хост-проверки (CA/hosts/порты) остаются в `./scripts/doctor.sh`.
-- **Глобальные npm-пакеты** — мастер установки ставит `revdeck` и
-  `@alibaba-group/open-code-review` (плюс любые дополнительные) глобально в образ
-  shell — доступны агентам и терминалу (`npm_packages=` в `tools.conf`).
+- **Глобальные npm-пакеты** — мастер установки ставит `revdeck`,
+  `@alibaba-group/open-code-review`, `playwright`, `@playwright/mcp`,
+  `typescript` и `tsx` (плюс любые дополнительные) глобально в образ shell —
+  доступны агентам и терминалу (`npm_packages=` в `tools.conf`). Playwright и
+  его MCP-сервер работают с общим браузером по CDP и не скачивают собственные
+  браузеры; в образе также есть `yq` для YAML/JSON.
 - **Экономия памяти** — остановка `desktop`/`browser`/`dsh`/`hermes` по расписанию и вручную.
 - **Живые обновления** — статусы workspace, сервисы, бэкапы, обновление и страница статуса получают изменения по SSE (`/api/power/events?stream=...`, `/api/sessions/events`), без клиентского polling; для старых браузеров остаётся fallback.
 - **Язык интерфейса** — русский/английский; переключатель в «Управлении» и «Настройках интерфейса». При первом входе используется язык браузера, затем явный выбор сохраняется и синхронизируется между вкладками и панелями.
@@ -873,6 +877,12 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 `install.sh`/`migrate.sh` создают его из шаблона, если он отсутствует, поэтому
 `git pull` больше не конфликтует с выбранным набором агентов.
 
+Глобальные npm-пакеты перечисляются в том же файле, например
+`npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15 playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16`.
+В списке по умолчанию есть Playwright и его MCP-сервер; существующий
+`tools.conf` автоматически не мигрирует, поэтому добавь недостающие пакеты в
+`npm_packages` и пересобери образ shell, чтобы включить их.
+
 ### Переменные `.env`
 
 | Переменная | Назначение |
@@ -1336,7 +1346,27 @@ curl -s http://127.0.0.1:9222/json/version
 curl -s -X PUT 'http://127.0.0.1:9222/json/new?https%3A%2F%2Fexample.com'
 ```
 
-Для Playwright/Puppeteer достаточно `connectOverCDP('http://127.0.0.1:9222')`.
+Playwright установлен глобально в образе shell (`playwright` в `PATH`,
+`NODE_PATH=/usr/local/lib/node_modules`) и не скачивает собственные браузеры
+(`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`). Подключай его к общему браузеру по CDP:
+
+```js
+const { chromium } = require("playwright");
+
+(async () => {
+  const browser = await chromium.connectOverCDP(process.env.BROWSER_CDP_URL);
+  const context = browser.contexts()[0] ?? await browser.newContext();
+  const page = context.pages()[0] ?? await context.newPage();
+  await page.goto("https://example.com");
+})();
+```
+
+Общий браузер доступен, пока запущен сервис `browser` (профиль GUI). Для
+Puppeteer используй `puppeteer.connect({ browserURL: process.env.BROWSER_CDP_URL })`.
+
+`@playwright/mcp` установлен глобально как `playwright-mcp`; в образе shell
+`PLAYWRIGHT_MCP_CDP_ENDPOINT` уже указывает на общий браузер. Подключи сервер в
+MCP-конфигурации агента, чтобы им пользоваться.
 
 У CDP нет отдельной аутентификации: `9222` — loopback в поде, `9223` — только
 внутренний порт, поэтому не публикуй их на хост. Ссылки из GUI-приложений на
@@ -1371,8 +1401,9 @@ projects/              API проектов: список/создание/кл�
 git/                   API SSH-ключей и авторизации gh/glab
 power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
 shell/                 bashrc/profile: ble.sh, fzf, история, git-prompt
-bin/                   agentport-status, open-url
-scripts/               мастер, хелперы, install-hermes.sh, push-sender.js
+bin/                   agentport, agentport-status, open-url
+scripts/               мастер, хелперы, install-hermes.sh, push-sender.js, agentport-browser.js
+shell/skills/          skill agentport для Claude Code/Codex/OpenCode/DSH
 tests/                 unittest: sessions/git/power/projects/portal JS
 docs/                  архитектура, security, troubleshooting, contributing (EN/RU)
 dsh/, hermes-web/      шлюзы веб-интерфейсов
@@ -1403,6 +1434,15 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 | POST | `/api/push/subscribe` / `/unsubscribe` | подписки Web Push |
 | PUT | `/upload?name=` | файл в `/workspace` |
 
+**agent** (`shell:8092`, маршрут `/api/agent*`):
+
+| Метод | Путь | Что |
+|---|---|---|
+| GET | `/api/agent/capabilities` | доступные команды, браузер/CDP, уведомления и UI-клиенты |
+| POST | `/api/agent/open` | `{"url":"https://..."}` — открыть в общем браузере |
+| POST | `/api/agent/notify` | `{"title","body","url","tag"}` — SSE/Notification и Web Push |
+| POST | `/api/agent/ui` | `{"action":"open\|focus\|page\|project", ...}` — открыть/переключить панель или страницу проекта |
+
 **git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
 
 **projects** (`shell:8095`, маршрут `/api/projects*`):
@@ -1419,7 +1459,7 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 
 ## CLI
 
-В образе есть `agentport` — обёртка над sessions API (аналог `rex` для терминала):
+В образе есть `agentport` — CLI агентского доступа и обёртка над sessions API:
 
 ```sh
 agentport status
@@ -1430,7 +1470,20 @@ agentport capture codex --lines 80
 agentport send codex --text "fix the tests"
 agentport send codex --key ctrl-c
 agentport watch                                 # SSE-поток статусов
+
+agentport open https://example.com              # общий Chromium
+agentport browser tabs --json
+agentport screenshot /workspace/shot.png        # по умолчанию /workspace/agentport-screenshot.png
+agentport notify "Нужно проверить результат" --title codex
+agentport panel open claude --project my-app    # показать в открытом workspace
+agentport panel focus codex
+agentport project open my-app
+agentport upload ./report.pdf
+agentport capabilities                          # JSON с возможностями
+agentport skill                                 # инструкция для агента
 ```
+
+`agentport` также устанавливается как skill с именем `agentport` для Claude Code, Codex, OpenCode и DeepSeek Harness (симлинки из `/etc/agentport/skills/agentport` в домашние каталоги агентов создаются при старте shell). Полный текст всегда доступен командой `agentport skill`. Панели и страницы проектов доставляются в уже открытый workspace по SSE; если пользователь может быть не в портале, используй `agentport notify`.
 
 Изнутри контейнера API — `http://127.0.0.1:8092/api/sessions`; снаружи:
 `AGENTPORT_API=https://DOMAIN/api/sessions agentport status`.

@@ -347,8 +347,8 @@ run_wizard() {
 
   # 8. глобальные npm-пакеты (доступны приложениям и терминалу)
   _section "Глобальные npm-пакеты"
-  NPM_PACKAGES="${NPM_PACKAGES:-revdeck @alibaba-group/open-code-review}"
-  if _ask_yn "Установить npm-пакеты (revdeck, open-code-review) глобально?" y; then
+  NPM_PACKAGES="${NPM_PACKAGES:-revdeck @alibaba-group/open-code-review playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16}"
+  if _ask_yn "Установить npm-пакеты (revdeck, open-code-review, playwright/MCP, typescript, tsx) глобально?" y; then
     local npm_extra
     npm_extra=$(_ask "Дополнительные npm-пакеты (через пробел, необязательно)" "")
     if [ -n "$npm_extra" ]; then NPM_PACKAGES="$NPM_PACKAGES $npm_extra"; fi
@@ -423,7 +423,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export LOCAL=0 LOCAL_HTTP=0 GUI=0 CADDY_GLOBAL="" ADMIN_USER="admin"
   export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222"
   export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2" TWO_FACTOR="1"
-  export NPM_PACKAGES="revdeck @alibaba-group/open-code-review"
+  export NPM_PACKAGES="revdeck @alibaba-group/open-code-review playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16"
   run_wizard
   wizard_summary
   _say ""

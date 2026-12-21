@@ -4,6 +4,9 @@ docs
 demo
 backups
 *.md
+!shell/workspace-AGENTS.md
+!shell/workspace-CLAUDE.md
+!shell/skills/**/*.md
 *.png
 *.bundle
 *.tar.gz

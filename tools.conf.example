@@ -20,4 +20,6 @@ gigachat=1
 omp=1
 
 # Глобальные npm-пакеты (доступны агентам и терминалу), список через пробел.
-npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15
+# Playwright работает с общим браузером agentport по CDP (BROWSER_CDP_URL),
+# собственные браузеры в образе не скачиваются.
+npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15 playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16

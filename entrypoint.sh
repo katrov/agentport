@@ -37,6 +37,22 @@ if [ -f /etc/agentport/shell/bashrc ]; then
   fi
 fi
 
+# Общий skill для агентов: один источник в /etc, ссылки в пользовательских
+# каталогах Claude Code, Codex, OpenCode и DeepSeek Harness.
+setup_agent_skill() {
+  _src=/etc/agentport/skills/agentport
+  [ -d "$_src" ] || return 0
+  for _dir in /root/.agents/skills /root/.claude/skills /root/.codex/skills \
+              /root/.config/opencode/skills; do
+    mkdir -p "$_dir" 2>/dev/null || continue
+    if [ -e "$_dir/agentport" ] && [ ! -L "$_dir/agentport" ]; then
+      continue
+    fi
+    ln -sfn "$_src" "$_dir/agentport" 2>/dev/null || true
+  done
+}
+setup_agent_skill
+
 # статус tmux-сессий для портала
 python3 /opt/sessions/api.py >/var/log/sessions-api.log 2>&1 &
 
@@ -170,6 +186,58 @@ setup_codex_notify() {
   mv "$_tmp" "$_cfg"
 }
 setup_codex_notify
+
+# ---- oh-my-pi (omp): провайдер LiteLLM через Anthropic-совместимый gateway ----
+# baseUrl — адрес шлюза из OMP_BASE_URL; ключ omp читает из env-переменной
+# OMP_AUTH_TOKEN (имя указано в apiKey). При старте синхронизируем только эти
+# поля провайдера litellm, не затирая остальные настройки в models.yml.
+setup_omp_litellm() {
+  _f=/root/.omp/agent/models.yml
+  _base="${OMP_BASE_URL:-https://proxyai.altezza.org/v1}"
+  if [ -s "$_f" ]; then
+    if grep -qE '^[[:space:]]*litellm:[[:space:]]*$' "$_f" 2>/dev/null; then
+      _tmp="$(mktemp)"
+      awk -v base="$_base" '
+        function leading(s,   n) { n = 0; while (substr(s, n + 1, 1) == " ") n++; return n }
+        BEGIN { inlit = 0; li = 0 }
+        {
+          if ($0 ~ /^[[:space:]]*litellm:[[:space:]]*$/) {
+            inlit = 1; li = leading($0); print; next
+          }
+          if (inlit) {
+            ind = leading($0)
+            if ($0 ~ /^[[:space:]]*$/ || $0 ~ /^[[:space:]]*#/) { print; next }
+            if (ind <= li) { inlit = 0 }
+            else if (ind == li + 2 && $0 ~ /^[[:space:]]*baseUrl:/) {
+              sub(/baseUrl:.*/, "baseUrl: " base); print; next
+            }
+            else if (ind == li + 2 && $0 ~ /^[[:space:]]*apiKey:/) {
+              sub(/apiKey:.*/, "apiKey: OMP_AUTH_TOKEN"); print; next
+            }
+          }
+          print
+        }
+      ' "$_f" > "$_tmp" && mv "$_tmp" "$_f"
+      chmod 600 "$_f" 2>/dev/null || true
+    fi
+    return 0
+  fi
+  mkdir -p /root/.omp/agent 2>/dev/null || return 0
+  _tmp="$(mktemp)"
+  {
+    printf '# agentport: LiteLLM gateway (Anthropic-совместимый endpoint)\n'
+    printf 'providers:\n'
+    printf '  litellm:\n'
+    printf '    baseUrl: %s\n' "$_base"
+    printf '    apiKey: OMP_AUTH_TOKEN\n'
+    printf '    api: anthropic-messages\n'
+    printf '    discovery:\n'
+    printf '      type: proxy\n'
+  } > "$_tmp"
+  mv "$_tmp" "$_f"
+  chmod 600 "$_f" 2>/dev/null || true
+}
+setup_omp_litellm
 
 # ---- Web Push: VAPID-ключи (один раз, в agenthome) ----
 setup_push_keys() {

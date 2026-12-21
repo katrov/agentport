@@ -2,12 +2,18 @@
 # Базовый слой: ОС, node, python, ttyd, tmux, git, gh/glab, плагины, push.
 FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS base
 
+# Глобальные npm-пакеты доступны скриптам агентов через NODE_PATH.
+# Playwright и его MCP-сервер подключаются к общему браузеру по CDP,
+# собственные браузеры не скачиваются.
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     HOME=/root \
     PATH="/usr/local/bin:/root/.local/bin:${PATH}" \
-    OPENVSCODE_SERVER_ROOT=/opt/openvscode-server
+    OPENVSCODE_SERVER_ROOT=/opt/openvscode-server \
+    NODE_PATH=/usr/local/lib/node_modules \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    PLAYWRIGHT_MCP_CDP_ENDPOINT=http://127.0.0.1:9222
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
@@ -119,6 +125,23 @@ RUN --mount=type=cache,target=/root/.cache/agentport \
     install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
     rm -rf /tmp/bin
 
+# yq — YAML/JSON-процессор, версия закреплена, скачивание кешируется
+ARG YQ_VERSION=v4.55.1
+ARG YQ_SHA256_AMD64=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
+ARG YQ_SHA256_ARM64=69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) A=arm64; SHA="$YQ_SHA256_ARM64" ;; \
+      *)     A=amd64; SHA="$YQ_SHA256_AMD64" ;; \
+    esac; \
+    f="/root/.cache/agentport/yq-${YQ_VERSION}-${A}"; \
+    [ -f "$f" ] || curl -fsSL \
+      "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${A}" \
+      -o "$f"; \
+    printf '%s  %s\n' "$SHA" "$f" | sha256sum -c -; \
+    install -m 0755 "$f" /usr/local/bin/yq
+
 # tmux-resurrect + tmux-continuum — автосейв и восстановление сессий/скроллбека
 RUN set -eux; \
     mkdir -p /opt/tmux-plugins; \
@@ -149,10 +172,13 @@ COPY shell/profile.sh /etc/profile.d/agentport.sh
 COPY shell /etc/agentport/shell
 COPY bin/open-url /usr/local/bin/open-url
 COPY bin/agentport-status /usr/local/bin/agentport-status
+COPY scripts/agentport-browser.js /usr/local/bin/agentport-browser
+COPY shell/skills /etc/agentport/skills
 COPY ssh/sshd_config /etc/ssh/sshd_config.d/agentport.conf
 COPY agent-launcher /usr/local/bin/agent-launcher
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh \
+RUN chmod +x /usr/local/bin/open-url /usr/local/bin/agentport-status /usr/local/bin/agentport-browser \
+      /usr/local/bin/agent-launcher /usr/local/bin/entrypoint.sh \
  && ln -sf /usr/local/bin/open-url /usr/local/bin/xdg-open
 
 WORKDIR /workspace

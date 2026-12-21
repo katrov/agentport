@@ -33,6 +33,10 @@ Layers (bottom to top):
    through the `power` API (`/api/power/*`), sessions and Web Push through the `shell`
    API (`/api/sessions/*`, `/api/push/*`). Shared Origin/CSRF checks and audit writing
    live in `shared/agentport_http.py`.
+   The `shell` API also exposes `/api/agent/*` (`open`, `notify`, `ui`,
+   `capabilities`); agents use the `agentport` CLI and the auto-installed
+   `agentport` skill to open the shared browser, notify the user and drive
+   workspace panels/project pages.
 6. **Agents** — CLI in shell, GUI (desktop/XFCE), a separate browser (Selkies + CDP),
    DSH, Hermes and VS Code.
 7. **Projects** — `/workspace/projects/<slug>`, API `projects/api.py`

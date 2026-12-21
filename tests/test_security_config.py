@@ -78,6 +78,9 @@ class SecurityConfigTest(unittest.TestCase):
             self.assertIn(spec, agents)
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("web-push@4.0.0", dockerfile)
+        self.assertIn("YQ_VERSION=v4.55.1", dockerfile)
+        self.assertIn("YQ_SHA256_AMD64=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9", dockerfile)
+        self.assertIn("YQ_SHA256_ARM64=69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9", dockerfile)
         self.assertIn("sha256sum -c -", dockerfile)
         self.assertIn("--branch v4.0.0", dockerfile)
         self.assertIn("--branch v3.1.0", dockerfile)
@@ -93,6 +96,59 @@ class SecurityConfigTest(unittest.TestCase):
             self.assertIn(f"package-ecosystem: {ecosystem}", dependabot)
         update = (ROOT / "update.sh").read_text(encoding="utf-8")
         self.assertIn("FORCE_RECREATE=(power ", update)
+
+    def test_playwright_is_global_and_uses_shared_browser(self):
+        template = (ROOT / "tools.conf.example").read_text(encoding="utf-8")
+        self.assertIn("playwright@1.66.0", template)
+        self.assertIn("@playwright/mcp@0.0.88", template)
+        self.assertIn("typescript@7.1.2", template)
+        self.assertIn("tsx@4.23.16", template)
+        wizard = (ROOT / "scripts" / "setup-wizard.sh").read_text(encoding="utf-8")
+        self.assertIn("playwright@1.66.0", wizard)
+        self.assertIn("@playwright/mcp@0.0.88", wizard)
+        self.assertIn("typescript@7.1.2", wizard)
+        self.assertIn("tsx@4.23.16", wizard)
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("NODE_PATH=/usr/local/lib/node_modules", dockerfile)
+        self.assertIn("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1", dockerfile)
+        self.assertIn("PLAYWRIGHT_MCP_CDP_ENDPOINT=http://127.0.0.1:9222", dockerfile)
+        instructions = (ROOT / "shell" / "workspace-AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("connectOverCDP", instructions)
+        self.assertIn("BROWSER_CDP_URL", instructions)
+
+    def test_agent_interface_is_wired(self):
+        for name in ("Caddyfile", "Caddyfile.localhost"):
+            caddy = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("handle /api/agent*", caddy, name)
+            self.assertIn("reverse_proxy agent-net:8092", caddy, name)
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY scripts/agentport-browser.js /usr/local/bin/agentport-browser", dockerfile)
+        self.assertIn("COPY shell/skills /etc/agentport/skills", dockerfile)
+        dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
+        self.assertIn("!shell/skills/**/*.md", dockerignore)
+        entrypoint = (ROOT / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("setup_agent_skill", entrypoint)
+        for path in ("/root/.agents/skills", "/root/.claude/skills",
+                     "/root/.codex/skills", "/root/.config/opencode/skills"):
+            self.assertIn(path, entrypoint)
+        skill = (ROOT / "shell" / "skills" / "agentport" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("name: agentport", skill)
+        self.assertIn("agentport notify", skill)
+        self.assertIn("agentport panel", skill)
+        portal = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsHandleAgentUI", portal)
+        self.assertIn("wsHandleAgentNotification", portal)
+        sessions = (ROOT / "sessions" / "api.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/agent/notify"', sessions)
+        self.assertIn('"/api/agent/ui"', sessions)
+        for service in ("shell", "hermes", "code", "dsh"):
+            block = self.service(service)
+            for mount in (
+                "./bin/agentport:/usr/local/bin/agentport:ro",
+                "./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro",
+                "./shell/skills:/etc/agentport/skills:ro",
+            ):
+                self.assertIn(mount, block, service)
 
 
 if __name__ == "__main__":

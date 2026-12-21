@@ -59,11 +59,12 @@
   requests before `forward_auth`, then copied back from Authelia's response.
 - **API requests**: mutating endpoints require `X-Agentport: 1` and, when the browser
   sends `Origin`/`Sec-Fetch-Site`, verify same-origin. The check is applied to all
-  APIs (`power`, `sessions`, `git`, `projects`).
+  APIs (`power`, `sessions`, `agent`, `git`, `projects`).
 - **SSH**: the key lives in volume `agenthome` and is shared with all agent containers
   and applications (`shell`, `dsh`, `hermes`, VS Code, GUI, browser) through the shared
   `sshkeys` volume; `ssh/authorized_keys` is not committed.
-- **API limits**: request bodies are limited at Caddy (1 GB); env apply writes `600`.
+- **API limits**: request bodies are limited at Caddy (1 GB); agent JSON is capped
+  at 64 KB; env apply writes `600`.
 - **Backups**: `umask 077`, directories `700`, archives `600`; `.env` is inside the
   config archive. Encryption is available from the CLI when `BACKUP_PASSPHRASE` is
   set; UI backups run `backup.sh` without encryption (deliberately). The `backups/`
@@ -127,9 +128,12 @@
 
 ## CSRF, audit and cookies
 
-- Mutating APIs (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+- Mutating APIs (`/api/power`, `/api/env`, `/api/agent`, `/api/git`, `/api/projects`, `/api/sessions`)
   require `X-Agentport: 1`; without it they return 403. A cross-site form/script cannot
   set that header. When present, the API also validates same-origin and `Sec-Fetch-Site`.
+- Agent notifications, UI commands, URLs and page paths are length/format validated;
+  `agentport open` accepts only http(s), and `agentport upload` writes to
+  `/workspace`. UI commands require an already-open portal workspace.
 - Audit: `power`/`git`/`projects`/`sessions` write `user=… action=…` to
   `/var/log/agentport/audit.log` (`user` is the `Remote-User` from Caddy); the shared
   writer is `shared/agentport_http.py`, and the file is stored in volume `auditlog`.

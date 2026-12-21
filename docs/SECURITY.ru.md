@@ -60,11 +60,12 @@
   до `forward_auth`, затем Caddy копирует их из ответа Authelia.
 - **API-запросы**: мутирующие endpoint'ы требуют `X-Agentport: 1` и, если браузер
   прислал `Origin`/`Sec-Fetch-Site`, проверяют same-origin. Проверка добавлена
-  во все API (`power`, `sessions`, `git`, `projects`).
+  во все API (`power`, `sessions`, `agent`, `git`, `projects`).
 - **SSH**: ключ хранится в volume `agenthome` и раздаётся всем агентским
   контейнерам и приложениям (`shell`, `dsh`, `hermes`, VS Code, GUI, браузер)
   через общий volume `sshkeys`; `ssh/authorized_keys` не коммитится.
-- **API-лимиты**: тела запросов ограничены на Caddy (1GB); env apply пишет `600`.
+- **API-лимиты**: тела запросов ограничены на Caddy (1GB); JSON агентского API —
+  64 КБ; env apply пишет `600`.
 - **Бэкапы**: `umask 077`, каталоги 700, архивы 600; `.env` внутри config-архива.
   Шифрование доступно в CLI при заданном `BACKUP_PASSPHRASE`; UI-бэкап запускает
   `backup.sh` без шифрования (осознанно). Каталог `backups/` содержит секреты.
@@ -125,10 +126,13 @@
 
 ## CSRF, аудит, cookies
 
-- Мутирующие API (`/api/power`, `/api/env`, `/api/git`, `/api/projects`, `/api/sessions`)
+- Мутирующие API (`/api/power`, `/api/env`, `/api/agent`, `/api/git`, `/api/projects`, `/api/sessions`)
   требуют `X-Agentport: 1`; без него — 403. Кросс-сайтовый form/script такой
   заголовок не поставит. При наличии `Origin` API проверяет same-origin и
   `Sec-Fetch-Site`.
+- Уведомления, UI-команды, URL и страницы агентского API проверяются по длине
+  и формату; `agentport open` принимает только http(s), `agentport upload`
+  пишет в `/workspace`. UI-команды работают только при уже открытом workspace.
 - Аудит: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
   `/var/log/agentport/audit.log` (пользователь — `Remote-User` от Caddy);
   общий писатель — `shared/agentport_http.py`, файл лежит в volume `auditlog`.

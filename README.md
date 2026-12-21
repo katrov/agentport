@@ -17,6 +17,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 
 - **Improved shell** — ble.sh (syntax highlighting and completion), shared 100k-line history, fzf (Ctrl-R history, Ctrl-T files, Alt-C cd), bash-completion, git-prompt and handy aliases; tmux 3.8 with large scrollback, synchronized output (no TUI flicker) and a dark ttyd theme.
 - **CLI agents in the browser** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM and a plain shell. Each runs in its own tmux session and survives closing the tab.
+- **Agent interface** — the `agentport` CLI and an auto-installed skill let agents open URLs, take screenshots from the shared Chromium, notify the user, open/focus workspace panels and project pages, upload files and control other agent sessions.
 - **Shared environment** — shell, DSH, Hermes and VS Code run in the same image and share `HOME`, `/workspace`, tmux, the PID namespace and `localhost`: a CLI login started in one tool is visible to the others, and a dev server on `localhost` opens in the browser and is reachable by all agents.
 - **GUI applications** — a remote XFCE desktop (Selkies) with Chromium, 1280×800 and Russian locale by default; the separate browser opens as a single-app Selkies session without a desktop.
 - **Shared browser** — a separate Chromium without a desktop; agents control it over CDP, and `open-url` / `xdg-open` open links in it.
@@ -34,7 +35,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **Server status** — disk, memory, load, uptime and service health: `/status.html` + `/api/sys` + `/api/power/status`.
 - **Container logs** — `/logs.html`: container picker, highlighted search, time filter, follow (auto-refresh), pause and log download (`/api/power/containers`, `/api/power/logs`).
 - **Management** — diagnostics (`/diagnostics.html`), backups (`/backups.html`), services and power (`/services.html`), notifications and a Web Push test (`/notifications.html`), network/certificates/VPN (`/network.html`), and Docker/disk maintenance: clean dangling/unused images and build cache, delete selected unused volumes, list project containers and delete stopped/orphaned containers (`/docker.html`), plus quick actions (`/ops.html`: restore sessions, restart Caddy/shell). API under `/api/power/*`; host checks (CA, hosts, ports) remain in `./scripts/doctor.sh`.
-- **Global npm packages** — the installer adds `revdeck` and `@alibaba-group/open-code-review` (plus any extras) globally to the shell image, available to agents and the terminal (`npm_packages=` in `tools.conf`).
+- **Global npm packages** — the installer adds `revdeck`, `@alibaba-group/open-code-review`, `playwright`, `@playwright/mcp`, `typescript` and `tsx` (plus any extras) globally to the shell image, available to agents and the terminal (`npm_packages=` in `tools.conf`). Playwright and its MCP server use the shared browser over CDP and do not download their own browsers; the image also includes `yq` for YAML/JSON.
 - **Memory saving** — scheduled and manual stopping of `desktop`, `browser`, `dsh` and `hermes`.
 - **Live updates** — workspace status, services, backups, updates and the status page receive changes via SSE (`/api/power/events?stream=...`, `/api/sessions/events`) with no client polling; older browsers keep a fallback.
 - **Interface language** — Russian/English; the switch is in **Management** and **Interface settings**. On first visit the browser language is used, then an explicit choice is stored and synced across tabs and panels.
@@ -857,6 +858,12 @@ which are not in the image.
 `install.sh`/`migrate.sh` create it from a template if it is missing, so
 `git pull` no longer conflicts with the selected agent set.
 
+Global npm packages are listed in the same file, for example
+`npm_packages=revdeck@0.22.0 @alibaba-group/open-code-review@1.14.15 playwright@1.66.0 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16`.
+The default list includes Playwright and its MCP server; an existing
+`tools.conf` is not migrated automatically, so add the missing packages to
+`npm_packages` and rebuild the shell image to enable them.
+
 ### `.env` variables
 
 | Variable | Destination |
@@ -1316,7 +1323,27 @@ curl -s http://127.0.0.1:9222/json/version
 curl -s -X PUT 'http://127.0.0.1:9222/json/new?https%3A%2F%2Fexample.com'
 ```
 
-For Playwright/Puppeteer, `connectOverCDP('http://127.0.0.1:9222')` is enough.
+Playwright is installed globally in the shell image (`playwright` in `PATH`,
+`NODE_PATH=/usr/local/lib/node_modules`) and does not download its own browsers
+(`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`). Attach it to the shared browser over CDP:
+
+```js
+const { chromium } = require("playwright");
+
+(async () => {
+  const browser = await chromium.connectOverCDP(process.env.BROWSER_CDP_URL);
+  const context = browser.contexts()[0] ?? await browser.newContext();
+  const page = context.pages()[0] ?? await context.newPage();
+  await page.goto("https://example.com");
+})();
+```
+
+The shared browser is available while the `browser` service is running (GUI
+profile). For Puppeteer, use `puppeteer.connect({ browserURL: process.env.BROWSER_CDP_URL })`.
+
+`@playwright/mcp` is installed globally as `playwright-mcp`; in the shell image
+`PLAYWRIGHT_MCP_CDP_ENDPOINT` already points to the shared browser. Register the
+server in your agent's MCP configuration to use it.
 
 CDP does not have separate authentication: `9222` - loopback in the pod, `9223` - only
 internal port, so don't publish them to the host. Links from GUI applications to
@@ -1351,8 +1378,9 @@ projects/              projects API: list/create/clone/delete
 git/                   SSH keys and gh/glab auth API
 power/                 container management/auto-sleep/env (+ its own Dockerfile)
 shell/                 bashrc/profile: ble.sh, fzf, history, git-prompt
-bin/                   agentport-status, open-url
-scripts/               wizard, helpers, install-hermes.sh, push-sender.js
+bin/                   agentport, agentport-status, open-url
+scripts/               wizard, helpers, install-hermes.sh, push-sender.js, agentport-browser.js
+shell/skills/          agentport skill for Claude Code/Codex/OpenCode/DSH
 tests/                 unittest: sessions/git/power/projects/portal JS
 docs/                  architecture, security, troubleshooting, contributing (EN/RU)
 dsh/, hermes-web/      web interface gateways
@@ -1383,6 +1411,15 @@ The internal APIs only listen to the compose network; outside - Caddy + Authelia
 | POST | `/api/push/subscribe` / `/unsubscribe` | Web Push Subscriptions |
 | PUT | `/upload?name=` | file to `/workspace` |
 
+**agent** (`shell:8092`, route `/api/agent*`):
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/agent/capabilities` | available commands, browser/CDP, notifications and UI clients |
+| POST | `/api/agent/open` | `{"url":"https://..."}` — open in the shared browser |
+| POST | `/api/agent/notify` | `{"title","body","url","tag"}` — SSE/Notification and Web Push |
+| POST | `/api/agent/ui` | `{"action":"open\|focus\|page\|project", ...}` — open/switch workspace panel or project page |
+
 **git** (`shell:8094`, route `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
 
 **projects** (`shell:8095`, route `/api/projects*`):
@@ -1399,7 +1436,7 @@ via Docker API; `POST /?service=&action=start|stop`
 
 ## CLI
 
-The image contains `agentport` - a wrapper over the sessions API (analogous to `rex` for the terminal):
+The image contains `agentport` - both the agent-access CLI and a wrapper over the sessions API:
 
 ```sh
 agentport status
@@ -1410,7 +1447,20 @@ agentport capture codex --lines 80
 agentport send codex --text "fix the tests"
 agentport send codex --key ctrl-c
 agentport watch                                 # SSE status stream
+
+agentport open https://example.com              # shared Chromium
+agentport browser tabs --json
+agentport screenshot /workspace/shot.png        # default: /workspace/agentport-screenshot.png
+agentport notify "Need review" --title codex
+agentport panel open claude --project my-app    # show in the open workspace
+agentport panel focus codex
+agentport project open my-app
+agentport upload ./report.pdf
+agentport capabilities                          # JSON capability map
+agentport skill                                 # agent skill instructions
 ```
+
+`agentport` is also installed as a skill named `agentport` for Claude Code, Codex, OpenCode and DeepSeek Harness (symlinks from `/etc/agentport/skills/agentport` into the agent home directories at shell startup). The skill's full text is always available with `agentport skill`. Workspace panels and project pages are delivered to the already-open workspace via SSE; use `agentport notify` when the user may not have the portal open.
 
 From inside the API container - `http://127.0.0.1:8092/api/sessions`; outside:
 `AGENTPORT_API=https://DOMAIN/api/sessions agentport status`.
