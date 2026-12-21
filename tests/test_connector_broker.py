@@ -292,6 +292,15 @@ class ConnectorBrokerTest(unittest.TestCase):
         self.assertEqual(UpstreamHandler.seen[-1]["headers"].get("authorization"),
                          "Bearer REAL-UPSTREAM-SECRET")
 
+    def test_uppercase_connector_id_path(self):
+        self.write_connector(id="FIGMA_MCP")
+        self.store.refresh(force=True)
+        status, _, _ = _request(
+            self.base, "POST", "/c/FIGMA_MCP/chat/completions", {"x": 1},
+            headers={"Authorization": "Bearer broker-token-value"},
+        )
+        self.assertEqual(status, 200)
+
     def test_missing_secret_is_config_error(self):
         (self.secrets_dir / "key.value").unlink()
         self.store.refresh(force=True)

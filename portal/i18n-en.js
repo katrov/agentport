@@ -760,5 +760,6 @@ window.AGENTPORT_I18N_EN = {
 "Секретов пока нет": "No secrets yet",
 "Подключений пока нет": "No connectors yet",
 "значение сохранено": "value saved",
-"значение не задано": "value not set"
+"значение не задано": "value not set",
+"Заменить": "Replace"
 };

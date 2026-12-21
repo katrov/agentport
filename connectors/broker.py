@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 ALLOWED_TYPES = ("http", "mcp")
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -373,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
             self.store.refresh(force=True)
             self._json(200, {"ok": True, "connectors": len(self.store.connectors())})
             return
-        match = re.fullmatch(r"/c/([a-z0-9-]{1,64})(/.*)?", clean)
+        match = re.fullmatch(r"/c/([A-Za-z0-9][A-Za-z0-9_-]{0,63})(/.*)?", clean)
         if not match:
             self._error(404, "not found")
             return

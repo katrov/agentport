@@ -53,7 +53,7 @@ CONNECTORS_APPLY = os.environ.get("AGENTPORT_CONNECTORS_APPLY", "1") != "0"
 BROKER_PUBLIC_URL = os.environ.get(
     "AGENTPORT_BROKER_PUBLIC_URL", "http://connector-broker:8096"
 ).rstrip("/")
-SECRET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+SECRET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 SECRET_KIND_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")

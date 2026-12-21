@@ -85,7 +85,7 @@ class PowerSecretsTest(unittest.TestCase):
         self.assertNotIn("VERY-SECRET-VALUE", connectors_raw)
 
     def test_secret_validation(self):
-        for bad_id in ("", "Bad", "a b", "../x"):
+        for bad_id in ("", "-bad", "a b", "../x", "a/b"):
             with self.assertRaises(ValueError):
                 self.api.write_secret(bad_id, "api-key", "x")
         for bad_value in ("", "line\nbreak", "x" * 9000):
@@ -93,6 +93,17 @@ class PowerSecretsTest(unittest.TestCase):
                 self.api.write_secret("my-secret", "api-key", bad_value)
         with self.assertRaises(ValueError):
             self.api.write_secret("my-secret", "bad kind!", "x")
+
+    def test_uppercase_and_underscore_secret_id_allowed(self):
+        self.api.write_secret("FIGMA_API_KEY", "api-key", "value")
+        items = self.api.secrets_payload()["items"]
+        self.assertIn("FIGMA_API_KEY", [item["id"] for item in items])
+        self.api.write_connector(self.connector(
+            id="FIGMA_MCP",
+            auth={"kind": "header", "secret": "FIGMA_API_KEY",
+                  "header": "Authorization", "scheme": "Bearer"},
+        ))
+        self.assertEqual(self.api.secret_used_by("FIGMA_API_KEY"), ["FIGMA_MCP"])
 
     def test_delete_secret_in_use_is_denied_by_api(self):
         self.api.write_secret("my-secret", "api-key", "value")
