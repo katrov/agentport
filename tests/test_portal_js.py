@@ -101,10 +101,11 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("Shell не запущен", index)
         self.assertIn("if (!wsIsReady(tool))", index)
 
-    def test_workspace_status_update_and_onboarding(self):
+    def test_workspace_status_update(self):
         index_html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
-        for marker in ("ws-conn", "ws-banner", "ws-onboarding", "ws-pane-tabs", "ws-notify"):
+        for marker in ("ws-conn", "ws-banner", "ws-pane-tabs", "ws-notify"):
             self.assertIn('id="' + marker + '"', index_html, marker)
+        self.assertNotIn("ws-onboarding", index_html)
         self.assertIn("ws-notify-pop", index_html)
         self.assertIn("ws-notify-badge", index_html)
         self.assertNotIn('<div class="ws-banner"', index_html)
@@ -114,10 +115,10 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn('id="agentport-version"', controls)
         self.assertIn("/api/power/update", controls)
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
-        for marker in ("wsRenderUpdate", "wsRenderOnboarding", "wsLoadUpdateStatus",
-                       "wsRenderBanner", "wsSetConn", "wsRenderPaneTabs",
-                       "/api/power/events?stream=update"):
+        for marker in ("wsRenderUpdate", "wsLoadUpdateStatus", "wsRenderBanner",
+                       "wsSetConn", "wsRenderPaneTabs", "/api/power/events?stream=update"):
             self.assertIn(marker, index, marker)
+        self.assertNotIn("wsRenderOnboarding", index)
         css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
         self.assertIn(".ws-pane-tabs", css)
         self.assertIn('.ws-pane:not(.is-active)', css)

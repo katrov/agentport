@@ -636,11 +636,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsUpdateDismissed = "";
   let wsUpdateRetryTimer = null;
   let wsNotifyOpen = false;
-  let wsOnboardingDismissed = false;
-  let wsOnboardingBackup = null;
   try {
     wsUpdateDismissed = localStorage.getItem("agentport:update-banner-dismissed") || "";
-    wsOnboardingDismissed = localStorage.getItem("agentport:onboarding-dismissed") === "1";
   } catch (e) { /* localStorage недоступен */ }
   let wsSideCollapseDir = "closing";
   let wsSessionPop = null;
@@ -877,47 +874,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const res = await agentportApi("/api/power/update", {cache: "no-store"}, {silent: true});
       if (res.ok) wsRenderUpdate(await res.json());
     } catch (e) { /* API недоступен — покажем баннер связи */ }
-  }
-
-  function wsIsStandalone() {
-    return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
-      window.navigator.standalone === true;
-  }
-
-  function wsRenderOnboarding() {
-    const card = document.getElementById("ws-onboarding");
-    if (!card) return;
-    if (wsOnboardingDismissed) {
-      card.hidden = true;
-      return;
-    }
-    card.hidden = false;
-    const steps = {
-      agent: (wsStatus.sessions || []).length > 0,
-      pwa: wsIsStandalone(),
-      notify: "Notification" in window && Notification.permission === "granted",
-      backup: wsOnboardingBackup === true,
-    };
-    let done = 0;
-    card.querySelectorAll("[data-step]").forEach(function (item) {
-      const ok = !!steps[item.dataset.step];
-      item.classList.toggle("is-done", ok);
-      if (ok) done += 1;
-    });
-    const count = document.getElementById("ws-onboarding-count");
-    if (count) count.textContent = done + " из 4";
-  }
-
-  async function wsLoadOnboardingBackup() {
-    if (wsOnboardingDismissed) return;
-    try {
-      const res = await agentportApi("/api/power/backups", {cache: "no-store"}, {silent: true});
-      if (res.ok) {
-        const data = await res.json();
-        wsOnboardingBackup = Array.isArray(data.backups) && data.backups.length > 0;
-      }
-    } catch (e) { /* нет связи — пункт останется неотмеченным */ }
-    wsRenderOnboarding();
   }
 
   function wsPendingKey(tool, session) {
@@ -1959,7 +1915,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     filterWorkspace();
     wsSyncPanes();
     updateActiveChrome();
-    wsRenderOnboarding();
   }
 
   function filterWorkspace() {
@@ -2558,8 +2513,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   wsSetConn("connecting");
-  wsRenderOnboarding();
-  wsLoadOnboardingBackup();
   wsLoadUpdateStatus();
   refreshSessions();
   wsConnectLiveEvents();
@@ -2577,8 +2530,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!document.hidden) {
       wsRequestCodeFolder();
       refreshSessions();
-      wsRenderOnboarding();
-      wsLoadOnboardingBackup();
     }
   });
   const notifyIcon = document.getElementById("ws-notify");
@@ -2628,14 +2579,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (event.key === "Escape" && wsNotifyOpen) wsSetNotifyOpen(false);
   });
   window.addEventListener("resize", () => { if (wsNotifyOpen) wsPositionNotifyPop(); });
-  const onboardingClose = document.getElementById("ws-onboarding-close");
-  if (onboardingClose) {
-    onboardingClose.addEventListener("click", () => {
-      wsOnboardingDismissed = true;
-      try { localStorage.setItem("agentport:onboarding-dismissed", "1"); } catch (e) { /* ignore */ }
-      wsRenderOnboarding();
-    });
-  }
   // PWA install: beforeinstallprompt работает только в top-level документе.
   // Страница «Управление» открыта в iframe панели и просит установку через postMessage.
   let pwaInstallEvent = null;
@@ -2645,7 +2588,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   });
   window.addEventListener("appinstalled", () => {
     pwaInstallEvent = null;
-    wsRenderOnboarding();
   });
   window.addEventListener("message", (event) => {
     if (event.origin !== location.origin) return;
