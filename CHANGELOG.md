@@ -13,9 +13,9 @@
   iframe инструментов; панель показывает заглушку поверх загруженного iframe, а
   потеря связи подтверждается API-пробой. Переключение вкладки браузера не
   сбрасывает открытый проект в VS Code.
-- Образы: QEMU binfmt в CI закреплён на `qemu-v9.2.2` — QEMU 10.2.1 даёт
-  `SIGILL` при `npm install` под arm64; в матрице образов включены
-  `fail-fast: false` и отмена устаревших запусков (`concurrency`).
+- Образы: arm64-сборка перенесена на нативный GitHub runner
+  (`ubuntu-24.04-arm`), QEMU-эмуляция Node/npm убрана из CI; в матрице образов
+  сохранены `fail-fast: false` и отмена устаревших запусков (`concurrency`).
 - Версии: Claude Code 2.1.353, Codex 0.179.0, Qwen 0.30.9, DeepSeek Harness
   0.3.0-rc.4, oh-my-pi v19.8.6, Playwright 1.66.1, open-code-review 1.14.16,
   OpenVSCode Server 1.109.5, GitHub CLI 2.108.0, GitLab CLI 1.140.0,

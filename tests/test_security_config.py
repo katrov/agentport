@@ -106,10 +106,15 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("ARG DOCKER_VERSION=29.10.2", power)
         self.assertIn("ARG COMPOSE_VERSION=5.8.1", power)
 
-    def test_image_workflow_pins_qemu_and_does_not_fail_fast(self):
+    def test_image_workflow_uses_native_arm64_runner(self):
         workflow = (ROOT / ".github" / "workflows" / "images.yml").read_text(encoding="utf-8")
-        self.assertIn("image: tonistiigi/binfmt:qemu-v9.2.2@sha256:"
-                      "1b804311fe87047a4c96d38b4b3ef6f62fca8cd125265917a9e3dc3c996c39e6",
+        self.assertIn("runs-on: ${{ matrix.runner }}", workflow)
+        self.assertIn("runner: ubuntu-24.04-arm", workflow)
+        self.assertNotIn("docker/setup-qemu-action", workflow)
+        self.assertNotIn("tonistiigi/binfmt", workflow)
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+                      workflow)
+        self.assertIn("actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
                       workflow)
         self.assertIn("fail-fast: false", workflow)
         self.assertIn("concurrency:", workflow)
