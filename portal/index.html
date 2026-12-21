@@ -49,8 +49,6 @@
         </button>
       </div>
       <div class="ws-actions">
-        <span class="ws-conn" id="ws-conn" data-state="connecting" role="status" aria-live="polite"><i></i><span id="ws-conn-text">Подключение…</span></span>
-        <span class="ws-version" id="ws-version" hidden></span>
         <button class="ws-btn" id="ws-close" type="button" hidden title="Закрыть активную панель" aria-label="Закрыть активную панель">✕</button>
         <button class="ws-btn" id="ws-output" type="button" hidden title="Вывод" aria-label="Вывод">☰</button>
         <button class="ws-btn" id="ws-select" type="button" hidden title="Режим выделения" aria-label="Режим выделения">⌶</button>
@@ -58,6 +56,7 @@
         <button class="ws-btn" id="ws-power" type="button" hidden title="Питание" aria-label="Питание">⏻</button>
         <a class="ws-btn" id="ws-open" href="#" target="_blank" rel="noopener" hidden title="Открыть в новой вкладке" aria-label="Открыть в новой вкладке">↗</a>
         <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
+        <span class="ws-conn" id="ws-conn" data-state="connecting" role="status" aria-live="polite" aria-label="Подключение…" title="Подключение к серверу…"><i></i></span>
       </div>
     </header>
     <div class="ws-banner" id="ws-banner" hidden role="status" aria-live="polite">

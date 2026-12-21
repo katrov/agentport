@@ -46,6 +46,10 @@
       <span class="card__icon">👤</span>
       <span class="card__body"><span class="card__name" id="whoami-user">…</span><span class="card__hint">текущий пользователь портала</span></span>
     </div>
+    <a class="card card--action" href="/update.html">
+      <span class="card__icon">🏷</span>
+      <span class="card__body"><span class="card__name" id="agentport-version">…</span><span class="card__hint">версия и commit</span></span>
+    </a>
     <a class="card card--action" href="/notifications.html">
       <span class="card__icon">🔔</span>
       <span class="card__body"><span class="card__name">Уведомления</span><span class="card__hint">включить, тест и диагностика push</span></span>
@@ -191,6 +195,19 @@
       .then((res) => res.ok ? res.json() : null)
       .then((data) => { if (data && data.user) whoamiEl.textContent = data.user; })
       .catch(() => { whoamiEl.textContent = "admin"; });
+  }
+  const versionEl = document.getElementById("agentport-version");
+  if (versionEl) {
+    agentportApi("/api/power/update", {cache: "no-store"}, {silent: true})
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => {
+        if (!data) { versionEl.textContent = "—"; return; }
+        const parts = [];
+        if (data.version) parts.push("v" + data.version);
+        if (data.commit) parts.push(data.commit);
+        versionEl.textContent = parts.join(" · ") || "—";
+      })
+      .catch(() => { versionEl.textContent = "—"; });
   }
 </script>
 </body>

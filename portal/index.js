@@ -723,8 +723,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!el) return;
     el.dataset.state = state;
     const text = state === "live" ? "Онлайн" : state === "offline" ? "Нет связи" : "Подключение…";
-    const label = document.getElementById("ws-conn-text");
-    if (label) label.textContent = text;
+    el.setAttribute("aria-label", text);
     el.title = state === "live" ? "Соединение с сервером активно"
       : state === "offline" ? "Связь с сервером потеряна — переподключение"
         : "Подключение к серверу…";
@@ -733,16 +732,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function wsUpdateKey(data) {
     if (!data) return "";
     return [data.state || "", data.commit || "", data.rc == null ? "" : data.rc].join(":");
-  }
-
-  function wsRenderVersion(data) {
-    const el = document.getElementById("ws-version");
-    if (!el) return;
-    const parts = [];
-    if (data && data.version) parts.push("v" + data.version);
-    if (data && data.commit) parts.push(data.commit);
-    el.textContent = parts.join(" · ");
-    el.hidden = !parts.length;
   }
 
   function wsRenderBanner() {
@@ -771,8 +760,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (wsUpdateDismissed !== key) {
         if (u.state === "done") {
           mode = "done";
-          message = "Обновление завершено" + (u.version ? " · v" + u.version : "") +
-            ". Перезагрузите страницу, чтобы открыть новую версию.";
+          message = "Обновление завершено. Перезагрузите страницу, чтобы открыть новую версию.";
           action = "reload";
           showLink = true;
           showClose = true;
@@ -805,7 +793,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsRenderUpdate(data) {
     wsUpdate = data || {};
-    wsRenderVersion(wsUpdate);
     wsRenderBanner();
     wsSyncPanes();
   }

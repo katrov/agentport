@@ -105,6 +105,11 @@ class PortalJsTest(unittest.TestCase):
         index_html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
         for marker in ("ws-conn", "ws-banner", "ws-onboarding", "ws-pane-tabs"):
             self.assertIn('id="' + marker + '"', index_html, marker)
+        self.assertNotIn('id="ws-version"', index_html)
+        self.assertNotIn('id="ws-conn-text"', index_html)
+        controls = (ROOT / "portal" / "controls.html").read_text(encoding="utf-8")
+        self.assertIn('id="agentport-version"', controls)
+        self.assertIn("/api/power/update", controls)
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         for marker in ("wsRenderUpdate", "wsRenderOnboarding", "wsLoadUpdateStatus",
                        "wsRenderBanner", "wsSetConn", "wsRenderPaneTabs",
