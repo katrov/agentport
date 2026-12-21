@@ -44,7 +44,8 @@
   lives in `codehome`, while its terminal runs as root.
 - **`no-new-privileges`** is also enabled for `auth-proxy`, `desktop`, `browser`,
   `hermes`, `dsh`, `code`, `browser-cdp`, `cli-proxy`, `authelia`, `agent-net`,
-  `files`, `power`, `figma-developer-mcp` and `connector-broker`.
+  `files`, `power`, `figma-developer-mcp`, `git-auth-helper` and
+  `connector-broker`.
 - **Secrets**: `.env` is gitignored and mode `600` (install/migrate/env apply); the
   env editor masks fields; the GigaChat Authorization Key is a password field;
   `tools.conf` is local and gitignored.
@@ -65,6 +66,16 @@
   public (only the broker can reach the service; the route stays on internal
   networks) so global MCP configs need no broker token. Global variables are
   unaffected.
+- **Git secret login**: on `/git.html` a hidden token can be selected from
+  `secrets/` for `gh`/`glab`. `power` reads the selected secret and sends only
+  that token to `git-auth-helper` over the internal `net_power` network. The
+  helper does not mount `secrets/` and exposes no secret-reading endpoints; it
+  joins `net_edge` only to get the same egress/VPN DNS as agents so private
+  GitLab hosts work. It runs `gh`/`glab` login against the shared agent home
+  and, on validation failure, restores the previous CLI config. The token value
+  is not returned to the browser or written to logs; as with a normal CLI login,
+  it is stored in the `gh`/`glab` config inside the shared agent home (readable
+  by agents).
 - **CA**: the local Caddy CA is installed into the system/NSS/Keychain/Root store;
   `caddy-root.crt` is gitignored.
 - **Headers**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; for CLI/DSH,

@@ -26,7 +26,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **Files** — dufs on top of the same `/workspace` the agents see: upload, download and delete files; file links and View/Edit open inside the current workspace pane instead of a new browser tab.
 - **Single sign-in** — Authelia with password and TOTP for all subdomains.
 - **Portal** — workspace with a sidebar and up to 4 panels, service and agent statuses, icon buttons for power, output and file upload in the panel header (labels in tooltips), drag-and-drop ordering of terminals and applications, and two-stage sidebar collapsing: first to icons, then to a narrow strip with a hover toolbar. In the collapsed sidebar, running sessions open in a popover on hover (tap on touch devices). Unused tools can be hidden in **Management → Interface settings** (stored in the browser); management actions live on the **Management** page. The header shows connection state as a compact dot, while the version and commit live on the **Management** page. Update/connection notifications appear as an icon at the bottom of the sidebar only while something is active; clicking it opens a popup with the message and actions, and notification targets open inside the workspace panel so the sidebar stays visible. The icon and its footer line are hidden when there are no active notifications. Changing the 1/2/3/4 layout does not reload open tools; on phones, multi-panel layouts show the active panel plus a tab strip.
-- **Git and SSH** — a dedicated screen for issuing an SSH key (with public-key copy) and signing in to the GitHub / GitLab CLI via device code.
+- **Git and SSH** — a dedicated screen for issuing an SSH key (with public-key copy) and signing in to the GitHub / GitLab CLI via device code or a hidden token from "Secrets and connectors".
 - **Agent statuses** — "working / waiting / ready" in the workspace and a browser notification when an agent waits for input (Claude hooks, Codex notify; for the rest, last activity).
 - **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/omp, plus a **Restore** button.
 - **PWA and notifications** — install the portal on iPhone/iPad/Android and desktop, an app badge with the number of waiting agents (`setAppBadge`), browser notifications for `waiting` / `done`, and Web Push (VAPID subscribe/send) when the tab is closed.
@@ -163,7 +163,7 @@ these files, so basic rules do not need to be duplicated in every project.
   environment variables, 2FA, Git/SSH and sign-out. **Projects** is a separate page
   at `/projects.html`.
 - **Git and SSH** (`/git.html`) — issue an SSH key, copy the public key and sign in to
-  GitHub/GitLab CLI via device code.
+  GitHub/GitLab CLI via device code or a hidden token from "Secrets and connectors".
 - **Clipboard** (`/clipboard.html`) — shared text between devices.
 - **Server status** (`/status.html`) — disk, memory, load, uptime and service health.
 - **Internal pages** keep their URL in the workspace panel: refreshing the page or
@@ -964,6 +964,9 @@ How it works:
    into the upstream request. Tokens can be revoked or reissued.
 4. **Env injection** for tools happens at launch (`agentport-env <tool>`), not
    through `.env.global`. Without configured connectors, sessions behave as before.
+5. **Git · SSH** — on `/git.html` you can choose a secret from "Secrets and
+   connectors" for `gh`/`glab` and log in with a hidden token: the value is not
+   shown, and `power` sends it only to the trusted `git-auth-helper` (see below).
 
 For an MCP client (for example, DSH), copy the connector URL
 `http://connector-broker:8096/c/<id>` (plus `/mcp` if the server requires it) and
@@ -1248,6 +1251,12 @@ Separate screen `/git.html`:
   `StrictHostKeyChecking=accept-new` is enabled in advance;
 - GitHub: device-code (`gh auth login --web`) or Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 does not support device-code), scopes `api`, `write_repository`.
+- Hidden token: choose a secret from "Secrets and connectors" in the host row and
+  click "Log in with secret". The value is never shown or written to the project;
+  `power` reads it and sends only that token to the trusted `git-auth-helper`,
+  which performs the `gh`/`glab` login. As with a regular login, the token is
+  then stored in the CLI config in the shared agent home, so re-run the login
+  after rotating the secret.
 
 GitHub and GitLab can be multiple hosts: at `/git.html` for each
 provider, hosts are added, and the token is entered separately for each host
@@ -1475,7 +1484,7 @@ cli-proxy/             nginx in front of ttyd: disables the browser context menu
 desktop/               webtop + Chromium + xdg-open/launcher
 sessions/              tmux status/control API (+ session projects)
 projects/              projects API: list/create/clone/delete
-git/                   SSH keys and gh/glab auth API
+git/                   SSH keys and gh/glab auth API + git-auth-helper
 power/                 container management/auto-sleep/env (+ its own Dockerfile)
 shell/                 bashrc/profile: ble.sh, fzf, history, git-prompt
 bin/                   agentport, agentport-status, open-url
@@ -1521,6 +1530,11 @@ The internal APIs only listen to the compose network; outside - Caddy + Authelia
 | POST | `/api/agent/ui` | `{"action":"open\|focus\|page\|project", ...}` — open/switch workspace panel or project page |
 
 **git** (`shell:8094`, route `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
+
+**secrets** (`power:8093`, route `/api/secrets*`): `GET /api/secrets` —
+secret metadata; `POST /api/secrets` — save; `DELETE /api/secrets?id=`;
+`POST /api/secrets/git-auth` — `{"id","provider","host"}`: sign in to `gh`/`glab`
+with the selected secret (the value is never returned).
 
 **projects** (`shell:8095`, route `/api/projects*`):
 `GET /api/projects` - list; `POST /api/projects` - `{mode:"empty"|"clone", …}`;

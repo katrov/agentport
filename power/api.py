@@ -29,6 +29,8 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from shared.agentport_http import audit as audit_write
 from shared.agentport_http import same_origin
+from shared.git_auth import HOST_RE as GIT_HOST_RE
+from shared.git_auth import PROVIDERS as GIT_PROVIDERS
 
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "http://docker-proxy:2375").rstrip("/")
 PROJECT = os.environ.get("COMPOSE_PROJECT", "agentport")
@@ -61,6 +63,9 @@ CONNECTOR_TYPES = ("http", "mcp")
 FIGMA_MCP_CONNECTOR_ID = "figma-developer-mcp"
 FIGMA_MCP_UPSTREAM = "http://figma-developer-mcp:3333"
 FIGMA_MCP_SECRET_ID = "FIGMA_API_KEY"
+GIT_AUTH_URL = os.environ.get(
+    "AGENTPORT_GIT_AUTH_URL", "http://git-auth-helper:8098"
+).rstrip("/")
 UPDATE_CONTAINER = "agentport-update"
 UPDATE_LOG = os.path.join(REPO, ".agentport-update.log")
 UPDATE_RC = os.path.join(REPO, ".agentport-update.rc")
@@ -2266,6 +2271,88 @@ def _default_connectors_worker():
         time.sleep(5)
 
 
+def _git_secret_value(sid):
+    """Прочитать значение секрета для одноразового входа через git-auth-helper."""
+    if not isinstance(sid, str) or not SECRET_ID_RE.fullmatch(sid):
+        raise ValueError("bad secret id")
+    try:
+        with open(_secret_value_path(sid), encoding="utf-8") as fh:
+            token = fh.read().strip()
+    except OSError:
+        raise ValueError("secret is not configured") from None
+    if not token:
+        raise ValueError("secret is not configured")
+    if len(token) > 8192:
+        raise ValueError("token too long")
+    return token
+
+
+def _git_error_text(text, token):
+    value = str(text or "")
+    if token:
+        value = value.replace(token, "***")
+    return value[:600] or "git-auth failed"
+
+
+def _git_auth_helper_login(provider, host, token):
+    """Отправить токен доверенному git-auth-helper (сеть net_power)."""
+    body = json.dumps({
+        "provider": provider,
+        "host": host,
+        "token": token,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        GIT_AUTH_URL + "/login",
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Agentport": "1",
+        },
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=90) as resp:
+            raw = resp.read(65536)
+    except urllib.error.HTTPError as exc:
+        error = ""
+        try:
+            payload = json.loads(exc.read(65536).decode("utf-8"))
+            if isinstance(payload, dict):
+                error = str(payload.get("error") or "")
+        except (OSError, ValueError, UnicodeDecodeError):
+            pass
+        return False, _git_error_text(error or f"git-auth helper HTTP {exc.code}", token)
+    except Exception as exc:  # noqa: BLE001
+        print(f"git-auth helper: {exc}", flush=True)
+        return False, "git-auth helper unavailable"
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return False, "git-auth helper returned invalid response"
+    if not isinstance(payload, dict) or not payload.get("ok"):
+        error = payload.get("error") if isinstance(payload, dict) else ""
+        return False, _git_error_text(error or "git-auth failed", token)
+    return True, {
+        "login": str(payload.get("login") or ""),
+        "provider": provider,
+        "host": host,
+    }
+
+
+def git_secret_login(sid, provider, host):
+    """Войти в gh/glab, используя значение выбранного секрета."""
+    if provider not in GIT_PROVIDERS:
+        return False, "bad provider"
+    if not isinstance(host, str) or not GIT_HOST_RE.fullmatch(host):
+        return False, "bad host"
+    try:
+        token = _git_secret_value(sid)
+    except ValueError as exc:
+        return False, str(exc)
+    return _git_auth_helper_login(provider, host, token)
+
+
 RATE_LIMIT = 60
 RATE_WINDOW = 60
 RATE: dict[str, list[float]] = {}
@@ -2563,6 +2650,28 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlparse(self.path)
         path = url.path
+        if path == "/api/secrets/git-auth":
+            try:
+                data = self._json_body(limit=16 * 1024)
+            except ValueError as exc:
+                self._send({"ok": False, "error": str(exc)}, 400)
+                return
+            sid = str(data.get("id") or "").strip()
+            provider = str(data.get("provider") or "").strip()
+            host = str(data.get("host") or "").strip()
+            ok, detail = git_secret_login(sid, provider, host)
+            safe_sid = sid if SECRET_ID_RE.fullmatch(sid) else "?"
+            safe_provider = provider if provider in GIT_PROVIDERS else "?"
+            safe_host = host if GIT_HOST_RE.fullmatch(host) else "?"
+            self._audit(
+                "git.secret_auth",
+                f"provider={safe_provider} host={safe_host} secret={safe_sid} ok={int(ok)}",
+            )
+            if not ok:
+                self._send({"ok": False, "error": detail}, 400)
+                return
+            self._send({"ok": True, **detail})
+            return
         if path == "/api/secrets":
             try:
                 data = self._json_body()

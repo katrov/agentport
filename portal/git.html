@@ -94,6 +94,8 @@
     word-break:break-all;
   }
   .hint{color:var(--muted);font-size:.85rem}
+  .hint a{color:var(--accent)}
+  .secret-select{min-width:220px}
 
   .hosts{display:flex;flex-direction:column;gap:12px;margin-top:12px}
   .host{border:3px solid var(--line);border-radius:4px;padding:12px 14px;background:rgba(0,0,0,.18)}
@@ -162,6 +164,11 @@
     </div>
   </section>
 
+  <p class="hint" id="secret-hint">Токен можно не вводить вручную: выбери секрет из
+    <a href="/secrets.html">«Секретов и подключений»</a> в строке хоста. Значение не
+    показывается, вход выполнит доверенный сервис; gh/glab сохранят его в своём конфиге,
+    как при обычном входе.</p>
+
   <section class="card" id="gh-card">
     <div class="card__head">
       <div class="card__title"><span class="dot" id="gh-dot"></span>GitHub</div>
@@ -197,6 +204,8 @@
   const $ = (id) => document.getElementById(id);
   let pollTimer = null;
   let lastState = {};
+  let secrets = [];
+  const selectedSecrets = {};
 
   async function request(path, opts) {
     const res = await agentportApi(API + path, Object.assign({cache: "no-store", headers: {"X-Agentport": "1"}}, opts));
@@ -343,6 +352,31 @@
     }
     wrap.appendChild(actions);
 
+    const secretRow = el("div", "actions token-row");
+    const secretSelect = el("select", "token secret-select");
+    secretSelect.setAttribute("aria-label", "Секрет из «Секретов и подключений»");
+    const availableSecrets = (secrets || []).filter((item) => item && item.configured);
+    let secretBtn;
+    if (!availableSecrets.length) {
+      secretSelect.disabled = true;
+      secretSelect.appendChild(new Option("— нет сохранённых секретов —", ""));
+    } else {
+      secretSelect.appendChild(new Option("— выбери секрет —", ""));
+      availableSecrets.forEach((item) => secretSelect.appendChild(new Option(item.id, item.id)));
+      const key = provider + ":" + host.host;
+      if (selectedSecrets[key] && availableSecrets.some((item) => item.id === selectedSecrets[key])) {
+        secretSelect.value = selectedSecrets[key];
+      }
+      secretSelect.addEventListener("change", () => {
+        selectedSecrets[key] = secretSelect.value;
+      });
+    }
+    secretBtn = el("button", "btn", "Войти по секрету");
+    secretBtn.disabled = !availableSecrets.length;
+    secretBtn.addEventListener("click", () => secretLogin(provider, host.host, secretSelect, secretBtn));
+    secretRow.append(secretSelect, secretBtn);
+    wrap.appendChild(secretRow);
+
     if (provider === "gh" && host.flow) {
       wrap.appendChild(buildFlow(provider, host.host, host.flow));
     }
@@ -392,7 +426,14 @@
 
   async function refresh() {
     try {
-      render(await request(""));
+      const [state, secretData] = await Promise.all([
+        request(""),
+        agentportApi("/api/secrets", {cache: "no-store"}, {silent: true})
+          .then((res) => res.ok ? res.json() : {items: []})
+          .catch(() => ({items: []})),
+      ]);
+      secrets = (secretData && secretData.items) || [];
+      render(state);
     } catch (e) {
       /* API недоступен — статус просто не обновляется */
     }
@@ -438,6 +479,39 @@
     } finally {
       btn.disabled = false;
       refresh();
+    }
+  }
+
+  async function secretLogin(provider, host, select, btn) {
+    const secretId = (select.value || "").trim();
+    if (!secretId) {
+      agentportSnackbar("Выбери секрет из «Секретов и подключений»", true);
+      select.focus();
+      return;
+    }
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Вход…";
+    try {
+      const res = await agentportApi("/api/secrets/git-auth", {
+        method: "POST",
+        cache: "no-store",
+        headers: {"X-Agentport": "1", "Content-Type": "application/json"},
+        body: JSON.stringify({id: secretId, provider, host}),
+      }, {silent: true});
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || data.ok === false) {
+        agentportSnackbar(data.error || data.reason || ("Не удалось войти по секрету " + secretId), true);
+      } else {
+        agentportSnackbar("Вход выполнен через секрет " + secretId
+          + (data.login ? " (" + data.login + ")" : ""));
+        await refresh();
+      }
+    } catch (e) {
+      agentportSnackbar("Не удалось войти по секрету", true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
     }
   }
 

@@ -31,6 +31,15 @@ from urllib.parse import parse_qs, urlparse
 
 from shared.agentport_http import audit as audit_write
 from shared.agentport_http import same_origin
+from shared.git_auth import (
+    PROVIDERS,
+    auth_login,
+    auth_status,
+    load_git_hosts,
+    run,
+    token_login,
+    valid_host,
+)
 
 SSH_DIR = os.environ.get("SSH_DIR") or os.path.expanduser("~/.ssh")
 KEY_PATH = os.path.join(SSH_DIR, "id_ed25519")
@@ -46,9 +55,6 @@ except ValueError:
 GH_HOST = os.environ.get("GH_HOST", "github.com")
 GLAB_HOST = os.environ.get("GLAB_HOST", "gitlab.com")
 GIT_HOSTS_FILE = os.environ.get("AGENTPORT_GIT_HOSTS", "/root/.agentport/git-hosts.json")
-
-HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
-PROVIDERS = ("gh", "glab")
 
 # ---------- device-flow: извлечение кода и ссылки из вывода ----------
 
@@ -74,15 +80,6 @@ def parse_flow(lines):
         if code and url:
             break
     return code, url
-
-
-# ---------- команды ----------
-
-def run(cmd, timeout=15, env=None, input=None):
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, input=input)
-    except Exception:
-        return None
 
 
 def ssh_state():
@@ -151,24 +148,7 @@ def default_hosts():
 
 def load_hosts():
     """Возвращает {"gh": [...], "glab": [...]}, не теряя сконфигурированные хосты."""
-    defaults = default_hosts()
-    try:
-        with open(GIT_HOSTS_FILE, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return defaults
-    if not isinstance(data, dict):
-        return defaults
-    out = {}
-    for provider in PROVIDERS:
-        raw = data.get(provider)
-        hosts = [h for h in raw if isinstance(h, str) and HOST_RE.fullmatch(h)] if isinstance(raw, list) else []
-        # Значение из .env всегда считается настроенным хостом по умолчанию.
-        default = defaults[provider][0]
-        if default not in hosts:
-            hosts.insert(0, default)
-        out[provider] = hosts
-    return out
+    return load_git_hosts(GIT_HOSTS_FILE, GH_HOST, GLAB_HOST)
 
 
 def save_hosts(hosts):
@@ -183,36 +163,12 @@ def save_hosts(hosts):
         pass
 
 
-def valid_host(host):
-    return bool(host) and bool(HOST_RE.fullmatch(host))
-
-
 # ---------- статусы/логин ----------
 
 # Статус авторизации проверяем быстро: если API-хост недоступен (например, из-за
 # VPN), ждать 15 секунд на каждый хост слишком долго — страница «Git · SSH»
 # выглядела бы зависшей.
 STATUS_TIMEOUT = 8
-
-
-def auth_status(provider, host):
-    """True, если CLI авторизован для хоста. False, если нет или CLI недоступен."""
-    if provider == "gh":
-        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=STATUS_TIMEOUT)
-    else:
-        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=STATUS_TIMEOUT)
-    return bool(r and r.returncode == 0)
-
-
-def auth_login(provider, host):
-    if provider == "gh":
-        r = run(["gh", "api", "user", "--hostname", host, "--jq", ".login"], timeout=STATUS_TIMEOUT)
-    else:
-        r = run(["glab", "api", "user", "--hostname", host, "--jq", ".username"], timeout=STATUS_TIMEOUT)
-    if r and r.returncode == 0:
-        name = r.stdout.strip()
-        return name or None
-    return None
 
 
 def flow_key(provider, host):
@@ -311,7 +267,7 @@ def _wait_for_code(state, timeout=8):
 
 
 def start_gh_flow(host, force=False):
-    if auth_status("gh", host) and not force:
+    if auth_status("gh", host, timeout=STATUS_TIMEOUT) and not force:
         return None, "already"
     argv = [
         "gh", "auth", "login",
@@ -336,25 +292,6 @@ def cancel_flow(provider, host):
             pass
         state["done"] = True
         state["error"] = "cancelled by user"
-
-
-def token_login(provider, host, token):
-    """Логин по готовому токену для конкретного хоста."""
-    token = (token or "").strip()
-    if not token or len(token) > 8192:
-        return False, "пустой или слишком длинный токен"
-    if provider == "gh":
-        r = run(["gh", "auth", "login", "--with-token", "--hostname", host,
-                 "--git-protocol", "ssh"], timeout=30, input=token + "\n")
-    else:
-        r = run(["glab", "auth", "login", "--hostname", host, "--stdin"],
-                timeout=30, input=token + "\n")
-    if r and r.returncode == 0:
-        return True, ""
-    text = ""
-    if r:
-        text = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
-    return False, (text[-600:] or "CLI не смог войти по токену")
 
 
 def add_host(provider, host):
@@ -385,7 +322,7 @@ def full_status():
         provider_hosts = []
         for host in load_hosts()[provider]:
             # Один вызов CLI вместо двух: и факт авторизации, и логин.
-            login = auth_login(provider, host)
+            login = auth_login(provider, host, timeout=STATUS_TIMEOUT)
             provider_hosts.append({
                 "host": host,
                 "authed": login is not None,

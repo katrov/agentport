@@ -761,5 +761,15 @@ window.AGENTPORT_I18N_EN = {
 "Подключений пока нет": "No connectors yet",
 "значение сохранено": "value saved",
 "значение не задано": "value not set",
-"Заменить": "Replace"
+"Заменить": "Replace",
+"Токен можно не вводить вручную: выбери секрет из": "You do not have to paste the token manually: choose a secret from",
+"в строке хоста. Значение не показывается, вход выполнит доверенный сервис; gh/glab сохранят его в своём конфиге, как при обычном входе.": "in the host row. The value is not shown; a trusted service performs the login, and gh/glab store it in their config as with a regular login.",
+"«Секретов и подключений»": "“Secrets and connectors”",
+"— нет сохранённых секретов —": "— no saved secrets —",
+"— выбери секрет —": "— choose a secret —",
+"Войти по секрету": "Log in with secret",
+"Вход…": "Signing in…",
+"Выбери секрет из «Секретов и подключений»": "Choose a secret from “Secrets and connectors”",
+"Секрет из «Секретов и подключений»": "Secret from “Secrets and connectors”",
+"Не удалось войти по секрету": "Could not log in with secret"
 };

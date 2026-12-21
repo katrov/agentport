@@ -40,7 +40,7 @@ Self-hosted браузерное рабочее место для AI-агент�
   месте. Без уведомлений иконка и полоса под ней скрыты. Переключение раскладки
   1/2/3/4 не перезагружает открытые инструменты; на
   телефоне многопанельные раскладки показывают активную панель и полосу вкладок.
-- **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного и вход в GitHub / GitLab CLI по device-code.
+- **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного, вход в GitHub / GitLab CLI по device-code или по скрытому токену из «Секретов и подключений».
 - **Статусы агентов** — «работает / ждёт / готово» в workspace, браузерное уведомление, когда агент ждёт ответа (Claude — хуки, Codex — notify; для остальных — последняя активность).
 - **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
@@ -197,7 +197,7 @@ VS Code и GUI, поэтому базовые правила не нужно д�
   общую страницу контролов: текущий пользователь, уведомления, установка PWA,
   буфер, статус сервера, логи контейнеров, переменные окружения, 2FA, Git/SSH и
   выход. **Проекты** — отдельная страница `/projects.html`.
-- **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code.
+- **Git и SSH** (`/git.html`) — выпуск SSH-ключа с копированием публичного и вход в GitHub/GitLab CLI по device-code или по скрытому токену из «Секретов и подключений».
 - **Буфер обмена** (`/clipboard.html`) — общий текст между устройствами.
 - **Статус сервера** (`/status.html`) — диск, память, load, uptime и состояние сервисов.
 - **Внутренние страницы** сохраняют свой URL в панели workspace: обновление страницы
@@ -989,6 +989,9 @@ tmux-сессии при этом завершатся. Приложения п�
 4. **Env-инъекция** для инструментов делается при запуске (`agentport-env <tool>`),
    а не через `.env.global`. Без настроенных подключений поведение сессий
    прежнее.
+5. **Git · SSH** — на `/git.html` для `gh`/`glab` можно выбрать секрет из
+   «Секретов и подключений» и войти скрытым токеном: значение не показывается,
+   `power` передаёт его только доверенному `git-auth-helper` (см. ниже).
 
 Для MCP-клиента (например, DSH) нужно скопировать URL вида
 `http://connector-broker:8096/c/<id>` (плюс `/mcp` по требованию сервера) и
@@ -1275,6 +1278,12 @@ Cursor Agent — это **Cursor CLI** (пакет `agent-cli-runtime`, кома
   заранее включён `StrictHostKeyChecking=accept-new`;
 - GitHub: device-code (`gh auth login --web`) или Personal Access Token;
 - GitLab: Personal Access Token (glab 1.53 не поддерживает device-code), scopes `api`, `write_repository`.
+- Скрытый токен: выбери секрет из «Секретов и подключений» в строке хоста и нажми
+  «Войти по секрету». Значение не показывается и не попадает в проект; `power`
+  читает его и передаёт только этот токен доверенному `git-auth-helper`,
+  который выполняет вход `gh`/`glab`. Как и при обычном входе, токен после
+  этого хранится в конфиге CLI в общем home агентов, поэтому при ротации
+  секрета повтори вход.
 
 GitHub и GitLab могут быть несколькими хостами: на `/git.html` для каждого
 провайдера добавляются хосты, и токен вводится отдельно для каждого хоста
@@ -1503,7 +1512,7 @@ cli-proxy/             nginx перед ttyd: отключает системн�
 desktop/               webtop + Chromium + xdg-open/launcher
 sessions/              API статуса и управления tmux (+ проекты сессий)
 projects/              API проектов: список/создание/клон/удаление
-git/                   API SSH-ключей и авторизации gh/glab
+git/                   API SSH-ключей и авторизации gh/glab + git-auth-helper
 power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
 shell/                 bashrc/profile: ble.sh, fzf, история, git-prompt
 bin/                   agentport, agentport-status, open-url
@@ -1549,6 +1558,11 @@ dsh/, hermes-web/      шлюзы веб-интерфейсов
 | POST | `/api/agent/ui` | `{"action":"open\|focus\|page\|project", ...}` — открыть/переключить панель или страницу проекта |
 
 **git** (`shell:8094`, маршрут `/api/git*`): `GET /`, `POST /ssh`, `POST /auth/gh`, `POST /auth/token?provider=gh|glab`, `POST /auth/cancel`.
+
+**secrets** (`power:8093`, маршрут `/api/secrets*`): `GET /api/secrets` —
+метаданные секретов; `POST /api/secrets` — сохранить; `DELETE /api/secrets?id=`;
+`POST /api/secrets/git-auth` — `{"id","provider","host"}`: войти `gh`/`glab`
+по выбранному секрету (значение не возвращается).
 
 **projects** (`shell:8095`, маршрут `/api/projects*`):
 `GET /api/projects` — список; `POST /api/projects` — `{mode:"empty"|"clone", …}`;

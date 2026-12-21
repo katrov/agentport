@@ -270,6 +270,55 @@ class PowerSecretsTest(unittest.TestCase):
             self.api._ensure_default_connectors()
         apply.assert_called_once()
 
+    def test_git_secret_login_reads_secret_and_forwards_token(self):
+        self.api.write_secret("GH_TOKEN", "api-key", "TEST-TOKEN")
+        with mock.patch.object(
+            self.api, "_git_auth_helper_login",
+            return_value=(True, {"login": "octocat", "provider": "gh",
+                                 "host": "github.com"}),
+        ) as helper:
+            ok, detail = self.api.git_secret_login("GH_TOKEN", "gh", "github.com")
+        self.assertTrue(ok)
+        helper.assert_called_once_with("gh", "github.com", "TEST-TOKEN")
+        self.assertEqual(detail["login"], "octocat")
+        self.assertNotIn("TEST-TOKEN", json.dumps(detail))
+        self.assertFalse(self.api.git_secret_login("missing", "gh", "github.com")[0])
+        self.assertFalse(self.api.git_secret_login("GH_TOKEN", "bad", "github.com")[0])
+
+    def test_http_git_secret_endpoint_does_not_return_token(self):
+        self.api.write_secret("GH_TOKEN", "api-key", "TEST-TOKEN")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), self.api.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            body = json.dumps({
+                "id": "GH_TOKEN",
+                "provider": "gh",
+                "host": "github.com",
+            }).encode()
+            req = urllib.request.Request(
+                base + "/api/secrets/git-auth", data=body, method="POST",
+                headers={"Content-Type": "application/json", "X-Agentport": "1"},
+            )
+            with mock.patch.object(
+                self.api, "git_secret_login",
+                return_value=(True, {"login": "octocat", "provider": "gh",
+                                     "host": "github.com"}),
+            ) as login:
+                with urllib.request.build_opener(
+                    urllib.request.ProxyHandler({})
+                ).open(req, timeout=5) as resp:
+                    raw = resp.read().decode()
+                    data = json.loads(raw)
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["login"], "octocat")
+            self.assertNotIn("TEST-TOKEN", raw)
+            login.assert_called_once_with("GH_TOKEN", "gh", "github.com")
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

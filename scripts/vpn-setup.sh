@@ -29,7 +29,7 @@ MANAGED_NETS="net_edge net_front net_auth net_power"
 # DNS задаётся только контейнерам, владеющим network namespace. Остальные
 # сервисы пода наследуют /etc/resolv.conf якоря agent-net при создании;
 # desktop живёт в своём namespace и получает DNS отдельно.
-VPN_SERVICES="agent-net desktop"
+VPN_SERVICES="agent-net desktop git-auth-helper"
 # Четыре подсети для четырёх сетей agentport. Диапазоны 198.18/15 и 100.64/10
 # не являются RFC1918 и обычно не пересекаются с корпоративными сетями.
 SUBNET_GROUPS=(

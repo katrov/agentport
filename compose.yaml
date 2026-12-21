@@ -82,6 +82,7 @@ services:
       AGENTPORT_REPO: ${AGENTPORT_REPO_PATH:-/opt/agentport}
       AGENTPORT_AUDIT_LOG: /var/log/agentport/audit.log
       DOCKER_HOST: http://docker-proxy:2375
+      AGENTPORT_GIT_AUTH_URL: http://git-auth-helper:8098
     volumes:
       - ./power:/opt/power:ro
       - ./shared:/opt/shared:ro
@@ -701,6 +702,57 @@ services:
       - figma_images:/figma-images
       - ./tmux.conf:/etc/tmux.conf:ro
       - tmuxrun:/run/agentport-tmux
+
+  # Доверенный помощник входа gh/glab по секрету из «Секретов и подключений».
+  # Power читает выбранный секрет и передаёт только этот токен сюда по
+  # внутренней сети net_power; каталог secrets helper не монтирует.
+  git-auth-helper:
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    env_file: .env.global
+    security_opt:
+      - no-new-privileges:true
+    build:
+      context: .
+      target: ${SHELL_TARGET:-shell}
+    init: true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    working_dir: /tmp
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      HOME: /root
+      PYTHONPATH: /opt
+      PYTHONDONTWRITEBYTECODE: "1"
+      AGENTPORT_GIT_HOSTS: /root/.agentport/git-hosts.json
+      AGENTPORT_GIT_AUTH_PORT: "8098"
+      AGENTPORT_GIT_AUTH_BIND: 0.0.0.0
+      GH_HOST: ${GH_HOST:-github.com}
+      GLAB_HOST: ${GLAB_HOST:-gitlab.com}
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      - agenthome:/root
+      - ./git:/opt/git:ro
+      - ./shared:/opt/shared:ro
+    entrypoint: ["python3", "/opt/git/secret_helper.py"]
+    networks:
+      - net_power
+      - net_edge
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8098/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    mem_limit: 256m
+    cpus: "0.5"
 
   # Доверенный Figma MCP: держит только FIGMA_API_KEY и отдаёт HTTP MCP
   # connector-broker (сеть net_mcp). Агенты ходят через публичный внутренний

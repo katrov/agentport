@@ -35,7 +35,8 @@ class RequestSecurityTest(unittest.TestCase):
                           pathlib.Path(path).read_text(encoding="utf-8"))
 
     def test_origin_checks_in_all_apis(self):
-        for rel in ("power/api.py", "sessions/api.py", "git/api.py", "projects/api.py"):
+        for rel in ("power/api.py", "sessions/api.py", "git/api.py",
+                    "git/secret_helper.py", "projects/api.py"):
             api = load_module("origin_" + rel.replace("/", "_"), rel)
             same = api.same_origin
             self.assertTrue(same({}))

@@ -45,7 +45,8 @@
   доступ к workspace; его данные лежат в `codehome`, но терминал работает от root.
 - **no-new-privileges** включён также для `auth-proxy`, `desktop`, `browser`,
   `hermes`, `dsh`, `code`, `browser-cdp`, `cli-proxy`, `authelia`, `agent-net`,
-  `files`, `power`, `figma-developer-mcp` и `connector-broker`.
+  `files`, `power`, `figma-developer-mcp`, `git-auth-helper` и
+  `connector-broker`.
 - **Секреты**: `.env` в `.gitignore` и с правами `600` (install/migrate/env apply);
   env-редактор маскирует поля; Authorization Key GigaChat — password-поле;
   `tools.conf` локальный и игнорируется.
@@ -65,6 +66,16 @@
   публичный (сам сервис доступен только брокеру, маршрут не выходит за
   внутренние сети пода), чтобы глобальным MCP-конфигам не требовался
   broker-токен. Глобальные переменные при этом не меняются.
+- **Вход в Git по секрету**: на `/git.html` для `gh`/`glab` можно выбрать
+  скрытый токен из `secrets/`. `power` читает выбранный секрет и передаёт
+  только этот токен доверенному `git-auth-helper` по внутренней сети
+  `net_power`; helper не монтирует `secrets/` и не имеет endpoint'ов чтения
+  секретов. В `net_edge` он подключён только ради того же выхода в сеть/VPN
+  DNS, что и агенты, чтобы работали приватные GitLab-хосты. Он выполняет вход
+  `gh`/`glab` в общем home агентов и при ошибке проверки восстанавливает
+  прежний конфиг CLI. Значение токена не возвращается в браузер и не пишется
+  в логи; как и при обычном входе, оно сохраняется в конфиге `gh`/`glab` в
+  общем home (доступном агентам).
 - **CA**: локальный Caddy CA ставится в system/NSS/Keychain/Root store; `caddy-root.crt`
   в `.gitignore`.
 - **Заголовки**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; для CLI/DSH

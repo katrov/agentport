@@ -67,7 +67,7 @@ class SecurityConfigTest(unittest.TestCase):
 
     def test_agent_services_have_no_new_privileges(self):
         for name in ("auth-proxy", "shell", "desktop", "browser", "hermes", "dsh",
-                     "figma-developer-mcp"):
+                     "figma-developer-mcp", "git-auth-helper"):
             self.assertIn("no-new-privileges:true", self.service(name), name)
 
     def test_upstream_images_are_pinned(self):
