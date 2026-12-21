@@ -629,6 +629,13 @@ def kill_session(name, user="-"):
     emit("kill", {"name": name})
 
 
+def _connector_env_prefix(base):
+    """Shell-префикс для capability-env подключений; пусто без бинарника."""
+    if not base or not shutil.which("agentport-env"):
+        return ""
+    return 'eval "$(agentport-env ' + base + ' 2>/dev/null)"; '
+
+
 def start_session(name, resume=False, project=None, user="-"):
     if name in running_sessions():
         return
@@ -641,7 +648,7 @@ def start_session(name, resume=False, project=None, user="-"):
     tool = RESUME.get(base) if resume else None
     if not tool:
         tool = BINARIES.get(base, base)
-    cmd = "bash -lc '" + tool + "'"
+    cmd = "bash -lc '" + _connector_env_prefix(base) + tool + "'"
     args = ["new-session", "-d", "-s", name]
     if project:
         args += ["-c", os.path.join(PROJECTS_DIR, project)]
@@ -696,6 +703,9 @@ def _resume_in_pane(name):
     command = RESUME.get(name)
     if not command:
         return
+    base = session_base(name)
+    if base:
+        command = _connector_env_prefix(base) + command
     tmux("send-keys", "-t", name, command)
     tmux("send-keys", "-t", name, "Enter")
 

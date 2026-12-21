@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Секреты и подключения: новая страница `/secrets.html` и универсальный
+  `connector-broker` (профиль `connectors`) позволяют хранить секреты вне
+  агентской зоны, привязывать их к произвольным HTTP/MCP-подключениям и выдавать
+  агентам URL с capability-токеном вместо значения. OMP получает
+  `OPENAI_BASE_URL`/`OPENAI_API_KEY` через env-inject при запуске сессии;
+  глобальные переменные `.env.global` не изменяются.
 - Browser/desktop: Chromium запускается с `--enable-smooth-scrolling`, чтобы
   колесо мыши прокручивало страницы плавнее, как в браузере на хосте.
 - Compose: лимит памяти VS Code вынесен в `CODE_MEM` (по умолчанию 2g);

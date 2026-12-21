@@ -21,6 +21,14 @@ if [ -f .env.global ]; then
 else
   warn ".env.global отсутствует"
 fi
+if [ -d secrets ]; then
+  [ "$(perm secrets)" = "700" ] && ok "secrets 700" || fail "secrets права $(perm secrets), нужно 700"
+  while IFS= read -r -d '' f; do
+    [ "$(perm "$f")" = "600" ] && ok "$f 600" || fail "$f права $(perm "$f"), нужно 600"
+  done < <(find secrets -maxdepth 1 -type f -print0)
+else
+  warn "secrets/ отсутствует"
+fi
 
 for f in authelia/configuration.yml authelia/users_database.yml; do
   if [ -f "$f" ]; then
@@ -38,6 +46,9 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
       fail "$f отслеживается git"
     fi
   done
+  if [ -d secrets ] && git ls-files --error-unmatch secrets >/dev/null 2>&1; then
+    fail "secrets/ отслеживается git"
+  fi
   secrets="$(git grep -I -nE '(ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY)' -- . ':!*.md' ':!*.example' 2>/dev/null || true)"
   if [ -n "$secrets" ]; then
     fail "похоже на секреты в отслеживаемых файлах:"
@@ -49,7 +60,7 @@ else
   warn "не git-репозиторий, проверка tracked-файлов пропущена"
 fi
 
-for ignore in .env .env.global portal/hosts.js ssh/authorized_keys; do
+for ignore in .env .env.global secrets/ portal/hosts.js ssh/authorized_keys; do
   if [ -f .gitignore ] && ! grep -qxF "$ignore" .gitignore; then
     fail ".gitignore не содержит $ignore"
   fi

@@ -1,0 +1,96 @@
+#!/bin/sh
+# Печатает shell-присваивания env для инструмента из env-inject подключений.
+# Вызывается как: eval "$(agentport-env omp)".
+exec python3 - "$@" <<'PY'
+"""Печатает shell-присваивания env для инструмента из env-inject подключений.
+
+Вызывается как `eval "$(agentport-env omp)"` перед запуском агента.
+Значения секретов сюда не попадают: только capability-токен брокера.
+Если брокер или настройки недоступны — молча выходит с кодом 0.
+"""
+import json
+import os
+import shlex
+import sys
+import urllib.error
+import urllib.request
+
+
+def _opener():
+    # В контейнерах могут быть HTTP_PROXY/ALL_PROXY; брокер — внутренний адрес.
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _request(url, method="GET", data=None, headers=None, timeout=3):
+    body = None
+    request_headers = dict(headers or {})
+    if data is not None:
+        body = json.dumps(data).encode("utf-8")
+        request_headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=body, method=method,
+                                 headers=request_headers)
+    with _opener().open(req, timeout=timeout) as response:
+        raw = response.read(2 * 1024 * 1024)
+    return json.loads(raw.decode("utf-8"))
+
+
+def main(argv):
+    if len(argv) < 2:
+        return 0
+    tool = str(argv[1]).strip()
+    if not tool:
+        return 0
+    broker = os.environ.get("AGENTPORT_BROKER_URL", "http://connector-broker:8096").rstrip("/")
+    try:
+        registry = _request(broker + "/registry")
+    except (OSError, ValueError, urllib.error.URLError):
+        return 0
+    connectors = registry.get("connectors") if isinstance(registry, dict) else None
+    if not isinstance(connectors, list):
+        return 0
+    for connector in connectors:
+        if not isinstance(connector, dict):
+            continue
+        cid = connector.get("id")
+        inject = connector.get("env_inject") or {}
+        if not isinstance(inject, dict):
+            continue
+        tools = inject.get("tools") or []
+        if not isinstance(tools, list) or tool not in tools:
+            continue
+        env = inject.get("env") or {}
+        if not isinstance(env, dict) or not env:
+            continue
+        base_url = str(connector.get("base_url") or "")
+        token = ""
+        need_token = any("{{capability}}" in str(value) for value in env.values())
+        if need_token:
+            try:
+                minted = _request(
+                    broker + "/c/" + str(cid) + "/capability",
+                    method="POST",
+                    data={},
+                    headers={"X-Agentport": "1"},
+                )
+            except (OSError, ValueError, urllib.error.URLError):
+                continue
+            token = str(minted.get("token") or "") if isinstance(minted, dict) else ""
+            if not token:
+                continue
+        lines = []
+        for key, value in env.items():
+            if not isinstance(key, str) or not isinstance(value, str):
+                continue
+            resolved = (value.replace("{{base_url}}", base_url)
+                        .replace("{{capability}}", token)
+                        .replace("{{connector}}", str(cid)))
+            lines.append("export " + key + "=" + shlex.quote(resolved))
+        if lines:
+            sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
+
+PY

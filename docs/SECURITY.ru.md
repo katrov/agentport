@@ -52,6 +52,14 @@
 - **Глобальные env-переменные**: `.env.global` с правами `600`, в `.gitignore`
   и бэкапах; подключаются через `env_file` к контейнерам приложений и CLI,
   значения видны в `docker inspect`.
+- **Секреты и подключения**: отдельный слой `/secrets.html` и брокер
+  `connector-broker` (профиль `connectors`). Значения лежат в `secrets/`
+  (каталог `700`, файлы `600`, в git и образ не входят; в бэкапе — как файлы,
+  аналогично `.env`), монтируются
+  только в брокер; агенты получают URL и capability-токен, а брокер подставляет
+  секрет в запрос к upstream. Входящие запросы к `/c/<id>/...` требуют токен,
+  клиентские `Authorization`/`x-api-key` заменяются, редиректы upstream
+  отклоняются. Глобальные переменные при этом не меняются.
 - **CA**: локальный Caddy CA ставится в system/NSS/Keychain/Root store; `caddy-root.crt`
   в `.gitignore`.
 - **Заголовки**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; для CLI/DSH

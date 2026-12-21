@@ -48,6 +48,7 @@ services:
       - "browser:127.0.0.1"
     networks:
       - net_edge
+      - net_secrets
 
   power:
     security_opt:
@@ -389,6 +390,7 @@ services:
       - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
       - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
       - ./ssh:/opt/ssh:ro
@@ -581,6 +583,7 @@ services:
       - ./hermes-web:/opt/hermes-web:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
       - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
       - ./tmux.conf:/etc/tmux.conf:ro
@@ -635,6 +638,7 @@ services:
       - ./tmux.conf:/etc/tmux.conf:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
       - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
       - tmuxrun:/run/agentport-tmux
@@ -685,10 +689,52 @@ services:
       - ./dsh:/opt/dsh:ro
       - ./bin/open-url:/usr/local/bin/open-url:ro
       - ./bin/agentport:/usr/local/bin/agentport:ro
+      - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
       - ./tmux.conf:/etc/tmux.conf:ro
       - tmuxrun:/run/agentport-tmux
+
+  connector-broker:
+    profiles: ["connectors"]
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      AGENTPORT_SECRETS_DIR: /etc/agentport/secrets
+      AGENTPORT_BROKER_PORT: "8096"
+      AGENTPORT_BROKER_PUBLIC_URL: http://connector-broker:8096
+      PYTHONDONTWRITEBYTECODE: "1"
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      - ./connectors:/opt/connectors:ro
+      - ./secrets:/etc/agentport/secrets:ro
+    entrypoint: ["python3", "/opt/connectors/broker.py"]
+    networks:
+      - net_secrets
+      - net_upstream
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8096/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    mem_limit: 256m
+    cpus: "0.5"
+
 volumes:
   hermeshome:
   sshkeys:
@@ -711,3 +757,6 @@ networks:
     internal: true
   net_power:
     internal: true
+  net_secrets:
+    internal: true
+  net_upstream:

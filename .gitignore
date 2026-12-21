@@ -2,6 +2,7 @@
 tools.conf
 .env
 .env.global
+secrets/
 authelia/configuration.yml
 authelia/users_database.yml
 authelia/db.sqlite3

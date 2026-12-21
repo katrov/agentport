@@ -16,6 +16,7 @@ jobs:
           cp .env.example .env
           touch .env.global
           docker compose config >/dev/null
+          docker compose --profile connectors config >/dev/null
           COMPOSE_FILE=compose.yaml:compose.localhost.yaml CADDYFILE=Caddyfile.localhost \
             docker compose config >/dev/null
 
@@ -36,16 +37,16 @@ jobs:
 
       - name: Python syntax
         run: |
-          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py shared/agentport_http.py dsh/gate.py desktop/app-launcher.py
+          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py shared/agentport_http.py connectors/broker.py dsh/gate.py desktop/app-launcher.py
 
       - name: Ruff
         run: |
           python3 -m pip install --quiet -r requirements-ci.txt
-          python3 -m ruff check power sessions git projects tests
+          python3 -m ruff check power sessions git projects connectors tests
 
       - name: Type check
         run: |
-          python3 -m mypy shared/agentport_http.py power/api.py sessions/api.py git/api.py projects/api.py
+          python3 -m mypy shared/agentport_http.py power/api.py sessions/api.py git/api.py projects/api.py connectors/broker.py
 
       - name: Secret scan
         run: |

@@ -158,6 +158,8 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY scripts/push-sender.js /opt/push/send.js
 COPY bin/agentport /usr/local/bin/agentport
 RUN chmod +x /usr/local/bin/agentport
+COPY bin/agentport-env /usr/local/bin/agentport-env
+RUN chmod +x /usr/local/bin/agentport-env
 
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
 COPY tools.conf* /opt/agentport/

@@ -451,6 +451,8 @@ if [ ! -f .env.global ]; then
   printf '# Пользовательские глобальные переменные (управляются через /env.html).\n' > .env.global
 fi
 chmod 600 .env.global
+mkdir -p secrets
+chmod 700 secrets
 
 # VPN-режим применяется отдельно, после установки: ./vpn.sh.
 # Установка не должна зависеть от VPN и не подхватывает старый override.

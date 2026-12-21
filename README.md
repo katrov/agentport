@@ -939,6 +939,48 @@ its changes (for example, `TZ` or `SHELL_MEM`) will be applied the next time
 `shell`/`shell-hermes` and profile `hermes`. `GIGACHAT_*` only gets into the shell
 after `./update.sh` (the container is restarted).
 
+## Secrets and connectors
+
+The `/secrets.html` page (⚙ → "Secrets and connectors") is a separate layer for
+secrets whose values must not be readable by agents. It does not replace or
+change `/env.html`: global variables keep working as before, while secrets are
+stored in `secrets/` (mode `700`, files `600`, excluded from git and images).
+
+How it works:
+
+1. **Secret** — an arbitrary name and value. The value is written once and never
+   shown again; the API returns metadata only.
+2. **Connector** — binds a secret to an upstream: type `http` (reverse proxy with
+   header injection) or `mcp` (streamable-http MCP proxy), with model/tool
+   allowlists and `env-inject` templates (`{{base_url}}`, `{{capability}}`).
+3. **Capability** — an agent receives the connector URL and a time-limited token
+   (7 days by default, revocable),
+   not the secret value. The broker validates the token and injects the real key
+   into the upstream request. Tokens can be revoked or reissued.
+4. **Env injection** for tools happens at launch (`agentport-env <tool>`), not
+   through `.env.global`. Without configured connectors, sessions behave as before.
+
+For an MCP client (for example, DSH), copy the connector URL
+`http://connector-broker:8096/c/<id>` (plus `/mcp` if the server requires it) and
+the `broker token` from the connector card. For OMP, bind `env-inject` to the
+`omp` tool, for example:
+
+```
+OPENAI_BASE_URL={{base_url}}
+OPENAI_API_KEY={{capability}}
+```
+
+The broker runs under the `connectors` compose profile and is started with the
+"Apply" button (`connector-broker` service); global variables and the `shell`
+container are not touched. See
+[docs/PLAN-secrets-connectors.ru.md](docs/PLAN-secrets-connectors.ru.md) for the
+design rationale and tests.
+
+If the agent environment sets `HTTP(S)_PROXY`, add `connector-broker` to
+`NO_PROXY` so requests to the broker stay direct. The broker itself connects to
+upstreams directly and does not read proxy variables; the upstream must be
+reachable from its network (for a host service, use `host.docker.internal`).
+
 ## Uninstall
 
 ```sh

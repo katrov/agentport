@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 import re
+import secrets as _secrets
 import shlex
 import shutil
 import socket
@@ -47,6 +48,16 @@ ENV_FILE = os.path.join(REPO, ".env")
 GLOBAL_ENV_FILE = os.path.join(REPO, ".env.global")
 COMPOSE_FILE = os.path.join(REPO, "compose.yaml")
 ENV_APPLY = os.environ.get("AGENTPORT_ENV_APPLY", "1") != "0"
+SECRETS_DIR = os.path.join(REPO, "secrets")
+CONNECTORS_APPLY = os.environ.get("AGENTPORT_CONNECTORS_APPLY", "1") != "0"
+BROKER_PUBLIC_URL = os.environ.get(
+    "AGENTPORT_BROKER_PUBLIC_URL", "http://connector-broker:8096"
+).rstrip("/")
+SECRET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+SECRET_KIND_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+CONNECTOR_TYPES = ("http", "mcp")
 UPDATE_CONTAINER = "agentport-update"
 UPDATE_LOG = os.path.join(REPO, ".agentport-update.log")
 UPDATE_RC = os.path.join(REPO, ".agentport-update.rc")
@@ -1807,6 +1818,376 @@ def scheduler():
 
 
 
+# ---------------------------------------------------------------------------
+# Секреты и подключения (универсальный брокер).
+# Секция не читает и не изменяет .env/.env.global — это отдельный слой.
+# ---------------------------------------------------------------------------
+
+def _secrets_dir(create=False):
+    if create:
+        os.makedirs(SECRETS_DIR, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(SECRETS_DIR, 0o700)
+        except OSError:
+            pass
+    return SECRETS_DIR
+
+
+def _atomic_private(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp." + str(os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def _read_json_file(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _secret_value_path(sid):
+    return os.path.join(SECRETS_DIR, sid + ".value")
+
+
+def _secret_meta_path(sid):
+    return os.path.join(SECRETS_DIR, sid + ".meta.json")
+
+
+def _connector_path(cid):
+    return os.path.join(SECRETS_DIR, cid + ".connector.json")
+
+
+def read_secret_meta(sid):
+    if not SECRET_ID_RE.fullmatch(sid or ""):
+        return None
+    meta = _read_json_file(_secret_meta_path(sid))
+    if not meta or meta.get("id") != sid:
+        return None
+    return meta
+
+
+def secret_configured(sid):
+    try:
+        return os.path.getsize(_secret_value_path(sid)) > 0
+    except OSError:
+        return False
+
+
+def write_secret(sid, kind, value):
+    sid = str(sid or "").strip()
+    if not SECRET_ID_RE.fullmatch(sid):
+        raise ValueError("bad secret id")
+    kind = str(kind or "api-key").strip()
+    if not SECRET_KIND_RE.fullmatch(kind):
+        raise ValueError("bad kind")
+    if not isinstance(value, str):
+        raise ValueError("bad value")
+    value = value.strip()
+    if not value or len(value) > 8192 or any(ch in value for ch in "\r\n\x00"):
+        raise ValueError("bad value")
+    _secrets_dir(create=True)
+    _atomic_private(_secret_value_path(sid), value)
+    meta = {"id": sid, "kind": kind, "updated_at": int(time.time())}
+    _atomic_private(_secret_meta_path(sid), json.dumps(meta, ensure_ascii=False))
+    return meta
+
+
+def delete_secret(sid):
+    if not SECRET_ID_RE.fullmatch(sid or ""):
+        raise ValueError("bad secret id")
+    for path in (_secret_value_path(sid), _secret_meta_path(sid)):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def list_secrets():
+    try:
+        names = sorted(os.listdir(SECRETS_DIR))
+    except OSError:
+        names = []
+    items = []
+    for name in names:
+        if not name.endswith(".meta.json"):
+            continue
+        sid = name[: -len(".meta.json")]
+        if not SECRET_ID_RE.fullmatch(sid):
+            continue
+        meta = read_secret_meta(sid)
+        if meta:
+            items.append(meta)
+    return items
+
+
+def read_connector(cid):
+    if not SECRET_ID_RE.fullmatch(cid or ""):
+        return None
+    data = _read_json_file(_connector_path(cid))
+    if not data or data.get("id") != cid:
+        return None
+    return data
+
+
+def list_connectors():
+    try:
+        names = sorted(os.listdir(SECRETS_DIR))
+    except OSError:
+        names = []
+    items = []
+    for name in names:
+        if not name.endswith(".connector.json"):
+            continue
+        cid = name[: -len(".connector.json")]
+        if not SECRET_ID_RE.fullmatch(cid):
+            continue
+        data = read_connector(cid)
+        if data:
+            items.append(data)
+    return items
+
+
+def ensure_signing_key():
+    path = os.path.join(SECRETS_DIR, ".signing-key")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            if fh.read().strip():
+                return
+    except OSError:
+        pass
+    _secrets_dir(create=True)
+    _atomic_private(path, _secrets.token_hex(32))
+
+
+def _connector_string_list(value, field):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError("bad " + field)
+    out = []
+    for item in value:
+        text = str(item).strip()
+        if not text or len(text) > 256:
+            raise ValueError("bad " + field)
+        if text not in out:
+            out.append(text)
+    return out
+
+
+def _normalize_connector(data, existing=None):
+    if not isinstance(data, dict):
+        raise ValueError("bad body")
+    cid = str(data.get("id") or "").strip()
+    if not SECRET_ID_RE.fullmatch(cid):
+        raise ValueError("bad connector id")
+    ctype = str(data.get("type") or "http").strip()
+    if ctype not in CONNECTOR_TYPES:
+        raise ValueError("unsupported connector type")
+    upstream = str(data.get("upstream") or "").strip()
+    parsed = urlparse(upstream)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("bad upstream")
+    if parsed.username or parsed.password:
+        raise ValueError("upstream must not contain credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("upstream must not contain query or fragment")
+    raw_auth = data.get("auth") or {}
+    if not isinstance(raw_auth, dict):
+        raise ValueError("bad auth")
+    auth = {}
+    secret_id = str(raw_auth.get("secret") or "").strip()
+    if secret_id:
+        if not SECRET_ID_RE.fullmatch(secret_id):
+            raise ValueError("bad auth secret")
+        auth["secret"] = secret_id
+    kind = str(raw_auth.get("kind") or "header").strip()
+    if kind != "header":
+        raise ValueError("unsupported auth kind")
+    auth["kind"] = kind
+    header = str(raw_auth.get("header") or "Authorization").strip()
+    if not HEADER_NAME_RE.fullmatch(header):
+        raise ValueError("bad auth header")
+    auth["header"] = header
+    if "scheme" in raw_auth:
+        scheme = str(raw_auth.get("scheme") or "").strip()
+    else:
+        scheme = "Bearer"
+    if scheme and not re.fullmatch(r"^[A-Za-z0-9._-]{1,32}$", scheme):
+        raise ValueError("bad auth scheme")
+    auth["scheme"] = scheme
+    raw_allow = data.get("allow") or {}
+    if not isinstance(raw_allow, dict):
+        raise ValueError("bad allow")
+    allow = {
+        "models": _connector_string_list(raw_allow.get("models"), "allow.models"),
+        "tools": _connector_string_list(raw_allow.get("tools"), "allow.tools"),
+        "paths": _connector_string_list(raw_allow.get("paths"), "allow.paths"),
+    }
+    for path in allow["paths"]:
+        if not path.startswith("/"):
+            raise ValueError("bad allow.paths")
+    raw_env_inject = data.get("env_inject") or {}
+    if not isinstance(raw_env_inject, dict):
+        raise ValueError("bad env_inject")
+    env_inject = {
+        "tools": _connector_string_list(
+            raw_env_inject.get("tools"), "env_inject.tools"
+        ),
+    }
+    raw_env = raw_env_inject.get("env") or {}
+    if not isinstance(raw_env, dict):
+        raise ValueError("bad env_inject.env")
+    env = {}
+    for key, value in raw_env.items():
+        name = str(key).strip()
+        if not ENV_NAME_RE.fullmatch(name):
+            raise ValueError("bad env name")
+        if (not isinstance(value, str) or len(value) > 2048
+                or any(ch in value for ch in "\r\n\x00")):
+            raise ValueError("bad env value")
+        env[name] = value
+    env_inject["env"] = env
+    conf = {
+        "id": cid,
+        "type": ctype,
+        "upstream": upstream,
+        "auth": auth,
+        "allow": allow,
+        "env_inject": env_inject,
+        "enabled": bool(data.get("enabled", True)),
+    }
+    if existing:
+        conf["broker_token"] = (str(existing.get("broker_token") or "")
+                                or _secrets.token_hex(24))
+        conf["revocation_epoch"] = int(existing.get("revocation_epoch") or 0)
+    else:
+        conf["broker_token"] = (str(data.get("broker_token") or "").strip()
+                                or _secrets.token_hex(24))
+        conf["revocation_epoch"] = 0
+    return conf
+
+
+def write_connector(data):
+    raw_id = str((data or {}).get("id") or "").strip()
+    existing = read_connector(raw_id) if SECRET_ID_RE.fullmatch(raw_id) else None
+    conf = _normalize_connector(data, existing=existing)
+    ensure_signing_key()
+    _secrets_dir(create=True)
+    _atomic_private(_connector_path(conf["id"]),
+                    json.dumps(conf, ensure_ascii=False, indent=2))
+    return conf
+
+
+def delete_connector(cid):
+    if not SECRET_ID_RE.fullmatch(cid or ""):
+        raise ValueError("bad connector id")
+    try:
+        os.unlink(_connector_path(cid))
+    except OSError:
+        pass
+
+
+def revoke_connector(cid):
+    conf = read_connector(cid)
+    if conf is None:
+        raise ValueError("connector not found")
+    conf["revocation_epoch"] = int(conf.get("revocation_epoch") or 0) + 1
+    _atomic_private(_connector_path(cid),
+                    json.dumps(conf, ensure_ascii=False, indent=2))
+    return conf
+
+
+def rotate_connector_token(cid):
+    conf = read_connector(cid)
+    if conf is None:
+        raise ValueError("connector not found")
+    conf["broker_token"] = _secrets.token_hex(24)
+    _atomic_private(_connector_path(cid),
+                    json.dumps(conf, ensure_ascii=False, indent=2))
+    return conf
+
+
+def connector_record(conf):
+    item = dict(conf)
+    item["base_url"] = BROKER_PUBLIC_URL + "/c/" + conf["id"]
+    return item
+
+
+def connector_running():
+    if not CONNECTORS_APPLY:
+        return None
+    items = docker_json("/containers/json?all=1")
+    if items is None:
+        return False
+    project = _project_from_items(items)
+    for item in items:
+        labels = item.get("Labels") or {}
+        if (labels.get("com.docker.compose.service") == "connector-broker"
+                and labels.get("com.docker.compose.project") == project):
+            return (item.get("State") or "").lower() == "running"
+    return False
+
+
+def secrets_payload():
+    items = []
+    for meta in list_secrets():
+        sid = meta["id"]
+        used_by = secret_used_by(sid)
+        items.append({
+            "id": sid,
+            "kind": meta.get("kind", "api-key"),
+            "configured": secret_configured(sid),
+            "used_by": used_by,
+            "updated_at": meta.get("updated_at"),
+        })
+    return {"items": items}
+
+
+def secret_used_by(sid):
+    return [c["id"] for c in list_connectors()
+            if (c.get("auth") or {}).get("secret") == sid]
+
+
+def connectors_payload():
+    return {
+        "items": [connector_record(conf) for conf in list_connectors()],
+        "broker_url": BROKER_PUBLIC_URL,
+        "running": connector_running(),
+    }
+
+
+def apply_connectors():
+    if not CONNECTORS_APPLY:
+        return {"applying": False, "reason": "apply disabled"}
+    if not os.path.isfile(ENV_FILE) or not os.path.isfile(COMPOSE_FILE):
+        return {"applying": False,
+                "reason": "нет .env или compose.yaml (проверь AGENTPORT_REPO_PATH)"}
+    values = read_env()
+    base = ["docker", "compose", "--project-directory", REPO,
+            "--project-name", _project_name()]
+    for compose_file in (values.get("COMPOSE_FILE") or "compose.yaml").split(":"):
+        if not compose_file:
+            continue
+        path = compose_file if os.path.isabs(compose_file) else os.path.join(REPO, compose_file)
+        base += ["-f", path]
+    cmd = base + ["--profile", "connectors", "up", "-d", "--no-build", "connector-broker"]
+    try:
+        proc = subprocess.run(cmd, cwd=REPO, env=compose_env(),
+                              capture_output=True, text=True, timeout=180)
+    except Exception as exc:  # noqa: BLE001
+        return {"applying": False, "reason": str(exc)[-600:]}
+    if proc.returncode != 0:
+        return {"applying": False,
+                "reason": (proc.stderr or proc.stdout or "connector-broker failed")[-600:]}
+    return {"applying": True, "reason": "connector-broker запущен"}
+
+
 RATE_LIMIT = 60
 RATE_WINDOW = 60
 RATE: dict[str, list[float]] = {}
@@ -1844,6 +2225,24 @@ class Handler(BaseHTTPRequestHandler):
             return True
         self._send({"status": "error", "message": "rate limit"}, 429)
         return False
+
+    def _json_body(self, limit=1024 * 1024):
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            raise ValueError("empty body")
+        if length > limit:
+            raise ValueError("body too large")
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ValueError("bad json") from None
+        if not isinstance(data, dict):
+            raise ValueError("bad body")
+        return data
 
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode()
@@ -1909,6 +2308,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/env":
             self._send({"ok": True, **env_payload()})
+            return
+        if path == "/api/secrets":
+            self._send({"ok": True, **secrets_payload()})
+            return
+        if path == "/api/connectors":
+            self._send({"ok": True, **connectors_payload()})
             return
         if path == "/api/power/events":
             q = parse_qs(urlparse(self.path).query)
@@ -2025,6 +2430,32 @@ class Handler(BaseHTTPRequestHandler):
             self._audit("backup.delete", "name=" + name)
             self._send({"ok": True})
             return
+        if url.path == "/api/secrets":
+            sid = (q.get("id") or [""])[0]
+            used_by = secret_used_by(sid)
+            if used_by:
+                self._send({"ok": False,
+                            "reason": "secret is used by connectors: "
+                                      + ", ".join(used_by)}, 400)
+                return
+            try:
+                delete_secret(sid)
+            except ValueError as exc:
+                self._send({"ok": False, "reason": str(exc)}, 400)
+                return
+            self._audit("secrets.del", "id=" + sid)
+            self._send({"ok": True, **secrets_payload()})
+            return
+        if url.path == "/api/connectors":
+            cid = (q.get("id") or [""])[0]
+            try:
+                delete_connector(cid)
+            except ValueError as exc:
+                self._send({"ok": False, "reason": str(exc)}, 400)
+                return
+            self._audit("connectors.del", "id=" + cid)
+            self._send({"ok": True, **connectors_payload()})
+            return
         if url.path != "/api/env":
             self.send_error(404)
             return
@@ -2054,6 +2485,48 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlparse(self.path)
         path = url.path
+        if path == "/api/secrets":
+            try:
+                data = self._json_body()
+                sid = str(data.get("id") or "").strip()
+                write_secret(sid, data.get("kind"), data.get("value"))
+            except ValueError as exc:
+                self._send({"ok": False, "reason": str(exc)}, 400)
+                return
+            self._audit("secrets.set", "id=" + sid)
+            self._send({"ok": True, **secrets_payload()})
+            return
+        if path == "/api/connectors":
+            try:
+                data = self._json_body()
+                conf = write_connector(data)
+            except ValueError as exc:
+                self._send({"ok": False, "reason": str(exc)}, 400)
+                return
+            self._audit("connectors.set", "id=" + conf["id"])
+            result = apply_connectors()
+            self._send({"ok": True, "apply": result, **connectors_payload()})
+            return
+        if path == "/api/connectors/apply":
+            self._audit("connectors.apply")
+            result = apply_connectors()
+            self._send({"ok": True, "apply": result, **connectors_payload()})
+            return
+        if path in ("/api/connectors/revoke", "/api/connectors/rotate-token"):
+            q = parse_qs(url.query)
+            cid = (q.get("id") or [""])[0]
+            try:
+                if path.endswith("/revoke"):
+                    revoke_connector(cid)
+                    self._audit("connectors.revoke", "id=" + cid)
+                else:
+                    rotate_connector_token(cid)
+                    self._audit("connectors.rotate-token", "id=" + cid)
+            except ValueError as exc:
+                self._send({"ok": False, "reason": str(exc)}, 400)
+                return
+            self._send({"ok": True, **connectors_payload()})
+            return
         if path == "/api/env/apply":
             self._audit("env.apply")
             result = apply_env()

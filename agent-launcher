@@ -103,7 +103,7 @@ case "$tool" in
       gigachat) hint="Нужен GIGACHAT_CREDENTIALS — Управление → Переменные окружения." ;;
       glm) hint="Нужен GLM_API_KEY — Управление → Переменные окружения." ;;
     esac
-    cmd="bash -lc '${run_cmd}; rc=\$?; printf \"\\033[?1049l\\033[0m\\033[?25h\"; echo; echo \"[${tool}] завершился (код \$rc) — открываю shell.\"; echo \"${hint}\"; exec bash'"
+    cmd="bash -lc 'eval \"\$(agentport-env ${tool} 2>/dev/null)\"; ${run_cmd}; rc=\$?; printf \"\\033[?1049l\\033[0m\\033[?25h\"; echo; echo \"[${tool}] завершился (код \$rc) — открываю shell.\"; echo \"${hint}\"; exec bash'"
     start "$cmd"
     ;;
   hermes)
@@ -116,7 +116,7 @@ case "$tool" in
         exit 1
       fi
     fi
-    start "bash -lc 'hermes chat --tui --native'"
+    start "bash -lc 'eval \"\$(agentport-env hermes 2>/dev/null)\"; hermes chat --tui --native'"
     ;;
   *)
     echo "Неизвестный инструмент: $tool"

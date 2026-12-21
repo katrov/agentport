@@ -27,6 +27,9 @@ if [ ! -f .env.global ]; then
   printf '# Пользовательские глобальные переменные (управляются через /env.html).\n' > .env.global
 fi
 chmod 600 .env.global
+# Секреты и подключения вне агентской зоны (см. docs/PLAN-secrets-connectors.ru.md).
+mkdir -p secrets
+chmod 700 secrets
 # VPN-режим включается только вручную через ./vpn.sh (маркер .agentport-vpn.enabled).
 # Унаследованный автоматический override от предыдущих версий убираем.
 if [ ! -f .agentport-vpn.enabled ] && [ -f compose.vpn.yaml ]; then

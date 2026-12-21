@@ -31,6 +31,12 @@ http://:{$APP_PORT} {
 	handle /api/env* {
 		reverse_proxy power:8093
 	}
+	handle /api/secrets* {
+		reverse_proxy power:8093
+	}
+	handle /api/connectors* {
+		reverse_proxy power:8093
+	}
 	handle /api/projects* {
 		reverse_proxy agent-net:8095
 	}

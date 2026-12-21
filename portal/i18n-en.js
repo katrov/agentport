@@ -745,5 +745,20 @@ window.AGENTPORT_I18N_EN = {
 "Перезагрузить страницу": "Reload page",
 "версия и commit": "version and commit",
 "Уведомление": "Notification",
-"Русский": "Russian"
+"Русский": "Russian",
+"Секреты и подключения": "Secrets and connectors",
+"Секреты и подключения — agentport": "Secrets and connectors - agentport",
+"секреты, MCP/HTTP-подключения, capability": "secrets, MCP/HTTP connectors, capabilities",
+"Секреты": "Secrets",
+"Подключения": "Connectors",
+"Новое подключение": "New connector",
+"Сохранить секрет": "Save secret",
+"Сохранить подключение": "Save connector",
+"Применить (запустить брокер)": "Apply (start broker)",
+"Секрет сохранён": "Secret saved",
+"Брокер не запущен. Нажми «Применить».": "Broker is not running. Click Apply.",
+"Секретов пока нет": "No secrets yet",
+"Подключений пока нет": "No connectors yet",
+"значение сохранено": "value saved",
+"значение не задано": "value not set"
 };

@@ -51,6 +51,14 @@
 - **Global env variables**: `.env.global` is mode `600`, gitignored and included in
   backups; it is loaded via `env_file` into application containers and the CLI, and
   values are visible in `docker inspect`.
+- **Secrets and connectors**: a separate `/secrets.html` layer and
+  `connector-broker` service (compose profile `connectors`). Values live in
+  `secrets/` (directory `700`, files `600`, excluded from git/images; included
+  in backups like `.env`), mounted only into the broker; agents receive a URL and a
+  capability token, and the broker injects the real secret into upstream
+  requests. Requests to `/c/<id>/...` require a token, client
+  `Authorization`/`x-api-key` headers are replaced, and upstream redirects are
+  rejected. Global variables are unaffected.
 - **CA**: the local Caddy CA is installed into the system/NSS/Keychain/Root store;
   `caddy-root.crt` is gitignored.
 - **Headers**: HSTS, nosniff, Referrer-Policy, Permissions-Policy; for CLI/DSH,
