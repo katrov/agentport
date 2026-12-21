@@ -82,6 +82,12 @@ class SecurityConfigTest(unittest.TestCase):
         template = (ROOT / ".env.example").read_text(encoding="utf-8")
         self.assertIn("CODE_MEM=2g", template)
 
+    def test_browser_enables_smooth_scrolling(self):
+        browser = self.service("browser")
+        self.assertIn("--enable-smooth-scrolling", browser)
+        launcher = (ROOT / "desktop" / "app-launcher.py").read_text(encoding="utf-8")
+        self.assertIn("--enable-smooth-scrolling", launcher)
+
     def test_files_ui_opens_files_in_same_pane(self):
         block = self.service("files")
         self.assertIn('--assets", "/opt/dufs-assets', block)

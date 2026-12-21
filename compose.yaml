@@ -474,7 +474,7 @@ services:
       SUBFOLDER: /browser/
       SELKIES_DESKTOP: "false|locked"
       NO_DECOR: "true"
-      CHROME_CLI: "--no-first-run --no-default-browser-check --remote-debugging-port=9222 --remote-allow-origins=*"
+      CHROME_CLI: "--no-first-run --no-default-browser-check --enable-smooth-scrolling --remote-debugging-port=9222 --remote-allow-origins=*"
       FILE_MANAGER_PATH: /workspace
     volumes:
       - browserhome:/config

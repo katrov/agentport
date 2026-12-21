@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Browser/desktop: Chromium запускается с `--enable-smooth-scrolling`, чтобы
+  колесо мыши прокручивало страницы плавнее, как в браузере на хосте.
 - Compose: лимит памяти VS Code вынесен в `CODE_MEM` (по умолчанию 2g);
   вместе с `SHELL_MEM` его можно поднять в `.env`.
 - Workspace: новая CLI-сессия появляется плашкой в сайдбаре сразу после

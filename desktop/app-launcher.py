@@ -30,6 +30,7 @@ if BROWSER:
         "--new-window",
         "--no-first-run",
         "--no-default-browser-check",
+        "--enable-smooth-scrolling",
     ]
 
 SESSION_ENV = "DISPLAY=:1 XAUTHORITY=/config/.XDG/Xauthority HOME=/config"
