@@ -169,7 +169,14 @@
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
 	}
-	reverse_proxy agent-net:3010
+	handle /__agentport/* {
+		header Cache-Control "no-cache"
+		root * /srv/portal
+		file_server
+	}
+	handle {
+		reverse_proxy agent-net:3010
+	}
 }
 
 {$HERMES_HOST} {

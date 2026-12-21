@@ -451,6 +451,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   async function refreshSessions() {
+    if (!wsCodeFolderSettled && wsCodeFolderReady &&
+        wsPanes.some(function (p) { return p && p.toolKey === "app:code"; })) {
+      await wsCodeFolderReady;
+    }
     try {
       const [res, powerRes] = await Promise.all([
         agentportApi("/api/sessions", {cache: "no-store"}, {silent: true}).catch(() => null),
@@ -620,6 +624,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsLinkDown = false;
   let wsLinkRetryTimer = null;
   let wsServicesKnown = false;
+  let wsCodeFolder = "";
+  let wsCodeFolderSettled = false;
+  let wsCodeFolderReady = null;
+  let wsCodeFolderResolve = null;
+  let wsCodeFolderBridge = null;
+  let wsCodeFolderOrigin = "";
   let wsLiveDown = { power: false, session: false };
   let wsConnState = "connecting";
   let wsUpdate = null;
@@ -959,8 +969,79 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     return session.slice(tool.id.length + 1);
   }
 
+  function wsSafeCodeFolder(folder) {
+    if (typeof folder !== "string") return "";
+    if (folder !== "/workspace" && folder.indexOf("/workspace/") !== 0) return "";
+    if (folder.indexOf("\n") >= 0 || folder.indexOf("\r") >= 0) return "";
+    return folder;
+  }
+
+  function wsSettleCodeFolder() {
+    if (wsCodeFolderSettled) return;
+    wsCodeFolderSettled = true;
+    if (wsCodeFolderResolve) {
+      var resolve = wsCodeFolderResolve;
+      wsCodeFolderResolve = null;
+      resolve();
+    }
+  }
+
+  function wsStartCodeFolderBridge() {
+    if (wsCodeFolderReady) return wsCodeFolderReady;
+    wsCodeFolderReady = new Promise(function (resolve) {
+      wsCodeFolderResolve = resolve;
+    });
+    try { wsCodeFolderOrigin = new URL(codeBase).origin; } catch (e) { wsCodeFolderOrigin = ""; }
+    if (!wsCodeFolderOrigin) {
+      wsSettleCodeFolder();
+      return wsCodeFolderReady;
+    }
+    var frame = document.createElement("iframe");
+    frame.id = "ws-code-folder-bridge";
+    frame.src = new URL("/__agentport/folder.html", codeBase).toString();
+    frame.hidden = true;
+    frame.tabIndex = -1;
+    frame.setAttribute("aria-hidden", "true");
+    window.addEventListener("message", function (event) {
+      if (event.origin !== wsCodeFolderOrigin) return;
+      if (frame.contentWindow && event.source !== frame.contentWindow) return;
+      var data = event.data;
+      if (!data || data.type !== "agentport:vscode-folder") return;
+      wsCodeFolder = wsSafeCodeFolder(data.folder);
+      wsSettleCodeFolder();
+    });
+    document.body.appendChild(frame);
+    wsCodeFolderBridge = frame;
+    // Пока вкладка активна, периодически просим bridge перечитать IndexedDB:
+    // так поздно открытая в VS Code папка попадёт в URL до следующей перезагрузки.
+    setInterval(wsRequestCodeFolder, 2000);
+    setTimeout(function () {
+      // Если bridge не ответил (старый Caddy/сервер), не блокируем workspace.
+      wsSettleCodeFolder();
+    }, 900);
+    return wsCodeFolderReady;
+  }
+
+  function wsRequestCodeFolder() {
+    if (!wsCodeFolderBridge || !wsCodeFolderBridge.contentWindow || !wsCodeFolderOrigin) return;
+    try {
+      wsCodeFolderBridge.contentWindow.postMessage({ type: "agentport:vscode-folder:read" }, wsCodeFolderOrigin);
+    } catch (e) { /* ignore */ }
+  }
+
   function wsToolHref(tool, session, project, page) {
     if (!tool) return "";
+    if (tool.id === "code") {
+      var folder = wsCodeFolder || "/workspace";
+      try {
+        var withFolder = new URL(tool.href);
+        withFolder.searchParams.set("folder", folder);
+        return withFolder.toString();
+      } catch (e) {
+        return tool.href + (tool.href.indexOf("?") >= 0 ? "&" : "?") +
+          "folder=" + encodeURIComponent(folder);
+      }
+    }
     if (tool.kind !== "cli") {
       if (tool.kind === "gui" && !tool.service && page &&
           typeof page === "string" && page.startsWith("/") && !page.startsWith("//")) {
@@ -1412,6 +1493,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   function wsOpenTool(toolKey, session, project, page) {
     const tool = wsTools.get(toolKey);
     if (!tool) return;
+    if (tool.id === "code") wsRequestCodeFolder();
     if (!wsPanesBuilt) wsBuildPanes();
     const sess = tool.kind === "cli" ? (session || tool.session || tool.id) : null;
     const proj = tool.kind === "cli" ? (project !== undefined ? project : null) : null;
@@ -2464,6 +2546,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
   buildWorkspace();
   wsLayoutButtons();
+  wsStartCodeFolderBridge();
   const savedCollapse = localStorage.getItem(WS_COLLAPSE_KEY);
   setSidebarState(savedCollapse === "2" ? 2 : savedCollapse === "1" ? 1 : 0);
   const bootParams = new URLSearchParams(location.search);
@@ -2492,6 +2575,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   window.addEventListener("resize", wsRenderPaneTabs);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
+      wsRequestCodeFolder();
       refreshSessions();
       wsRenderOnboarding();
       wsLoadOnboardingBackup();

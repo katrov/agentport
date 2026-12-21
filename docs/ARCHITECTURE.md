@@ -64,8 +64,10 @@ Layers (bottom to top):
   or service restarts and recreate the iframe when the backend is ready. A temporary
   portal API/SSE outage only overlays the loading placeholder, keeping the loaded iframe
   (VS Code state survives a browser tab switch); SSE errors are confirmed by an API
-  probe before the workspace is marked offline. The workspace header exposes connection
-  state as a dot;
+  probe before the workspace is marked offline. VS Code's last opened folder is read
+  from its browser IndexedDB through a same-origin bridge served on the code host, so
+  `?folder=` is restored when the iframe is recreated. The workspace header exposes
+  connection state as a dot;
   update/connection notifications live behind an icon at the bottom of the sidebar
   (opening a popup). Version/commit live on the Management page, while management
   pages keep persistent load/error states.

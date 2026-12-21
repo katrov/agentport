@@ -88,7 +88,10 @@ Layers: **host adapter** (`platform.sh`) → **Docker/Compose** → **Caddy + au
 - ttyd: dark theme, font, WebGL and large scrollback; exiting a CLI shows
   "Connection closed" instead of a bare shell.
 - Workspace: resizable panels, saved layout, terminal output search, statuses,
-  power controls, file upload and open-in-new-tab. While a service or the shell
+  power controls, file upload and open-in-new-tab. VS Code remembers the last opened
+  folder: the portal reads VS Code's browser state through the `/__agentport/` bridge
+  on the code host and passes `?folder=` when the iframe is recreated (default: `/workspace`).
+  While a service or the shell
   restarts, the panel shows a loading placeholder and recreates the tool iframe when
   the service is ready again. A temporary loss of the portal API/SSE marks the pane
   as waiting but keeps the loaded iframe, so switching browser tabs and reconnecting

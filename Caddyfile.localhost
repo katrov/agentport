@@ -125,7 +125,14 @@ http://:{$CODE_PORT} {
 	import secure
 	header -X-Frame-Options
 	header -Content-Security-Policy
-	reverse_proxy agent-net:3010
+	handle /__agentport/* {
+		header Cache-Control "no-cache"
+		root * /srv/portal
+		file_server
+	}
+	handle {
+		reverse_proxy agent-net:3010
+	}
 }
 
 http://:{$HERMES_PORT} {

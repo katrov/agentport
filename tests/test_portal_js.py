@@ -139,6 +139,20 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("interface-light-en", e2e)
         self.assertIn("workspace-mobile", e2e)
 
+    def test_vscode_folder_restored_from_browser_state(self):
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsStartCodeFolderBridge", index)
+        self.assertIn("/__agentport/folder.html", index)
+        self.assertIn("var folder = wsCodeFolder || \"/workspace\"", index)
+        self.assertIn("searchParams.set(\"folder\", folder)", index)
+        helper = (ROOT / "portal" / "__agentport" / "folder.html").read_text(encoding="utf-8")
+        self.assertIn("vscode-web-state-db-global", helper)
+        self.assertIn("recently.opened", helper)
+        for name in ("Caddyfile", "Caddyfile.localhost"):
+            caddy = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("handle /__agentport/*", caddy, name)
+            self.assertIn("root * /srv/portal", caddy, name)
+
     def test_transient_connection_loss_keeps_iframes(self):
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         start = index.index("function liveError(")

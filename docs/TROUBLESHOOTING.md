@@ -36,6 +36,11 @@ make doctor
 - **"Connection to the server lost" notification or "Waiting for the server…" placeholder** —
   Caddy/power is probably restarting; the workspace reconnects and reloads tools when
   ready. The notification is behind the bell icon at the bottom of the sidebar. Check `docker compose ps` and `docker compose logs --tail=40 caddy power`.
+- **VS Code opens "NO FOLDER OPENED" after switching browser tabs** — pull the
+  update and recreate Caddy so the `/__agentport/folder.html` bridge exists on the
+  code host (`docker compose up -d --force-recreate --no-deps caddy`). Open the
+  project once in VS Code; the portal then restores the latest folder through
+  VS Code's browser state.
 - **Update notification stays after completion** — reload the portal; the notification
   can also be dismissed with × in the sidebar popup. If the update actually failed, open
   `/update.html` and inspect the log.

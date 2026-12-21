@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>agentport VS Code folder bridge</title>
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+  var DB_NAME = "vscode-web-state-db-global";
+  var KEY = "recently.opened";
+  var last = "\u0000";
+  var timer = null;
+
+  function folderFromUri(uri) {
+    if (typeof uri !== "string" || !uri) return "";
+    try {
+      var parsed = new URL(uri);
+      var path = decodeURIComponent(parsed.pathname || "");
+      if (path === "/workspace" || path.indexOf("/workspace/") === 0) return path;
+    } catch (e) { /* не URL — попробуем как путь */ }
+    if (uri === "/workspace" || uri.indexOf("/workspace/") === 0) {
+      try { return decodeURIComponent(uri); } catch (e) { return ""; }
+    }
+    return "";
+  }
+
+  function readRecent(db) {
+    return new Promise(function (resolve) {
+      try {
+        if (!db.objectStoreNames.contains("ItemTable")) { resolve(""); return; }
+        var tx = db.transaction("ItemTable", "readonly");
+        var req = tx.objectStore("ItemTable").get(KEY);
+        req.onsuccess = function () {
+          var raw = req.result;
+          if (!raw) { resolve(""); return; }
+          var data;
+          try { data = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (e) { resolve(""); return; }
+          var entries = data && Array.isArray(data.entries) ? data.entries : [];
+          for (var i = 0; i < entries.length; i++) {
+            var folder = folderFromUri(entries[i] && entries[i].folderUri);
+            if (folder) { resolve(folder); return; }
+          }
+          resolve("");
+        };
+        req.onerror = function () { resolve(""); };
+      } catch (e) { resolve(""); }
+    });
+  }
+
+  async function read() {
+    if (!window.indexedDB || typeof indexedDB.databases !== "function") return "";
+    try {
+      var dbs = await indexedDB.databases();
+      if (!dbs.some(function (db) { return db && db.name === DB_NAME; })) return "";
+      var db = await new Promise(function (resolve, reject) {
+        var req = indexedDB.open(DB_NAME);
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+      });
+      try { return await readRecent(db); } finally { db.close(); }
+    } catch (e) { return ""; }
+  }
+
+  function report(folder) {
+    if (folder === last) return;
+    last = folder;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "agentport:vscode-folder", folder: folder }, "*");
+    }
+  }
+
+  async function tick() {
+    report(await read());
+  }
+
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.type !== "agentport:vscode-folder:read") return;
+    tick();
+  });
+  tick();
+  timer = setInterval(tick, 2000);
+})();
+</script>
+</body>
+</html>
