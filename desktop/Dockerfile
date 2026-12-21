@@ -19,25 +19,32 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN localedef -i ru_RU -c -f UTF-8 ru_RU.UTF-8 \
  && sed -i 's|URIs: http://|URIs: https://|g' /etc/apt/sources.list.d/*.sources 2>/dev/null || true; \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
-    apt-get update && apt-get install -y --no-install-recommends \
-      chromium \
-      chromium-l10n \
-      elementary-xfce-icon-theme \
-      greybird-gtk-theme \
-      gvfs \
-      libxfce4ui-utils \
-      thunar \
-      tumbler \
-      xdg-user-dirs \
-      xfce4-appfinder \
-      xfce4-notifyd \
-      xfce4-panel \
-      xfce4-session \
-      xfce4-settings \
-      xfconf \
-      xfdesktop4 \
-      xfwm4 \
-      xwayland \
+    for attempt in 1 2 3; do \
+      apt-get -o Acquire::Retries=5 update \
+      && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        chromium \
+        chromium-l10n \
+        elementary-xfce-icon-theme \
+        greybird-gtk-theme \
+        gvfs \
+        libxfce4ui-utils \
+        thunar \
+        tumbler \
+        xdg-user-dirs \
+        xfce4-appfinder \
+        xfce4-notifyd \
+        xfce4-panel \
+        xfce4-session \
+        xfce4-settings \
+        xfconf \
+        xfdesktop4 \
+        xfwm4 \
+        xwayland \
+      && break; \
+      echo "apt attempt $attempt failed, retrying" >&2; \
+      [ "$attempt" = 3 ] && exit 1; \
+      sleep 10; \
+    done \
  && mv /usr/bin/exo-open /usr/bin/exo-open-real \
  && mv /usr/bin/thunar /usr/bin/thunar-real \
  && rm -f /etc/xdg/autostart/xscreensaver.desktop \
