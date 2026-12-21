@@ -31,6 +31,30 @@ test.describe("UI smoke", () => {
     });
   });
 
+  test("layout switch keeps the open iframe", async ({ page }) => {
+    await login(page);
+    await page.goto("/");
+    await page.evaluate(() => {
+      localStorage.setItem("agentport:view", "workspace");
+      localStorage.setItem("agentport:ws-layout", "2");
+      localStorage.setItem("agentport:ws-panes", JSON.stringify([
+        { tool: "app:controls", session: null, project: null, page: "/interface.html" },
+        null,
+      ]));
+      localStorage.setItem("agentport:ws-active", "0");
+    });
+    await page.reload();
+    const findFrame = () => page.frames().find((f) => f.url().includes("interface.html"));
+    await expect.poll(() => !!findFrame()).toBe(true);
+    await findFrame().evaluate(() => { window.__layoutMarker = "kept"; });
+    await page.locator('#ws-layout [data-layout="4"]').click();
+    await page.locator('#ws-layout [data-layout="1"]').click();
+    await expect.poll(async () => {
+      const f = findFrame();
+      return f ? await f.evaluate(() => window.__layoutMarker).catch(() => null) : null;
+    }).toBe("kept");
+  });
+
   test.describe("mobile", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

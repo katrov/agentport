@@ -1075,13 +1075,50 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsSetLayout(n) {
     if (n === wsLayout) return;
-    const keep = wsPanes.filter(Boolean).slice(0, n);
-    wsLayout = n;
+    const oldLayout = wsLayout;
+    const activeSlot = wsPanes[wsActivePane] || null;
+    if (n > oldLayout) {
+      // Добавляем новые пустые панели, не трогая уже открытые iframe.
+      for (let i = oldLayout; i < n; i++) {
+        wsPanes[i] = null;
+        wsCreatePane(i);
+      }
+      wsLayout = n;
+    } else {
+      // Уменьшаем сетку: сохраняем первые n занятых панелей и переносим их
+      // местами только логически — DOM-элементы с iframe не перемещаются,
+      // поэтому открытые инструменты не перезагружаются.
+      const keepSlots = wsPanes.filter(Boolean).slice(0, n);
+      const keepSet = new Set(keepSlots);
+      const keptEls = [];
+      const keptSlots = [];
+      for (let i = 0; i < wsPanes.length; i++) {
+        const slot = wsPanes[i];
+        if (slot && keepSet.has(slot)) {
+          keptEls.push(wsPaneEls[i]);
+          keptSlots.push(slot);
+        } else if (wsPaneEls[i] && wsPaneEls[i].pane) {
+          wsPaneEls[i].pane.remove();
+        }
+      }
+      wsPanes = keptSlots;
+      wsPaneEls = keptEls;
+      wsLayout = n;
+      for (let i = keptSlots.length; i < n; i++) {
+        wsPanes[i] = null;
+        wsCreatePane(i);
+      }
+      let nextActive = activeSlot ? wsPanes.indexOf(activeSlot) : -1;
+      if (nextActive < 0) nextActive = wsPanes.findIndex(Boolean);
+      if (nextActive < 0) nextActive = 0;
+      wsActivePane = nextActive;
+    }
+    for (let i = 0; i < wsPaneEls.length; i++) {
+      if (wsPaneEls[i] && wsPaneEls[i].pane) wsPaneEls[i].pane.dataset.pane = String(i);
+    }
     localStorage.setItem(WS_LAYOUT_KEY, n);
     wsLayoutButtons();
-    wsBuildPanes();
-    keep.forEach((slot, i) => { wsPanes[i] = slot; });
-    if (wsActivePane >= n) wsActivePane = 0;
+    wsCreateSplitters();
     const slot = wsPanes[wsActivePane];
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;

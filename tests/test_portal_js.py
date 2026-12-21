@@ -136,6 +136,15 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("interface-light-en", e2e)
         self.assertIn("workspace-mobile", e2e)
 
+    def test_layout_switch_keeps_existing_panes(self):
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        start = index.index("function wsSetLayout(")
+        end = index.index("function wsSyncPanes(", start)
+        block = index[start:end]
+        self.assertIn("wsCreatePane", block)
+        self.assertNotIn("wsBuildPanes", block)
+        self.assertIn("keepSlots", block)
+
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportCommandPalette", ui)
