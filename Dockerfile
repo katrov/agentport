@@ -161,6 +161,15 @@ RUN chmod +x /usr/local/bin/agentport
 COPY bin/agentport-env /usr/local/bin/agentport-env
 RUN chmod +x /usr/local/bin/agentport-env
 
+# Figma MCP для глобального доверенного сервиса figma-developer-mcp.
+# Версия закреплена; бинарник доступен сервису и агентам, но FIGMA_API_KEY
+# в агентские контейнеры не попадает: его читает только отдельный сервис.
+ARG FIGMA_MCP_VERSION=0.13.2
+RUN --mount=type=cache,target=/root/.npm \
+    set -eux; \
+    npm install -g --no-fund --no-audit "figma-developer-mcp@${FIGMA_MCP_VERSION}"; \
+    figma-developer-mcp --version
+
 # Что ставить — в tools.conf (1 — да, 0 — пропустить)
 COPY tools.conf* /opt/agentport/
 RUN [ -f /opt/agentport/tools.conf ] || cp /opt/agentport/tools.conf.example /opt/agentport/tools.conf

@@ -394,8 +394,10 @@ services:
       - ./bin/agentport:/usr/local/bin/agentport:ro
       - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
+      - ./scripts/agentport-mcp-global.py:/usr/local/bin/agentport-mcp-global:ro
       - ./shell/skills:/etc/agentport/skills:ro
       - ./ssh:/opt/ssh:ro
+      - figma_images:/figma-images
       - tmuxrun:/run/agentport-tmux
   desktop:
     <<: *host-gateway
@@ -588,6 +590,7 @@ services:
       - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
+      - figma_images:/figma-images
       - ./tmux.conf:/etc/tmux.conf:ro
       - tmuxrun:/run/agentport-tmux
   code:
@@ -643,6 +646,7 @@ services:
       - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
+      - figma_images:/figma-images
       - tmuxrun:/run/agentport-tmux
     security_opt:
       - no-new-privileges:true
@@ -694,8 +698,53 @@ services:
       - ./bin/agentport-env:/usr/local/bin/agentport-env:ro
       - ./scripts/agentport-browser.js:/usr/local/bin/agentport-browser:ro
       - ./shell/skills:/etc/agentport/skills:ro
+      - figma_images:/figma-images
       - ./tmux.conf:/etc/tmux.conf:ro
       - tmuxrun:/run/agentport-tmux
+
+  # Доверенный Figma MCP: держит только FIGMA_API_KEY и отдаёт HTTP MCP
+  # connector-broker (сеть net_mcp). Агенты ходят через публичный внутренний
+  # маршрут брокера; секрет агенту не передаётся. MCP-процесс — под nobody.
+  figma-developer-mcp:
+    image: ${SHELL_IMAGE:-ghcr.io/katrov/agentport/shell:latest}
+    security_opt:
+      - no-new-privileges:true
+    build:
+      context: .
+      target: ${SHELL_TARGET:-shell}
+    init: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    working_dir: /tmp
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      AGENTPORT_SECRETS_DIR: /etc/agentport/secrets
+      FIGMA_SECRET_ID: FIGMA_API_KEY
+      FIGMA_MCP_PORT: "3333"
+      FIGMA_MCP_PACKAGE: figma-developer-mcp@0.13.2
+      IMAGE_DIR: /figma-images
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      - ./scripts/figma-mcp-entrypoint.sh:/usr/local/bin/figma-mcp-entrypoint.sh:ro
+      - ./secrets:/etc/agentport/secrets:ro
+      - figma_images:/figma-images
+    entrypoint: ["/bin/sh", "/usr/local/bin/figma-mcp-entrypoint.sh"]
+    networks:
+      - net_mcp
+      - net_upstream
+    mem_limit: 512m
+    cpus: "0.5"
 
   connector-broker:
     profiles: ["connectors"]
@@ -727,6 +776,7 @@ services:
     entrypoint: ["python3", "/opt/connectors/broker.py"]
     networks:
       - net_secrets
+      - net_mcp
       - net_upstream
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8096/healthz"]
@@ -740,6 +790,7 @@ services:
 volumes:
   hermeshome:
   sshkeys:
+  figma_images:
   caddy_data:
   caddy_config:
   workspace:
@@ -760,5 +811,7 @@ networks:
   net_power:
     internal: true
   net_secrets:
+    internal: true
+  net_mcp:
     internal: true
   net_upstream:

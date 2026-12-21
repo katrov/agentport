@@ -145,6 +145,18 @@ class ConnectorBrokerTest(unittest.TestCase):
         status, _, _ = _request(self.base, "POST", "/c/llm/chat/completions", {"x": 1})
         self.assertEqual(status, 401)
 
+    def test_public_connector_does_not_require_token(self):
+        self.write_connector(id="public", public=True, auth={})
+        self.store.refresh(force=True)
+        status, _, body = _request(
+            self.base, "POST", "/c/public/chat/completions", {"x": 1},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["id"], "chatcmpl-test")
+        seen = UpstreamHandler.seen[-1]
+        self.assertEqual(seen["path"], "/v1/chat/completions")
+        self.assertNotIn("authorization", seen["headers"])
+
     def test_broker_token_injects_secret_and_strips_client_headers(self):
         status, _, body = _request(
             self.base, "POST", "/c/llm/chat/completions", {"x": 1},

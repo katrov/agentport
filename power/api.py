@@ -58,6 +58,9 @@ SECRET_KIND_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 CONNECTOR_TYPES = ("http", "mcp")
+FIGMA_MCP_CONNECTOR_ID = "figma-developer-mcp"
+FIGMA_MCP_UPSTREAM = "http://figma-developer-mcp:3333"
+FIGMA_MCP_SECRET_ID = "FIGMA_API_KEY"
 UPDATE_CONTAINER = "agentport-update"
 UPDATE_LOG = os.path.join(REPO, ".agentport-update.log")
 UPDATE_RC = os.path.join(REPO, ".agentport-update.rc")
@@ -2053,6 +2056,12 @@ def _normalize_connector(data, existing=None):
             raise ValueError("bad env value")
         env[name] = value
     env_inject["env"] = env
+    if "public" in data:
+        if not isinstance(data.get("public"), bool):
+            raise ValueError("bad public")
+        public = data["public"]
+    else:
+        public = bool(existing.get("public", False)) if existing else False
     conf = {
         "id": cid,
         "type": ctype,
@@ -2060,6 +2069,7 @@ def _normalize_connector(data, existing=None):
         "auth": auth,
         "allow": allow,
         "env_inject": env_inject,
+        "public": public,
         "enabled": bool(data.get("enabled", True)),
     }
     if existing:
@@ -2176,7 +2186,10 @@ def apply_connectors():
             continue
         path = compose_file if os.path.isabs(compose_file) else os.path.join(REPO, compose_file)
         base += ["-f", path]
-    cmd = base + ["--profile", "connectors", "up", "-d", "--no-build", "connector-broker"]
+    cmd = base + [
+        "--profile", "connectors", "up", "-d", "--no-build",
+        "connector-broker", "figma-developer-mcp",
+    ]
     try:
         proc = subprocess.run(cmd, cwd=REPO, env=compose_env(),
                               capture_output=True, text=True, timeout=180)
@@ -2185,7 +2198,72 @@ def apply_connectors():
     if proc.returncode != 0:
         return {"applying": False,
                 "reason": (proc.stderr or proc.stdout or "connector-broker failed")[-600:]}
-    return {"applying": True, "reason": "connector-broker запущен"}
+    return {"applying": True, "reason": "connector-broker и figma-developer-mcp запущены"}
+
+
+def ensure_figma_mcp_connector():
+    """Создать/поддерживать публичный внутренний MCP-коннектор Figma.
+
+    Сервис figma-developer-mcp доступен только брокеру; агенты ходят через
+    /c/figma-developer-mcp/mcp. Публичность нужна, чтобы глобальный MCP был
+    доступен всем агентам без раздачи broker-токенов по их конфигам.
+    """
+    if not secret_configured(FIGMA_MCP_SECRET_ID):
+        return None
+    existing = read_connector(FIGMA_MCP_CONNECTOR_ID)
+    desired = {
+        "id": FIGMA_MCP_CONNECTOR_ID,
+        "type": "mcp",
+        "upstream": FIGMA_MCP_UPSTREAM,
+        "public": True,
+    }
+    if existing is None:
+        return write_connector({
+            **desired,
+            "enabled": True,
+            "auth": {},
+            "allow": {},
+            "env_inject": {},
+        })
+    current = dict(existing)
+    current.update(desired)
+    # enabled сохраняем: если пользователь отключил коннектор, не включаем
+    # обратно и не пишем глобальные MCP-настройки (реестр его не покажет).
+    current["enabled"] = bool(existing.get("enabled", True))
+    if all(existing.get(k) == v for k, v in desired.items()):
+        return existing
+    return write_connector(current)
+
+
+def _ensure_default_connectors():
+    """Создать Figma MCP-коннектор и применить compose (брокер + сервис)."""
+    try:
+        conf = ensure_figma_mcp_connector()
+    except Exception as exc:  # noqa: BLE001
+        print(f"default connectors: {exc}", flush=True)
+        return False
+    if conf is None:
+        return True
+    if not CONNECTORS_APPLY:
+        return True
+    # Всегда применяем: так обновляются образ/конфиг уже запущенного
+    # connector-broker и поднимается figma-developer-mcp. Если всё уже
+    # актуально, compose up — быстрый no-op.
+    result = apply_connectors()
+    if not result.get("applying"):
+        print(f"default connectors: {result.get('reason')}", flush=True)
+        return False
+    return True
+
+
+def _default_connectors_worker():
+    """Фоновый старт: дождаться секрета, создать коннектор и применить compose."""
+    for _ in range(24):
+        if not secret_configured(FIGMA_MCP_SECRET_ID):
+            return
+        if _ensure_default_connectors():
+            return
+        time.sleep(5)
 
 
 RATE_LIMIT = 60
@@ -2494,6 +2572,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({"ok": False, "reason": str(exc)}, 400)
                 return
             self._audit("secrets.set", "id=" + sid)
+            if sid == FIGMA_MCP_SECRET_ID:
+                threading.Thread(target=_ensure_default_connectors, daemon=True).start()
             self._send({"ok": True, **secrets_payload()})
             return
         if path == "/api/connectors":
@@ -2651,6 +2731,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=_default_connectors_worker, daemon=True).start()
     threading.Thread(target=scheduler, daemon=True).start()
     print(f"power api on {BIND}:{PORT}, repo={REPO}", flush=True)
     ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()

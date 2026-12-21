@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Figma MCP: добавлен доверенный сервис `figma-developer-mcp` (Streamable HTTP
+  MCP, только `FIGMA_API_KEY`, процесс под `nobody`, доступен только
+  `connector-broker`). При наличии секрета `power` создаёт внутренний публичный
+  коннектор `figma-developer-mcp` и при необходимости запускает брокер; агенты
+  ходят на `/c/figma-developer-mcp/mcp`. После появления секрета
+  запись `figma-developer-mcp` глобально добавляется в конфиги Claude Code,
+  Codex, OMP, Qwen, Cursor, Kimi Code, Devin, Antigravity, OpenCode и Hermes,
+  а DSH
+  подключает её через `--patch`; существующие записи не перезаписываются.
+  Картинки из `download_figma_images` складываются в общий том
+  `/figma-images`. REST-подключение `figma` в брокере остаётся без изменений.
 - Проекты: при старте AgentPort, если проекта `agentport` ещё нет, он
   автоматически клонируется из `main` в `/workspace/projects/agentport`.
   Существующий проект не изменяется; URL/ветку можно переопределить через

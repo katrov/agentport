@@ -980,11 +980,57 @@ The broker runs under the `connectors` compose profile and is started with the
 container are not touched. See
 [docs/PLAN-secrets-connectors.ru.md](docs/PLAN-secrets-connectors.ru.md) for the
 design rationale and tests.
+If `FIGMA_API_KEY` is set, `power` creates the `figma-developer-mcp` connector
+and starts the broker when needed (see below).
 
 If the agent environment sets `HTTP(S)_PROXY`, add `connector-broker` to
 `NO_PROXY` so requests to the broker stay direct. The broker itself connects to
 upstreams directly and does not read proxy variables; the upstream must be
 reachable from its network (for a host service, use `host.docker.internal`).
+
+### Global Figma MCP
+
+The `figma-developer-mcp` service runs by default and gives every CLI agent MCP
+access to Figma without putting `FIGMA_API_KEY` into agent containers:
+
+- it reads only the `FIGMA_API_KEY` secret from `secrets/` and serves Streamable
+  HTTP MCP at `http://figma-developer-mcp:3333/mcp` on the internal `net_mcp`
+  network, reachable only by `connector-broker` (no host port is published);
+- the MCP process runs as `nobody`, so other secrets are inaccessible; changing
+  the secret value restarts the MCP process;
+- `power` automatically creates (or maintains) an internal public connector
+  `figma-developer-mcp` and starts `connector-broker` when needed; agents use
+  the internal route
+  `http://connector-broker:8096/c/figma-developer-mcp/mcp` without a separate
+  broker token;
+- while the secret is absent the service waits and global MCP configs are left
+  untouched;
+- once the secret and connector are ready, the shell adds an entry named
+  `figma-developer-mcp` to the user-level (global) configs of Claude Code,
+  Codex, OMP, Qwen, Cursor, Kimi Code, Devin, Antigravity, OpenCode and Hermes;
+  DSH receives it through `--patch /opt/dsh/figma-mcp.patch.yml` for all AgentPort
+  DSH projects and sessions;
+- `download_figma_images` writes into the shared `/figma-images` volume, which
+  is also mounted in shell, DSH, VS Code and Hermes, so the paths returned by
+  the tool are readable by the agent.
+
+Existing entries named `figma-developer-mcp` are not overwritten, and project
+configs (for example `.mcp.json`) may take precedence over global ones. If Figma
+was already configured per project via stdio/`FIGMA_API_KEY`, remove the
+project-level entries to avoid duplicates and keep the token out of the project.
+
+The existing `figma` connector in the broker (`/c/figma`) stays a REST proxy to
+`api.figma.com`; it is **not** an MCP endpoint. It remains available for direct
+REST calls, while MCP clients are configured to use `figma-developer-mcp`. GLM
+uses the global Claude Code config, Hermes uses `~/.hermes/config.yaml`, and
+the GigaChat CLI has no native MCP config.
+
+All agents inside the pod can reach `figma-developer-mcp` (there are no
+per-project grants yet); the secret remains confined to the service, and the
+service itself is reachable only from the broker. The public MCP route does not
+leave the pod's internal networks.
+If you add `FIGMA_API_KEY` after DSH has already started, restart the DSH
+container (`docker compose restart dsh`) so the patch is applied.
 
 ## Uninstall
 

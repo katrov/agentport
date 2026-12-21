@@ -53,6 +53,39 @@ setup_agent_skill() {
 }
 setup_agent_skill
 
+# Глобальные MCP-настройки CLI-агентов (figma-developer-mcp). Ждём, пока
+# доверенный сервис прочитал FIGMA_API_KEY (/figma-images/.ready) и брокер
+# зарегистрировал коннектор figma-developer-mcp; до этого конфиги не трогаем.
+setup_global_mcp() {
+  _script=/usr/local/bin/agentport-mcp-global
+  [ -f "$_script" ] || return 0
+  _mcp_ready() {
+    [ -f /figma-images/.ready ] || return 1
+    curl -fsS --max-time 5 --noproxy '*' http://connector-broker:8096/registry 2>/dev/null \
+      | grep -Eq '"id"[[:space:]]*:[[:space:]]*"figma-developer-mcp"' || return 1
+    # Проверяем сам публичный маршрут: старый брокер без public-режима вернёт
+    # 401, недоступный upstream — 502; в обоих случаях конфиги не пишем.
+    _code="$(curl -sS --max-time 5 --noproxy '*' -o /dev/null -w '%{http_code}' \
+    http://connector-broker:8096/c/figma-developer-mcp/mcp 2>/dev/null || true)"
+    case "$_code" in
+      401|403|404|502|000|"") return 1 ;;
+    esac
+    return 0
+  }
+  mkdir -p /var/log/agentport
+  if _mcp_ready; then
+    python3 "$_script" >>/var/log/agentport/mcp-global.log 2>&1 || true
+  else
+    (
+      while ! _mcp_ready; do
+        sleep 5
+      done
+      python3 "$_script" >>/var/log/agentport/mcp-global.log 2>&1 || true
+    ) &
+  fi
+}
+setup_global_mcp
+
 # статус tmux-сессий для портала
 python3 /opt/sessions/api.py >/var/log/sessions-api.log 2>&1 &
 

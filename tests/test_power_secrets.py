@@ -141,6 +141,7 @@ class PowerSecretsTest(unittest.TestCase):
             self.connector(auth={"kind": "query", "secret": "my-secret"}),
             self.connector(env_inject={"tools": ["omp"], "env": {"bad name": "x"}}),
             self.connector(env_inject={"tools": ["omp"], "env": {"OK": "line\nbreak"}}),
+            self.connector(public="yes"),
         ]
         for case in cases:
             with self.assertRaises(ValueError):
@@ -235,9 +236,39 @@ class PowerSecretsTest(unittest.TestCase):
         self.assertTrue(result["applying"])
         cmd = run.call_args[0][0]
         self.assertIn("connector-broker", cmd)
+        self.assertIn("figma-developer-mcp", cmd)
         self.assertIn("connectors", cmd)
         self.assertNotIn("shell", cmd)
         self.assertNotIn("dsh", cmd)
+
+    def test_default_figma_mcp_connector_is_public_and_idempotent(self):
+        self.assertIsNone(self.api.ensure_figma_mcp_connector())
+        self.api.write_secret("FIGMA_API_KEY", "api-key", "value")
+        conf = self.api.ensure_figma_mcp_connector()
+        self.assertIsNotNone(conf)
+        self.assertEqual(conf["id"], "figma-developer-mcp")
+        self.assertEqual(conf["type"], "mcp")
+        self.assertEqual(conf["upstream"], "http://figma-developer-mcp:3333")
+        self.assertTrue(conf["public"])
+        again = self.api.ensure_figma_mcp_connector()
+        self.assertEqual(again["broker_token"], conf["broker_token"])
+        # Обновление из UI без поля public не должно ломать глобальный маршрут.
+        updated = self.api.write_connector({
+            "id": "figma-developer-mcp",
+            "type": "mcp",
+            "upstream": "http://figma-developer-mcp:3333",
+            "allow": {"tools": ["get_figma_data"]},
+        })
+        self.assertTrue(updated["public"])
+        self.assertEqual(updated["allow"]["tools"], ["get_figma_data"])
+
+    def test_default_figma_mcp_starts_broker_when_needed(self):
+        self.api.write_secret("FIGMA_API_KEY", "api-key", "value")
+        with mock.patch.object(self.api, "CONNECTORS_APPLY", True), \
+             mock.patch.object(self.api, "apply_connectors",
+                               return_value={"applying": True}) as apply:
+            self.api._ensure_default_connectors()
+        apply.assert_called_once()
 
 
 if __name__ == "__main__":

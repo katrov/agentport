@@ -25,13 +25,42 @@ fi
 IP="$(hostname -I | cut -d' ' -f1)"
 LOG=/tmp/dsh-web.log
 
-dsh web \
+# Глобальный Figma MCP подключаем только когда доверенный сервис уже
+# прочитал FIGMA_API_KEY и брокер зарегистрировал figma-developer-mcp.
+# Patch добавляет mcp-client, не меняя профиль.
+MCP_PATCH=""
+if [ -f /figma-images/.ready ] && [ -f /opt/dsh/figma-mcp.patch.yml ]; then
+  _figma_ready() {
+    curl -fsS --max-time 2 --noproxy '*' http://connector-broker:8096/registry 2>/dev/null \
+      | grep -Eq '"id"[[:space:]]*:[[:space:]]*"figma-developer-mcp"' || return 1
+    _code="$(curl -sS --max-time 2 --noproxy '*' -o /dev/null -w '%{http_code}' \
+      http://connector-broker:8096/c/figma-developer-mcp/mcp 2>/dev/null || true)"
+    case "$_code" in
+      401|403|404|502|000|"") return 1 ;;
+    esac
+    return 0
+  }
+  _deadline="$(( $(date +%s) + 30 ))"
+  while [ "$(date +%s)" -lt "$_deadline" ]; do
+    if _figma_ready; then
+      MCP_PATCH=/opt/dsh/figma-mcp.patch.yml
+      break
+    fi
+    sleep 1
+  done
+fi
+
+set -- \
   --host "$IP" \
   --port 3080 \
   --no-open \
   --public-url "$DSH_PUBLIC_URL" \
-  --trusted-host "$DSH_TRUSTED_HOST" \
-  >"$LOG" 2>&1 &
+  --trusted-host "$DSH_TRUSTED_HOST"
+if [ -n "$MCP_PATCH" ]; then
+  set -- --patch "$MCP_PATCH" "$@"
+fi
+
+dsh web "$@" >"$LOG" 2>&1 &
 DSH_PID=$!
 
 i=0

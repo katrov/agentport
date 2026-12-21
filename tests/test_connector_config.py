@@ -22,7 +22,9 @@ class ConnectorConfigTest(unittest.TestCase):
         self.assertNotIn("ports:", block)
         self.assertNotIn("agenthome", block)
         self.assertNotIn("workspace:", block)
-        self.assertEqual(text.count("./secrets:/etc/agentport/secrets:ro"), 1)
+        # Второй read-only монтаж secrets — у доверенного figma-developer-mcp:
+        # остальные секреты ему недоступны, процесс MCP работает под nobody.
+        self.assertEqual(text.count("./secrets:/etc/agentport/secrets:ro"), 2)
 
     def test_secrets_network_is_internal_and_attached(self):
         text = (ROOT / "compose.yaml").read_text(encoding="utf-8")

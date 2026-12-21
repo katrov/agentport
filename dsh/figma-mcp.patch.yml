@@ -1,0 +1,14 @@
+# Глобальный Figma MCP для всех проектов AgentPort DSH.
+#
+# figma-developer-mcp — доверенный HTTP-сервис, который держит FIGMA_API_KEY
+# только у себя и доступен лишь connector-broker. DSH подключается к
+# публичному внутреннему маршруту брокера; заголовок авторизации не нужен.
+# Если сервис ещё не готов, DSH всё равно стартует (failOnStartupError: false).
+- insert:
+    - id: agentport-mcp-figma-developer
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: figma-developer-mcp
+        transport: streamable-http
+        url: http://connector-broker:8096/c/figma-developer-mcp/mcp
+        failOnStartupError: false

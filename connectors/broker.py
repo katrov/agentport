@@ -314,6 +314,11 @@ class Handler(BaseHTTPRequestHandler):
         return ""
 
     def _authorized(self, connector):
+        # Явно публичный внутренний коннектор (глобальный MCP-сервис) не
+        # требует capability: доступ к нему всё равно ограничен внутренними
+        # сетями пода. Остальные — только по токену.
+        if connector.get("public") is True:
+            return True
         token = self._incoming_token()
         if not token:
             return False
