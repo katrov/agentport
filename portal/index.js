@@ -410,8 +410,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     }
     function liveError(which) {
       wsLiveDown[which] = true;
-      if (wsLiveDown.power && wsLiveDown.session) wsMarkLinkDown();
-      else if (!wsLinkDown) wsSetConn("connecting");
+      // Ошибка SSE не доказывает потерю связи: при сворачивании вкладки
+      // браузер может приостановить потоки, хотя API ещё доступны. Не
+      // пересоздаём iframe'ы сразу, а сначала проверяем API пробой.
+      if (!wsLinkDown) wsSetConn("connecting");
       wsScheduleLinkProbe(1200);
     }
     function liveOpen(which) {
@@ -695,11 +697,18 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (wsLinkRetryTimer) return;
     wsLinkRetryTimer = setTimeout(function () {
       wsLinkRetryTimer = null;
+      // Пока вкладка скрыта, не считаем кратковременные сбои потерей связи:
+      // при возврате visibilitychange сам запросит актуальный статус.
+      if (document.hidden) return;
       refreshSessions();
     }, typeof delay === "number" ? delay : 1500);
   }
 
   function wsMarkLinkDown() {
+    if (document.hidden) {
+      wsScheduleLinkProbe(1500);
+      return;
+    }
     if (!wsLinkDown) {
       wsLinkDown = true;
       wsSetConn("offline");
@@ -1051,7 +1060,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const slot = wsPanes[idx];
       const paneEl = wsPaneEls[idx];
       if (!slot || !paneEl) return;
-      if (paneEl.iframe) { paneEl.iframe.remove(); paneEl.iframe = null; }
+      if (paneEl.iframe && !wsLinkDown) { paneEl.iframe.remove(); paneEl.iframe = null; }
       wsSyncPanes();
       refreshSessions();
     });
@@ -1207,6 +1216,18 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const tool = slot.tool;
       const inst = wsSessionLabel(tool, slot.session);
       el.name.textContent = tool.name + (inst ? " · " + inst : "") + (slot.project ? " · " + slot.project : "");
+      if ((tool.kind === "cli" || tool.service) && wsLinkDown) {
+        // Кратковременная потеря связи не должна пересоздавать iframe:
+        // иначе VS Code и терминалы теряли бы открытый проект/состояние.
+        // Во время обновления стек пересоздаётся — там старый iframe убираем.
+        if (el.iframe && wsUpdate && wsUpdate.running) {
+          el.iframe.remove();
+          el.iframe = null;
+        }
+        el.empty.hidden = true;
+        wsSetPaneLoading(el, true, wsToolWaitLabel(tool), true);
+        continue;
+      }
       if (tool.kind === "cli" && !wsIsReady(tool)) {
         if (el.iframe) { el.iframe.remove(); el.iframe = null; }
         el.empty.hidden = true;
@@ -1243,6 +1264,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         el.iframe.remove();
         el.iframe = null;
       }
+      const hadIframe = !!el.iframe;
       if (!el.iframe) {
         const iframe = document.createElement("iframe");
         iframe.className = "ws-pane__frame";
@@ -1252,6 +1274,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         iframe.addEventListener("load", () => {
           if (el.iframe !== iframe) return;
           if (!wsIsReady(tool)) {
+            // При временной потере связи оставляем загруженный iframe под
+            // заглушкой: после восстановления он продолжит работать без
+            // перезагрузки состояния.
+            if (wsLinkDown) return;
             iframe.remove();
             el.iframe = null;
             el.empty.hidden = true;
@@ -1279,6 +1305,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         wsSetPaneLoading(el, true, "Загрузка " + tool.name + "…");
         iframe.src = href;
       }
+      if (hadIframe) wsSetPaneLoading(el, false);
     }
     wsRenderPaneTabs();
   }

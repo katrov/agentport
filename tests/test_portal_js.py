@@ -139,6 +139,18 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn("interface-light-en", e2e)
         self.assertIn("workspace-mobile", e2e)
 
+    def test_transient_connection_loss_keeps_iframes(self):
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        start = index.index("function liveError(")
+        end = index.index("function liveOpen(", start)
+        block = index[start:end]
+        self.assertNotIn("wsMarkLinkDown", block)
+        self.assertIn("wsScheduleLinkProbe", block)
+        start = index.index('if ((tool.kind === "cli" || tool.service) && wsLinkDown)')
+        block = index[start:start + 700]
+        self.assertIn("wsSetPaneLoading", block)
+        self.assertIn("if (el.iframe && wsUpdate && wsUpdate.running)", block)
+
     def test_layout_switch_keeps_existing_panes(self):
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         start = index.index("function wsSetLayout(")

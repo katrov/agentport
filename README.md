@@ -89,8 +89,10 @@ Layers: **host adapter** (`platform.sh`) → **Docker/Compose** → **Caddy + au
   "Connection closed" instead of a bare shell.
 - Workspace: resizable panels, saved layout, terminal output search, statuses,
   power controls, file upload and open-in-new-tab. While a service or the shell
-  restarts, or the portal API is unreachable, the panel shows a loading placeholder
-  and recreates the tool iframe when the service is ready again.
+  restarts, the panel shows a loading placeholder and recreates the tool iframe when
+  the service is ready again. A temporary loss of the portal API/SSE marks the pane
+  as waiting but keeps the loaded iframe, so switching browser tabs and reconnecting
+  does not reload VS Code or reset the open project.
 
 ## Projects
 
