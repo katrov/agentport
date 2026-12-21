@@ -124,6 +124,8 @@ class FigmaMcpConfigTest(unittest.TestCase):
             (home / ".cursor").mkdir()
             (home / ".kimi-code").mkdir()
             (home / ".config" / "opencode").mkdir(parents=True)
+            # agy создаёт пустой mcp_config.json; это не должно считаться битым JSON.
+            (home / ".gemini" / "config" / "mcp_config.json").write_text("", encoding="utf-8")
 
             (home / ".claude.json").write_text(
                 json.dumps(

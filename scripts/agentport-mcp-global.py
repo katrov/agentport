@@ -77,7 +77,15 @@ def read_json_object(path: pathlib.Path) -> dict[str, Any] | None:
     if not path.exists():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        log(f"{path}: пропускаю, не читается ({exc})")
+        return None
+    if not text.strip():
+        # Некоторые агенты (например, agy) создают пустой mcp_config.json.
+        return {}
+    try:
+        data = json.loads(text)
     except (OSError, json.JSONDecodeError) as exc:
         log(f"{path}: пропускаю, не читается как JSON ({exc})")
         return None
