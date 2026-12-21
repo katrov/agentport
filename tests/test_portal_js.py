@@ -172,6 +172,16 @@ class PortalJsTest(unittest.TestCase):
         css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
         self.assertIn("body:not(.ws-collapsed):not(.ws-hidden) .ws-side__foot", css)
 
+    def test_missing_shell_service_is_not_treated_as_stopped(self):
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        start = index.index("function wsIsShellReady(")
+        end = index.index("function wsIsReady(", start)
+        block = index[start:end]
+        self.assertIn("if (!Object.prototype.hasOwnProperty.call(services, \"shell\")) return true;", block)
+        self.assertNotIn("wsServicesKnown", index)
+        power = (ROOT / "power" / "api.py").read_text(encoding="utf-8")
+        self.assertIn('STATUS_SERVICES = ("shell", "desktop", "browser", "dsh", "hermes", "files", "code")', power)
+
     def test_transient_connection_loss_keeps_iframes(self):
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         start = index.index("function liveError(")

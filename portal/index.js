@@ -377,7 +377,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     lastStatuses = Object.assign({}, statuses);
   }
 
-  const SERVICE_LABEL = { desktop: "Рабочий стол", browser: "Браузер", dsh: "DeepSeek Harness", hermes: "Hermes", code: "VS Code", files: "Файлы" };
+  const SERVICE_LABEL = { shell: "Shell", desktop: "Рабочий стол", browser: "Браузер", dsh: "DeepSeek Harness", hermes: "Hermes", code: "VS Code", files: "Файлы" };
   function handleServiceNotifications(health) {
     if (!health) return;
     Object.keys(health).forEach((name) => {
@@ -467,7 +467,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
           try { power = await powerRes.json(); } catch (e) { power = null; }
         }
         if (power) {
-          if (power.services) { wsStatus.services = power.services; wsServicesKnown = true; }
+          if (power.services) wsStatus.services = power.services;
           if (power.health) wsStatus.serviceHealth = power.health;
           handleServiceNotifications(power.health);
           wsReconcilePowerPending();
@@ -483,7 +483,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       if (powerRes && powerRes.ok) {
         try {
           const power = await powerRes.json();
-          if (power && power.services) { data.services = power.services; wsServicesKnown = true; }
+          if (power && power.services) data.services = power.services;
           if (power && power.health) data.serviceHealth = power.health;
         } catch (e) {
           /* статус сервисов недоступен — оставляем как есть */
@@ -624,7 +624,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsPowerPending = {};
   let wsLinkDown = false;
   let wsLinkRetryTimer = null;
-  let wsServicesKnown = false;
   let wsCodeFolder = "";
   let wsCodeFolderSettled = false;
   let wsCodeFolderReady = null;
@@ -658,8 +657,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsIsShellReady() {
     const services = wsStatus.services || {};
-    const known = Object.prototype.hasOwnProperty.call(services, "shell");
-    if (!known) return !wsServicesKnown;
+    // Старый power не отдаёт shell в снимке статуса; не считаем его
+    // выключенным из-за отсутствующего ключа. При явном shell=false
+    // показываем штатную заглушку «включи в Сервисах».
+    if (!Object.prototype.hasOwnProperty.call(services, "shell")) return true;
     if (!services.shell) return false;
     const health = wsStatus.serviceHealth && wsStatus.serviceHealth.shell;
     return health !== "starting" && health !== "unhealthy";
@@ -684,7 +685,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const pending = wsPowerPending.shell;
       if (pending) return (pending.action === "stop" ? "Выключение shell…" : "Запуск shell…");
       const hasShell = Object.prototype.hasOwnProperty.call(services, "shell");
-      if (!hasShell ? wsServicesKnown : !services.shell) {
+      if (hasShell && !services.shell) {
         return "Shell не запущен — включи его в «Сервисах»";
       }
       return health === "unhealthy" ? "Перезапуск shell…" : "Запуск shell…";

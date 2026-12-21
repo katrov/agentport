@@ -36,7 +36,7 @@ RESTART_SERVICES = {"caddy", "shell"}
 # browser-cdp делит network namespace с browser: стартует после него и
 # останавливается вместе с ним, поэтому отдельно в white-list не нужен.
 SERVICE_COMPANIONS = {"browser": ("browser-cdp",)}
-STATUS_SERVICES = ("desktop", "browser", "dsh", "hermes", "files", "code")
+STATUS_SERVICES = ("shell", "desktop", "browser", "dsh", "hermes", "files", "code")
 SLEEP_SERVICES = [s.strip() for s in os.environ.get("SLEEP_SERVICES", "desktop,browser,dsh,hermes").split(",") if s.strip()]
 SLEEP_AT = os.environ.get("SLEEP_AT", "03:00").strip()
 BIND = os.environ.get("AGENTPORT_POWER_BIND", "0.0.0.0")
