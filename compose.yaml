@@ -376,6 +376,8 @@ services:
       BROWSER_CDP_URL: http://127.0.0.1:9222
       TMUX_TMPDIR: /run/agentport-tmux
       AGENTPORT_AUDIT_LOG: /var/log/agentport/audit.log
+      AGENTPORT_DEFAULT_PROJECT_URL: ${AGENTPORT_DEFAULT_PROJECT_URL:-https://github.com/katrov/agentport.git}
+      AGENTPORT_DEFAULT_PROJECT_BRANCH: ${AGENTPORT_DEFAULT_PROJECT_BRANCH:-main}
     volumes:
       - workspace:/workspace
       - auditlog:/var/log/agentport

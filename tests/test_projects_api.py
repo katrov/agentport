@@ -45,6 +45,35 @@ class ProjectsApiTest(unittest.TestCase):
         with self.assertRaises(self.api.ProjectError):
             self.api.clone_project("file:///etc", "x")
 
+    def test_ensure_default_project_skips_existing(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "agentport"))
+            with mock.patch.object(self.api, "PROJECTS_DIR", d), \
+                 mock.patch.object(self.api, "clone_project") as clone:
+                self.assertFalse(self.api.ensure_default_project())
+                clone.assert_not_called()
+
+    def test_ensure_default_project_clones_configured_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(self.api, "PROJECTS_DIR", d), \
+                 mock.patch.dict(os.environ, {
+                     "AGENTPORT_DEFAULT_PROJECT_URL": "https://example.com/fork.git",
+                     "AGENTPORT_DEFAULT_PROJECT_BRANCH": "main",
+                 }), \
+                 mock.patch.object(self.api, "clone_project") as clone:
+                clone.side_effect = lambda url, slug, branch="": os.makedirs(
+                    os.path.join(d, slug))
+                self.assertTrue(self.api.ensure_default_project())
+                clone.assert_called_once_with(
+                    "https://example.com/fork.git", "agentport", branch="main")
+
+    def test_ensure_default_project_ignores_clone_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(self.api, "PROJECTS_DIR", d), \
+                 mock.patch.object(self.api, "clone_project",
+                                   side_effect=self.api.ProjectError("boom")):
+                self.assertFalse(self.api.ensure_default_project())
+
     def test_upload_project_extracts_zip(self):
         with tempfile.TemporaryDirectory() as d:
             with mock.patch.object(self.api, "PROJECTS_DIR", d):

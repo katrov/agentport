@@ -149,6 +149,11 @@ volume'ах (`agenthome`, `workspace`, `codehome`, `caddy_data`).
 #2 — blog). URL `?arg=claude&arg=claude-2&arg=my-app`; tmux-сессия помечается
 `@project`, чипы/панель показывают проект.
 
+При старте AgentPort, если проекта `agentport` ещё нет, он автоматически
+клонируется из `main` в `/workspace/projects/agentport`. Существующий проект
+не изменяется и не обновляется. URL и ветку можно переопределить через
+`AGENTPORT_DEFAULT_PROJECT_URL` и `AGENTPORT_DEFAULT_PROJECT_BRANCH`.
+
 Создать проект — обычный каталог + правила:
 
 ```sh

@@ -21,6 +21,9 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
 MAX_BODY = 1024 * 1024
 MAX_UPLOAD = 1024 * 1024 * 1024
 CLONE_TIMEOUT = 600
+DEFAULT_PROJECT_SLUG = "agentport"
+DEFAULT_PROJECT_URL = "https://github.com/katrov/agentport.git"
+DEFAULT_PROJECT_BRANCH = "main"
 
 AGENTS_TEMPLATE = """# {name}
 
@@ -155,6 +158,30 @@ def clone_project(url, slug, branch=""):
         raise ProjectError(detail, 400)
     write_rules(path, slug, slug)
     return project_meta(slug)
+
+
+def ensure_default_project():
+    """Создаёт projects/agentport из main, если проекта ещё нет.
+
+    Существующий проект не трогаем: это может быть рабочая копия
+    пользователя. Запускается в фоне при старте projects API.
+    """
+    path = os.path.join(PROJECTS_DIR, DEFAULT_PROJECT_SLUG)
+    if os.path.exists(path):
+        return False
+    url = (os.environ.get("AGENTPORT_DEFAULT_PROJECT_URL")
+           or DEFAULT_PROJECT_URL).strip()
+    branch = (os.environ.get("AGENTPORT_DEFAULT_PROJECT_BRANCH")
+              or DEFAULT_PROJECT_BRANCH).strip()
+    try:
+        clone_project(url, DEFAULT_PROJECT_SLUG, branch=branch)
+    except ProjectError as exc:
+        print(f"default project: {exc.message}", flush=True)
+        return False
+    except Exception as exc:  # noqa: BLE001
+        print(f"default project: {exc}", flush=True)
+        return False
+    return True
 
 
 def delete_project(slug):
@@ -466,5 +493,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=ensure_default_project, daemon=True).start()
     print(f"projects api on :{PORT}, root={PROJECTS_DIR}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

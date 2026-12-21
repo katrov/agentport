@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Проекты: при старте AgentPort, если проекта `agentport` ещё нет, он
+  автоматически клонируется из `main` в `/workspace/projects/agentport`.
+  Существующий проект не изменяется; URL/ветку можно переопределить через
+  `AGENTPORT_DEFAULT_PROJECT_URL` и `AGENTPORT_DEFAULT_PROJECT_BRANCH`.
 - Секреты и подключения: новая страница `/secrets.html` и универсальный
   `connector-broker` (профиль `connectors`) позволяют хранить секреты вне
   агентской зоны, привязывать их к произвольным HTTP/MCP-подключениям и выдавать

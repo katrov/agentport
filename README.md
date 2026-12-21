@@ -110,6 +110,11 @@ at the same time (for example, #1 in `my-app` and #2 in `blog`). The URL is
 `?arg=claude&arg=claude-2&arg=my-app`; the tmux session is tagged with
 `@project`, and chips/panels show the project.
 
+On AgentPort startup, if the `agentport` project does not exist yet, it is
+automatically cloned from `main` into `/workspace/projects/agentport`. An existing
+project is left untouched and is not updated. The URL and branch can be overridden
+with `AGENTPORT_DEFAULT_PROJECT_URL` and `AGENTPORT_DEFAULT_PROJECT_BRANCH`.
+
 To create a project, make a directory with rules:
 
 ```sh
