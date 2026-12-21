@@ -154,6 +154,13 @@ class PortalJsTest(unittest.TestCase):
             self.assertIn("handle /__agentport/*", caddy, name)
             self.assertIn("root * /srv/portal", caddy, name)
 
+    def test_new_cli_session_gets_immediate_sidebar_chip(self):
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("wsPendingSessions", index)
+        self.assertIn("wsConfirmPendingSession", index)
+        self.assertIn("wsPendingSessions.forEach", index)
+        self.assertIn("!(wsStatus.sessions || []).includes(sess)", index)
+
     def test_notification_targets_stay_in_workspace(self):
         index_html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="ws-banner-actions"', index_html)

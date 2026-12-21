@@ -643,6 +643,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsSessionPop = null;
   let wsSessionPopTool = null;
   let wsSessionPopHideTimer = null;
+  let wsPendingSessions = new Set();
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -925,18 +926,39 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   function wsIsSessionOn(session) {
-    return !!(session && (wsStatus.sessions || []).includes(session));
+    return !!(session && ((wsStatus.sessions || []).includes(session) || wsPendingSessions.has(session)));
   }
 
   function wsToolSessions(tool) {
     if (!tool || tool.kind !== "cli") return [];
-    return (wsStatus.sessions || [])
+    const all = new Set(wsStatus.sessions || []);
+    wsPendingSessions.forEach((name) => all.add(name));
+    return Array.from(all)
       .filter((s) => s === tool.id || s.startsWith(tool.id + "-"))
       .sort((a, b) => {
         if (a === tool.id) return -1;
         if (b === tool.id) return 1;
         return a.localeCompare(b, undefined, {numeric: true});
       });
+  }
+
+  function wsConfirmPendingSession(session, attempt) {
+    if (!wsPendingSessions.has(session)) return;
+    const delay = attempt === 0 ? 300 : 700;
+    setTimeout(function () {
+      if (!wsPendingSessions.has(session)) return;
+      refreshSessions().then(function () {
+        if (!wsPendingSessions.has(session)) return;
+        if (attempt >= 10) {
+          wsPendingSessions.delete(session);
+          renderInstances();
+          wsSyncPanes();
+          updateActiveChrome();
+          return;
+        }
+        wsConfirmPendingSession(session, attempt + 1);
+      });
+    }, delay);
   }
 
   function wsSessionLabel(tool, session) {
@@ -1475,6 +1497,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const safePage = tool.kind === "gui" && !tool.service && typeof page === "string" &&
       page.startsWith("/") && !page.startsWith("//") ? page : null;
     const key = tool.kind === "cli" ? toolKey + "#" + sess : toolKey;
+    if (tool.kind === "cli" && sess &&
+        !(wsStatus.sessions || []).includes(sess) && !wsPendingSessions.has(sess)) {
+      // ttyd/agent-launcher создаёт tmux-сессию уже после загрузки iframe.
+      // Показываем чип сразу и подтверждаем его короткими опросами.
+      wsPendingSessions.add(sess);
+      wsConfirmPendingSession(sess, 0);
+    }
     let idx = wsPanes.findIndex((p) => p && p.key === key);
     if (idx < 0) {
       idx = wsPanes.findIndex((p) => !p);
@@ -1928,6 +1957,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     };
     handleServiceNotifications(data.serviceHealth);
     wsReconcilePowerPending();
+    if (wsPendingSessions.size) {
+      (wsStatus.sessions || []).forEach((name) => wsPendingSessions.delete(name));
+    }
     document.querySelectorAll(".ws-item").forEach((el) => {
       const tool = wsTools.get(el.dataset.key);
       if (!tool) return;
