@@ -51,6 +51,8 @@ class FigmaMcpConfigTest(unittest.TestCase):
         self.assertIn("cap_drop:", block)
         self.assertIn("- SETUID", block)
         self.assertIn("- SETGID", block)
+        # Без CAP_KILL root-супервизор не может kill -0/TERM процесс под nobody.
+        self.assertIn("- KILL", block)
         self.assertIn("read_only: true", block)
         self.assertIn("no-new-privileges:true", block)
         self.assertIn("./scripts/figma-mcp-entrypoint.sh:/usr/local/bin/figma-mcp-entrypoint.sh:ro", block)

@@ -66,8 +66,15 @@ start_server() {
     sleep 1
     _i=$((_i + 1))
   done
-  touch "$READY_FILE" 2>/dev/null || true
-  chmod 0644 "$READY_FILE" 2>/dev/null || true
+  if [ "$_i" -ge 60 ]; then
+    echo "figma-mcp: HTTP port $PORT did not become ready in 60s" >&2
+  fi
+  if touch "$READY_FILE" 2>/dev/null; then
+    chmod 0644 "$READY_FILE" 2>/dev/null || true
+    echo "figma-mcp: ready (${READY_FILE})" >&2
+  else
+    echo "figma-mcp: cannot write ready marker ${READY_FILE}" >&2
+  fi
 }
 
 stop_child() {

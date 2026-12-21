@@ -715,9 +715,12 @@ services:
     init: true
     cap_drop:
       - ALL
+    # KILL нужен root-супервизору, чтобы проверять и останавливать MCP-процесс
+    # под nobody: без CAP_KILL root не может ни kill -0, ни убить чужой UID.
     cap_add:
       - SETUID
       - SETGID
+      - KILL
     read_only: true
     tmpfs:
       - /tmp:mode=1777
