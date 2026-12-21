@@ -169,6 +169,8 @@
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
 	}
+	# Same-origin bridge: the portal reads VS Code's browser state to restore
+	# the last opened folder after the iframe is recreated.
 	handle /__agentport/* {
 		header Cache-Control "no-cache"
 		root * /srv/portal

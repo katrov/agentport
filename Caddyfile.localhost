@@ -125,6 +125,8 @@ http://:{$CODE_PORT} {
 	import secure
 	header -X-Frame-Options
 	header -Content-Security-Policy
+	# Same-origin bridge: the portal reads VS Code's browser state to restore
+	# the last opened folder after the iframe is recreated.
 	handle /__agentport/* {
 		header Cache-Control "no-cache"
 		root * /srv/portal
