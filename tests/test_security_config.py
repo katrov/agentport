@@ -77,6 +77,16 @@ class SecurityConfigTest(unittest.TestCase):
                 continue
             self.assertIn("@sha256:", line, line)
 
+    def test_files_ui_opens_files_in_same_pane(self):
+        block = self.service("files")
+        self.assertIn('--assets", "/opt/dufs-assets', block)
+        self.assertIn("./files-assets:/opt/dufs-assets:ro", block)
+        js = (ROOT / "files-assets" / "index.js").read_text(encoding="utf-8")
+        self.assertNotIn('target="_blank"', js)
+        self.assertIn('<a href="${url}">${encodedName}</a>', js)
+        html = (ROOT / "files-assets" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("index.js?v=agentport1", html)
+
     def test_supply_chain_pins(self):
         agents = (ROOT / "scripts" / "install-agents.sh").read_text(encoding="utf-8")
         for spec in (

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Files: ссылки на файлы и действия View/Edit в dufs открываются в той же
+  панели workspace, а не в новой вкладке браузера; добавлены кастомные
+  assets dufs с cache-busting ссылками.
 - SSH: root-сервисы (VS Code, DSH, Hermes) больше не монтируют uid-1000-том
   `sshkeys` поверх `/root/.ssh`; они используют общий `agenthome` с
   root-owned ключом и config, поэтому `git`/`ssh` в VS Code больше не падает

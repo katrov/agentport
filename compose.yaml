@@ -519,9 +519,10 @@ services:
         max-file: "3"
     mem_limit: 1g
     cpus: "1"
-    command: ["/workspace", "-A", "-b", "0.0.0.0", "-p", "5000"]
+    command: ["/workspace", "-A", "-b", "0.0.0.0", "-p", "5000", "--assets", "/opt/dufs-assets"]
     volumes:
       - workspace:/workspace
+      - ./files-assets:/opt/dufs-assets:ro
     security_opt:
       - no-new-privileges:true
     cap_drop:
