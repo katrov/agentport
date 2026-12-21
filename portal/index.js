@@ -760,6 +760,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsRenderBanner() {
     const pop = document.getElementById("ws-banner");
+    const foot = document.getElementById("ws-side-foot");
     const icon = document.getElementById("ws-notify");
     const badge = document.getElementById("ws-notify-badge");
     const textEl = document.getElementById("ws-banner-text");
@@ -799,6 +800,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       }
     }
     const has = !!mode;
+    if (foot) foot.hidden = !has;
     if (icon) {
       icon.dataset.state = has ? mode : "idle";
       icon.setAttribute("aria-expanded", wsNotifyOpen ? "true" : "false");
@@ -806,15 +808,27 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     }
     if (badge) badge.hidden = !has;
     if (!pop) return;
+    if (!has) {
+      if (wsNotifyOpen) {
+        wsNotifyOpen = false;
+        if (icon) {
+          icon.setAttribute("aria-expanded", "false");
+          icon.classList.remove("is-open");
+        }
+        if (document.activeElement === pop) pop.blur();
+      }
+      pop.hidden = true;
+      return;
+    }
     if (!wsNotifyOpen) {
       pop.hidden = true;
       return;
     }
     pop.hidden = false;
-    pop.dataset.state = has ? mode : "idle";
+    pop.dataset.state = mode;
     pop.dataset.close = showClose ? "1" : "0";
-    if (actionsEl) actionsEl.hidden = !has || (!showLink && !action);
-    if (textEl) textEl.textContent = has ? message : "Нет новых уведомлений";
+    if (actionsEl) actionsEl.hidden = !showLink && !action;
+    if (textEl) textEl.textContent = message;
     if (linkEl) {
       linkEl.hidden = !has || !showLink;
       linkEl.textContent = u.running ? "Ход обновления" : "Подробнее";

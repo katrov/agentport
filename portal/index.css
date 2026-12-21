@@ -532,8 +532,6 @@
   .ws-notify-pop[hidden] { display: none !important; }
   .ws-notify-pop[data-state="running"], .ws-notify-pop[data-state="done"] { border-left: 5px solid var(--accent); }
   .ws-notify-pop[data-state="failed"], .ws-notify-pop[data-state="offline"] { border-left: 5px solid var(--red); }
-  .ws-notify-pop[data-state="idle"] { text-align: center; }
-  .ws-notify-pop[data-state="idle"] .ws-notify-pop__text { padding-right: 0; }
   .ws-notify-pop__text { padding-right: 0; overflow-wrap: anywhere; }
   .ws-notify-pop[data-close="1"] .ws-notify-pop__text { padding-right: 22px; }
   .ws-notify-pop__close {

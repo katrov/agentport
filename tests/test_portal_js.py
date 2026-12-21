@@ -157,10 +157,12 @@ class PortalJsTest(unittest.TestCase):
     def test_notification_targets_stay_in_workspace(self):
         index_html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="ws-banner-actions"', index_html)
+        self.assertIn('id="ws-side-foot" hidden', index_html)
         self.assertNotIn('id="ws-banner-link" href="/update.html" target="_blank"', index_html)
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertIn('wsOpenPage("/update.html")', index)
         self.assertIn("wsOpenNotificationTarget", index)
+        self.assertIn('foot.hidden = !has', index)
         self.assertIn("agentport:open-url", index)
         self.assertIn('bootParams.get("open")', index)
         sw = (ROOT / "portal" / "sw.js").read_text(encoding="utf-8")
@@ -169,7 +171,6 @@ class PortalJsTest(unittest.TestCase):
         self.assertIn('/?open=', sw)
         css = (ROOT / "portal" / "index.css").read_text(encoding="utf-8")
         self.assertIn("body:not(.ws-collapsed):not(.ws-hidden) .ws-side__foot", css)
-        self.assertIn('.ws-notify-pop[data-state="idle"]', css)
 
     def test_transient_connection_loss_keeps_iframes(self):
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
