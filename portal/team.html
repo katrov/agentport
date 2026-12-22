@@ -63,7 +63,7 @@
       <h1 id="h1">Команда</h1>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <a class="btn" href="/tasks.html">Все задачи</a>
+      <button class="btn" id="goto-tasks">Все задачи</button>
       <button class="btn btn--accent" id="new-team-toggle" hidden>＋ Новая команда</button>
     </div>
   </div>
@@ -117,6 +117,9 @@
       headers: { "Content-Type": "application/json", "X-Agentport": "1" },
       body: JSON.stringify(body || {}),
     });
+  }
+  function openPage(path) {
+    return post("/api/agent/ui", { action: "page", path });
   }
 
   function teamList() {
@@ -370,6 +373,8 @@
     tbl.appendChild(tbody);
     return tbl;
   }
+
+  $("goto-tasks").addEventListener("click", () => openPage("/tasks.html"));
 
   if (teamId) teamDetail(); else teamList();
 })();

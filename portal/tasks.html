@@ -124,6 +124,13 @@
     }
     return res.json();
   }
+  function openPage(path) {
+    return api("/api/agent/ui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Agentport": "1" },
+      body: JSON.stringify({ action: "page", path }),
+    });
+  }
 
   function renderFilters() {
     const box = $("filters");
@@ -168,8 +175,12 @@
           <span class="task__title">${escapeHtml(t.title)}</span>
           <span class="task__meta">${escapeHtml(t.project)} · ${escapeHtml(t.owner_session || "—")}</span>
         </div>
-        <span class="pill" data-state="${t.status}">${t.status}</span>
-        <a class="btn" href="/team.html?team=${encodeURIComponent(t.team_id)}">Команда</a>`;
+        <span class="pill" data-state="${t.status}">${t.status}</span>`;
+      const teamBtn = document.createElement("button");
+      teamBtn.className = "btn";
+      teamBtn.textContent = "Команда";
+      teamBtn.addEventListener("click", () => openPage("/team.html?team=" + encodeURIComponent(t.team_id)));
+      row.appendChild(teamBtn);
       list.appendChild(row);
     });
   }
