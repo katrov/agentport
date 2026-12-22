@@ -4,7 +4,10 @@ import os
 import pathlib
 import shutil
 import tempfile
+import threading
 import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
 from unittest import mock
 
 
@@ -174,6 +177,96 @@ class PowerEnvTest(unittest.TestCase):
         self.assertEqual([item["key"] for item in payload["global"]], ["OPENAI_API_KEY"])
         self.assertTrue(payload["global"][0]["secret"])
 
+    def test_env_batch_writes_all_without_apply(self):
+        with mock.patch.object(self.api, "apply_env") as apply:
+            ok, result = self.api.env_batch({
+                "env": {"TZ": "Europe/Berlin", "SHELL_MEM": "8g"},
+                "global": {"FOO": "bar"},
+                "delete_env": ["GUI"],
+            })
+        self.assertTrue(ok)
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["applying"])
+        apply.assert_not_called()
+        env = self.api.read_env()
+        self.assertEqual(env["TZ"], "Europe/Berlin")
+        self.assertEqual(env["SHELL_MEM"], "8g")
+        self.assertNotIn("GUI", env)
+        self.assertEqual(self.api.read_global_env(), {"FOO": "bar"})
+        actions = [item[0] for item in result["audit"]]
+        self.assertIn("env.set", actions)
+        self.assertIn("env.del", actions)
+        self.assertIn("env.global.set", actions)
+
+    def test_env_batch_empty_is_noop(self):
+        with mock.patch.object(self.api, "apply_env") as apply:
+            ok, result = self.api.env_batch({})
+            self.assertTrue(ok)
+            self.assertFalse(result["saved"])
+            self.assertFalse(result["applying"])
+            apply.assert_not_called()
+
+    def test_env_batch_validation_is_atomic(self):
+        before_env = self.env_file.read_text(encoding="utf-8")
+        before_global = self.global_file.read_text(encoding="utf-8") if self.global_file.exists() else None
+        invalid = [
+            {"env": {"TZ": "Europe/Berlin", "GUI": "2"}},
+            {"env": {"UNKNOWN": "x"}},
+            {"env": {"TZ": "Europe/Berlin", "GUI": "1"}, "delete_env": ["GUI"]},
+            {"global": {"PATH": "x"}},
+            {"global": {"FOO": "bar\nbaz"}},
+            {"delete_global": ["MISSING"]},
+            {"env": {"TZ": "Europe/Berlin"}, "global": "bad"},
+        ]
+        with mock.patch.object(self.api, "apply_env") as apply:
+            for payload in invalid:
+                ok, _ = self.api.env_batch(payload)
+                self.assertFalse(ok, payload)
+            apply.assert_not_called()
+        self.assertEqual(self.env_file.read_text(encoding="utf-8"), before_env)
+        after_global = self.global_file.read_text(encoding="utf-8") if self.global_file.exists() else None
+        self.assertEqual(after_global, before_global)
+
+    def test_env_batch_delete_global(self):
+        self.api.write_global_env("FOO", "bar")
+        with mock.patch.object(self.api, "apply_env") as apply:
+            ok, _ = self.api.env_batch({"delete_global": ["FOO"]})
+        self.assertTrue(ok)
+        self.assertEqual(self.api.read_global_env(), {})
+        apply.assert_not_called()
+
+    def test_http_env_batch_and_apply(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), self.api.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = "http://127.0.0.1:" + str(server.server_address[1])
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        headers = {"Content-Type": "application/json", "X-Agentport": "1"}
+        try:
+            body = json.dumps({
+                "env": {"TZ": "Europe/Berlin"},
+                "global": {"FOO": "bar"},
+                "delete_env": ["GUI"],
+            }).encode()
+            req = urllib.request.Request(base + "/api/env/batch", data=body,
+                                         headers=headers, method="POST")
+            with opener.open(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode())
+            self.assertTrue(data["ok"])
+            self.assertTrue(data["saved"])
+            self.assertEqual(self.api.read_env()["TZ"], "Europe/Berlin")
+            self.assertNotIn("GUI", self.api.read_env())
+            self.assertEqual(self.api.read_global_env(), {"FOO": "bar"})
+            req = urllib.request.Request(base + "/api/env/apply", data=b"",
+                                         headers=headers, method="POST")
+            with opener.open(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode())
+            self.assertTrue(data["ok"])
+            self.assertFalse(data["applying"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_browser_start_also_starts_cdp_bridge(self):
         running = {"browser": False, "browser-cdp": False}
         calls = []
@@ -277,6 +370,35 @@ class PowerEnvTest(unittest.TestCase):
         # иначе Caddy падает и пользователь видит «API недоступен».
         for svc in ("caddy", "auth-proxy", "authelia"):
             self.assertNotIn(" " + svc + " ", command)
+
+    def test_apply_env_all_recreates_agents_and_caddy(self):
+        self.env_file.write_text("GUI=0\nHERMES=0\n", encoding="utf-8")
+        compose = pathlib.Path(self.tmp.name) / "compose.yaml"
+        compose.write_text("name: agentport\nservices: {}\n", encoding="utf-8")
+        popen_calls = []
+
+        def fake_run(*args, **kwargs):
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        def fake_popen(cmd, **kwargs):
+            popen_calls.append(cmd)
+            return mock.Mock()
+
+        try:
+            with mock.patch.object(self.api, "ENV_APPLY", True), \
+                    mock.patch.object(self.api, "_project_name", return_value="agentport"), \
+                    mock.patch.object(self.api.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(self.api.subprocess, "Popen", side_effect=fake_popen):
+                result = self.api.apply_env(recreate_agents=True, force_caddy=True)
+        finally:
+            compose.unlink(missing_ok=True)
+
+        self.assertTrue(result["applying"])
+        command = popen_calls[0][-1]
+        for svc in ("shell", "files", "code", "dsh", "git-auth-helper",
+                    "caddy", "auth-proxy", "authelia"):
+            self.assertIn(" " + svc, command)
+        self.assertIn("--force-recreate", command)
 
     def test_apply_env_passes_tcp_docker_host_to_compose(self):
         self.env_file.write_text("GUI=0\nHERMES=0\n", encoding="utf-8")

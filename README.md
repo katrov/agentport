@@ -31,7 +31,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/omp, plus a **Restore** button.
 - **PWA and notifications** — install the portal on iPhone/iPad/Android and desktop, an app badge with the number of waiting agents (`setAppBadge`), browser notifications for `waiting` / `done`, and Web Push (VAPID subscribe/send) when the tab is closed.
 - **Clipboard** — shared text between devices: `/clipboard.html` + `/api/clipboard`.
-- **Environment variables in the UI** — `/env.html`: view, create, edit and delete `.env`, and manage arbitrary global variables in `.env.global` for applications and the CLI; saving regenerates configs and recreates services.
+- **Environment variables in the UI** — `/env.html`: view, create, edit and delete `.env`, and manage arbitrary global variables in `.env.global` for applications and the CLI; changed rows are highlighted, one "Save changes" button writes all edits as a batch, and "Reapply everything" regenerates configs and recreates services.
 - **Server status** — disk, memory, load, uptime and service health: `/status.html` + `/api/sys` + `/api/power/status`.
 - **Container logs** — `/logs.html`: container picker, highlighted search, time filter, follow (auto-refresh), pause and log download (`/api/power/containers`, `/api/power/logs`).
 - **Management** — diagnostics (`/diagnostics.html`), backups (`/backups.html`), services and power (`/services.html`), notifications and a Web Push test (`/notifications.html`), network/certificates/VPN (`/network.html`), and Docker/disk maintenance: clean dangling/unused images and build cache, delete selected unused volumes, list project containers and delete stopped/orphaned containers (`/docker.html`), plus quick actions (`/ops.html`: restore sessions, restart Caddy/shell). API under `/api/power/*`; host checks (CA, hosts, ports) remain in `./scripts/doctor.sh`.
@@ -924,25 +924,30 @@ compose variables) are not accepted.
 This is a global layer: project `.env.project` are still connected for
 specific project.
 
-For `shell` with agents, a new variable, like the rest of the env variables,
-will appear after the container is recreated (`FORCE=1 ./update.sh`); active
-tmux sessions will end. Applications are recreated when applied
-changes automatically.
+Several fields can be edited at once: changed rows are highlighted, and new
+global variables and deletions accumulate until saving. The single **"Save
+changes"** button writes all edits to `.env`/`.env.global` and does not restart
+services. **"Reapply everything"** applies the already saved files: it checks
+the config, regenerates `authelia/`, Caddy and `portal/hosts.js`, pulls images
+and recreates services including `shell`, `code`, `dsh` and `git-auth-helper`;
+active tmux sessions restart and are restored. It does not change variable
+values.
 
-Saving/creating/deleting:
+Saving and applying:
 
-1. writes the value to `.env` (known field) or to `.env.global` (global variable);
-2. drives away `scripts/check-env.sh` (invalid does not apply);
-3. runs `scripts/migrate.sh` - regenerates Authelia/Caddy configs and
-   `portal/hosts.js`;
-4. pulls up the necessary images (pull) and recreates the services
-   (`docker compose up -d --no-build`, profiles `gui`/`hermes`).
+1. "Save changes" writes values to `.env` (known fields) and `.env.global`
+   (global variables), including additions and deletions;
+2. "Reapply everything" runs `scripts/check-env.sh` (invalid changes are not
+   applied), `scripts/migrate.sh` (Authelia/Caddy configs, `portal/hosts.js`),
+   `docker compose pull`, and recreates services;
+3. when `.env.global` changes, agent containers are recreated, so `shell` with
+   tmux sessions restarts too;
+4. `HERMES` switches `shell`/`shell-hermes` and the `hermes` profile; `GUI`
+   enables/disables the `gui` profile. `power` does not recreate itself.
 
-`shell` with agents is not intentionally restarted so as not to kill tmux sessions -
-its changes (for example, `TZ` or `SHELL_MEM`) will be applied the next time
-`./update.sh`. `power` also does not recreate itself. `HERMES` switches
-`shell`/`shell-hermes` and profile `hermes`. `GIGACHAT_*` only gets into the shell
-after `./update.sh` (the container is restarted).
+The legacy `PUT/DELETE /api/env` endpoints still save and immediately trigger
+apply; `/env.html` uses batch `POST /api/env/batch` and a separate
+`POST /api/env/apply`.
 
 ## Secrets and connectors
 
@@ -1545,8 +1550,10 @@ with the selected secret (the value is never returned).
 `dsh`, `hermes`, `files`, `code`) and `health` (`starting`/`healthy`/`unhealthy`)
 via Docker API; `POST /?service=&action=start|stop`
 (start/stop: `desktop`, `browser`, `dsh`, `hermes`), `POST /sleep`, `GET /api/env`,
-`PUT/DELETE /api/env?key=&value=` (for global variables add `&scope=global`),
-`POST /api/env/apply`.
+`POST /api/env/batch` — batch write `.env`/`.env.global` without applying,
+`POST /api/env/apply` — apply saved files (recreates shell/code/dsh and Caddy);
+`PUT/DELETE /api/env?key=&value=` (for global variables add `&scope=global`) — legacy
+API that writes and immediately applies.
 
 ## CLI
 
@@ -1585,7 +1592,7 @@ From inside the API container - `http://127.0.0.1:8092/api/sessions`; outside:
 - **ports 80/443 are occupied during installation** - they are held by the old agentport or another service. Look at `make ports` (processes and containers) or `docker ps` / `ss -ltnp`. In an interactive installation, when ports are busy, the installer will show the owners and offer to stop containers (y/N). Old agentport stop: `docker compose -p <project> down` (or `docker stop <name>`); `FORCE=1 ./install.sh` (or `--force`) will stop old agentport containers, but will not touch other people’s services.
 - **wrong login page / bare Authelia** - Caddy/auth-proxy did not reload `Caddyfile`/`nginx.conf` (bind mount). Recreate: `docker compose up -d --force-recreate --no-deps caddy auth-proxy authelia`; check `make check-auth`. If `Caddyfile` has no `reverse_proxy auth-proxy`, the installation is old; run `./install.sh --upgrade`.
 - **2FA stopped working after `--force`** - the old TOTP was encrypted with the old `STORAGE_KEY`; After reinstallation, the key was changed and the database is not readable. Reset: `make reset-2fa` (will make a backup `db.sqlite3`) and re-link 2FA. Starting with this version, `--force` **saves** the key if `authelia/db.sqlite3` is in place.
-- **`/env.html` does not apply changes** - `check-env` could have stopped (empty required key) or the image did not download: see `docker compose logs power` and `.env-apply.log`; for a local build use `--build`.
+- **`/env.html` does not apply changes** - click "Reapply everything" ("Save changes" only writes the files). If applying failed, `check-env` could have stopped it (empty required key) or the image did not download: see `docker compose logs power` and `.env-apply.log`; for a local build use `--build`.
 - **Hermes does not open** - disabled by default: `HERMES=1` to `/env.html` or `./install.sh --with-hermes`; check `docker compose --profile hermes ps`.
  - **images do not download / local build required** - GHCR is unavailable: `./install.sh --build` or `BUILD=1 ./update.sh`; check `docker compose pull`.
 - **`gui.DOMAIN refused to connect` (in local HTTP mode - `localhost:GUI_PORT`)** - desktop or browser is not installed/stopped. Check `docker compose --profile gui ps`; enable: `docker compose --profile gui up -d desktop browser` (ready-made image; `--build` - if you build it yourself) or reinstall from `--with-gui`. With `GUI=0` the portal does not show GUI tools.

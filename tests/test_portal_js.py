@@ -293,10 +293,28 @@ class PortalJsTest(unittest.TestCase):
 
     def test_env_page_has_global_variables(self):
         html = (ROOT / "portal" / "env.html").read_text(encoding="utf-8")
-        self.assertIn('id="global-rows"', html)
-        self.assertIn('id="global-key"', html)
-        self.assertIn('id="global-add"', html)
-        self.assertIn('params.set("scope", scope)', html)
+        for marker in (
+            'id="global-rows"',
+            'id="global-key"',
+            'id="global-add"',
+            'id="save"',
+            'id="apply-hint"',
+            "Сохранить изменения",
+            "Применить всё заново",
+            "/api/env/batch",
+            "is-dirty",
+            "function collectChanges()",
+            "delete_env",
+            "delete_global",
+            "needsApply",
+            "Сохранено, но не применено",
+            "Сохранено. Нажми «Применить всё заново»",
+            "Сначала сохраните изменения",
+            "Несохранённых изменений:",
+        ):
+            self.assertIn(marker, html)
+        self.assertNotIn('params.set("scope", scope)', html)
+        self.assertNotIn('save.textContent = "Сохранить"', html)
 
     def test_sidebar_collapse_has_two_stages(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")

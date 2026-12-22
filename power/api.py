@@ -342,7 +342,7 @@ def env_payload():
             "compose": os.path.isfile(COMPOSE_FILE)}
 
 
-def apply_env(recreate_agents=False):
+def apply_env(recreate_agents=False, force_caddy=False):
     if not ENV_APPLY:
         return {"applying": False, "reason": "apply disabled"}
     if not os.path.isfile(ENV_FILE) or not os.path.isfile(COMPOSE_FILE):
@@ -383,7 +383,11 @@ def apply_env(recreate_agents=False):
         # Глобальные переменные (.env.global) читают только агентские сервисы.
         # caddy/auth-proxy/authelia не трогаем, чтобы портал и его API не падали
         # на время пересоздания (иначе пользователь видит «API недоступен»).
-        agent_services = ["shell", "files", "code", "dsh"]
+        # force_caddy включает их, когда в том же пакете менялись и .env-поля:
+        # это режим «Применить всё заново» после ручной правки или ошибки.
+        agent_services = ["shell", "files", "code", "dsh", "git-auth-helper"]
+        if force_caddy:
+            agent_services += ["caddy", "auth-proxy", "authelia"]
         if gui:
             agent_services.extend(["desktop", "browser", "browser-cdp"])
         if hermes:
@@ -419,6 +423,94 @@ def apply_env(recreate_agents=False):
     except OSError as exc:
         return {"applying": False, "reason": str(exc)}
     return {"applying": True, "reason": "применяется"}
+
+
+def parse_env_batch(payload):
+    """Проверить пакет изменений из /env.html до записи файлов.
+
+    Возвращает (error, (env_updates, global_updates, delete_env, delete_global)).
+    Проверка выполняется целиком заранее: при ошибке не пишется ни один ключ.
+    """
+    if not isinstance(payload, dict):
+        return "bad payload", None
+    env_updates = payload.get("env") or {}
+    global_updates = payload.get("global") or {}
+    delete_env = payload.get("delete_env") or []
+    delete_global = payload.get("delete_global") or []
+    if not isinstance(env_updates, dict) or not isinstance(global_updates, dict):
+        return "bad payload", None
+    if not isinstance(delete_env, list) or not isinstance(delete_global, list):
+        return "bad payload", None
+
+    clean_env = {}
+    for key, value in env_updates.items():
+        if not isinstance(key, str) or key not in ENV_FIELDS:
+            return "unknown key", None
+        if not isinstance(value, str):
+            return "bad value: " + key, None
+        if not re.fullmatch(ENV_FIELDS[key][2], value):
+            return "bad value: " + key, None
+        clean_env[key] = value
+    clean_delete_env = []
+    for key in delete_env:
+        if not isinstance(key, str) or key not in ENV_FIELDS:
+            return "unknown key", None
+        if key in clean_env:
+            return "conflict: " + key, None
+        clean_delete_env.append(key)
+
+    clean_global = {}
+    for key, value in global_updates.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            return "bad global value", None
+        error = validate_global_env(key, value)
+        if error:
+            return error + (": " + key if key else ""), None
+        clean_global[key] = value
+    current_global = read_global_env()
+    clean_delete_global = []
+    for key in delete_global:
+        if not isinstance(key, str):
+            return "bad key", None
+        if key in clean_global:
+            return "conflict: " + key, None
+        if key not in current_global:
+            return "unknown key: " + key, None
+        clean_delete_global.append(key)
+    return "", (clean_env, clean_global, clean_delete_env, clean_delete_global)
+
+
+def env_batch(payload):
+    """Записать пакет изменений .env/.env.global без перезапуска сервисов.
+
+    Возвращает (ok, result|error). В result есть audit-список действий.
+    Применение выполняет отдельный POST /api/env/apply.
+    """
+    error, clean = parse_env_batch(payload)
+    if error:
+        return False, error
+    env_updates, global_updates, delete_env_keys, delete_global_keys = clean
+    audit = []
+    for key, value in env_updates.items():
+        write_env(key, value)
+        audit.append(("env.set", "key=" + key))
+    for key in delete_env_keys:
+        delete_env(key)
+        audit.append(("env.del", "key=" + key))
+    for key, value in global_updates.items():
+        write_global_env(key, value)
+        audit.append(("env.global.set", "key=" + key))
+    for key in delete_global_keys:
+        delete_global_env(key)
+        audit.append(("env.global.del", "key=" + key))
+
+    changed_env = bool(env_updates or delete_env_keys)
+    changed_global = bool(global_updates or delete_global_keys)
+    if not changed_env and not changed_global:
+        return True, {"saved": False, "applying": False,
+                      "reason": "нет изменений", "audit": audit}
+    return True, {"saved": True, "applying": False,
+                  "reason": "saved", "audit": audit}
 
 
 def _dechunk(data):
@@ -2716,9 +2808,23 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send({"ok": True, **connectors_payload()})
             return
+        if path == "/api/env/batch":
+            try:
+                data = self._json_body(limit=64 * 1024)
+            except ValueError as exc:
+                self._send({"ok": False, "reason": str(exc)}, 400)
+                return
+            ok, result = env_batch(data)
+            if not ok:
+                self._send({"ok": False, "reason": result}, 400)
+                return
+            for action, detail in result.pop("audit", []):
+                self._audit(action, detail)
+            self._send({"ok": True, **result, **env_payload()})
+            return
         if path == "/api/env/apply":
             self._audit("env.apply")
-            result = apply_env()
+            result = apply_env(recreate_agents=True, force_caddy=True)
             self._send({"ok": True, **result, **env_payload()})
             return
         if path.startswith("/api/power"):

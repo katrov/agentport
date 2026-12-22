@@ -776,5 +776,21 @@ window.AGENTPORT_I18N_EN = {
 "Копировать вывод": "Copy output",
 "Закрыть вывод": "Close output",
 "Поиск по выводу": "Search output",
-"Статус панели": "Panel status"
+"Статус панели": "Panel status",
+"Сохранить изменения": "Save changes",
+"Нет несохранённых изменений": "No unsaved changes",
+"Сохранено, но не применено": "Saved, not applied",
+"Сохранено. Нажми «Применить всё заново», чтобы применить изменения.": "Saved. Click “Reapply everything” to apply the changes.",
+"Сначала сохраните изменения": "Save changes first",
+"Применить сохранённые изменения": "Apply saved changes",
+"Применяется…": "Applying…",
+"Убрать": "Remove",
+"Вернуть": "Restore",
+"изменено": "changed",
+"удалить": "delete",
+"новая": "new",
+"новая глобальная": "new global",
+"глобальная": "global",
+"Некорректное имя переменной": "Invalid variable name",
+"Есть несохранённые изменения. Перезагрузить и потерять их?": "There are unsaved changes. Reload and lose them?"
 };
