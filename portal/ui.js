@@ -558,8 +558,23 @@
       syncLabel();
     }
 
+    function observeNewSelects() {
+      if (!window.MutationObserver) return;
+      const observer = new MutationObserver(function (mutations) {
+        for (const mutation of mutations) {
+          for (const node of mutation.addedNodes) {
+            if (!node || node.nodeType !== 1) continue;
+            if (node.tagName === "SELECT") enhance(node);
+            else if (node.querySelectorAll) node.querySelectorAll("select").forEach(enhance);
+          }
+        }
+      });
+      observer.observe(document.documentElement, {childList: true, subtree: true});
+    }
+
     function init() {
       document.querySelectorAll("select").forEach(enhance);
+      observeNewSelects();
     }
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", init);

@@ -46,6 +46,7 @@
   .form label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.78rem}
   .form input,.form textarea,.form select{background:#1d1d22;color:var(--ink);border:2px solid var(--line);border-radius:3px;padding:8px 9px;font: .9rem var(--font-body)}
   .form input:focus,.form textarea:focus,.form select:focus{outline:none;border-color:var(--accent)}
+  .form .agentport-select{display:block;width:100%}
   .row{display:flex;gap:10px;flex-wrap:wrap}
   .row>*{flex:1 1 200px}
   .status{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--panel);border:3px solid var(--line);border-radius:4px;padding:9px 13px;color:var(--ink);z-index:50;box-shadow:4px 4px 0 rgba(0,0,0,.35);font-size:.85rem;max-width:min(600px,90vw);overflow-wrap:anywhere}
@@ -94,6 +95,7 @@
   <div class="empty" id="empty" hidden>Задач нет.</div>
 </main>
 
+<script src="/ui.js"></script>
 <script>
 (function () {
   const STATUSES = ["queued", "working", "done", "integrating", "integrated", "conflict", "failed", "cancelled"];
