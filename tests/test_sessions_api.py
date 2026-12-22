@@ -78,6 +78,21 @@ class SessionsApiTest(unittest.TestCase):
         self.assertEqual(self.api.RESUME["cursor-agent"], "cursor-agent --continue")
         self.assertEqual(self.api.RESUME["omp"], "omp --resume")
 
+    def test_allocate_lead_session_avoids_foreign_session(self):
+        with mock.patch.object(self.api, "running_sessions", return_value=["claude"]), \
+             mock.patch.object(self.api, "session_meta", return_value={}):
+            self.assertEqual(
+                self.api.allocate_lead_session("claude", "claude", "tm-1"), "claude-2",
+            )
+        with mock.patch.object(self.api, "running_sessions", return_value=["claude"]), \
+             mock.patch.object(
+                 self.api, "session_meta",
+                 return_value={"claude": {"team": "tm-1", "role": "lead"}},
+             ):
+            self.assertEqual(
+                self.api.allocate_lead_session("claude", "claude", "tm-1"), "claude",
+            )
+
     def test_clipboard_roundtrip(self):
         with open(self.api.CLIPBOARD_FILE, "w", encoding="utf-8") as fh:
             fh.write("hello")

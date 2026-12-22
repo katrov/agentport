@@ -23,6 +23,8 @@ def git(repo, *args):
 
 def make_repo(root, slug):
     repo = os.path.join(root, slug)
+    if os.path.isdir(repo):
+        return repo
     os.makedirs(repo)
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.email", "agent@agentport.local")
@@ -101,6 +103,16 @@ class OrchestratorTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(workspace, "web", "web")))
         wts = self.api.workspaces_for_task(task["id"])
         self.assertEqual(sorted(w["repo_id"] for w in wts), ["app/app", "web/web"])
+
+    def test_update_team(self):
+        make_repo(self.projects, "web")
+        team = self.api.create_team("old", "app", goal="old goal")
+        updated = self.api.update_team(
+            team["id"], slug="new", projects=["app", "web"], goal="new goal",
+        )
+        self.assertEqual(updated["slug"], "new")
+        self.assertEqual(updated["projects"], ["app", "web"])
+        self.assertEqual(updated["goal"], "new goal")
 
     def test_scope_conflict_blocks_assign(self):
         team = self.api.create_team("conflict", "app")

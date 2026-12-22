@@ -438,7 +438,7 @@ def agent_capabilities():
             "agentport capabilities",
             "agentport skill",
             "agentport status|start|stop|wait|capture|send|watch",
-            "agentport team list|show|create|lead",
+            "agentport team list|show|create|lead|start",
             "agentport task list|show|create|assign|done|fail|enqueue",
             "agentport workspace <task>",
             "agentport integration queue",
@@ -826,6 +826,41 @@ def rate_ok(key):
         return True
 
 
+def lead_prompt(team):
+    tid = team.get("id", "")
+    goal = (team.get("goal") or "не задана").strip()
+    projects = ", ".join(team.get("projects") or [])
+    return (
+        f"Ты — лид команды «{team.get('slug', '')}» (id {tid}). Цель: {goal}. "
+        f"Проекты: {projects}. Доска: agentport team show {tid}. "
+        f"Создавай задачи: agentport task create --team {tid} --title ... --brief ...; "
+        "назначай исполнителей: agentport task assign <task-id> --session <session>. "
+        "Не выполняй задачи сам — планируй, назначай и проверяй. "
+        "Начни с плана и создай первые задачи."
+    )
+
+
+def allocate_lead_session(tool, preferred, team_id):
+    """Свободное имя сессии для лида; чужую сессию не переиспользуем."""
+    running = set(running_sessions())
+    meta = session_meta()
+    chosen = preferred or tool
+    if chosen and session_ok(chosen):
+        if chosen in running:
+            owner = meta.get(chosen) or {}
+            if owner.get("team") == team_id and owner.get("role") == "lead":
+                return chosen
+        else:
+            return chosen
+    if tool not in running:
+        return tool
+    for i in range(2, MAX_INSTANCES + 1):
+        name = f"{tool}-{i}"
+        if name not in running:
+            return name
+    raise RuntimeError("no free session slots")
+
+
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
@@ -1004,6 +1039,58 @@ class Handler(BaseHTTPRequestHandler):
                     parts[3], body.get("session", ""), body.get("tool", ""),
                 )
                 self._send({"team": team})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "update":
+                team = orchestrator.update_team(
+                    parts[3], body.get("slug"), body.get("projects"), body.get("goal"),
+                )
+                self._send({"team": team})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "start":
+                team = orchestrator.get_team(parts[3])
+                if not team:
+                    self._send({"error": "team not found"}, 404)
+                    return
+                tool = (team.get("lead_tool") or "").strip()
+                session = (team.get("lead_session") or "").strip()
+                if not tool and session:
+                    tool = session_base(session) or ""
+                if not tool:
+                    self._send({"error": "lead not set"}, 400)
+                    return
+                if tool not in available_tools():
+                    self._send({"error": "tool unavailable"}, 400)
+                    return
+                try:
+                    session = allocate_lead_session(tool, session, team["id"])
+                except RuntimeError as exc:
+                    self._send({"error": str(exc)}, 409)
+                    return
+                tool = session_base(session) or tool
+                env = {
+                    "AGENTPORT_TEAM_ID": team["id"],
+                    "AGENTPORT_TEAM_SLUG": team.get("slug", ""),
+                    "AGENTPORT_TEAM_ROLE": "lead",
+                    "AGENTPORT_TEAM_GOAL": team.get("goal") or "",
+                    "AGENTPORT_PROJECTS": json.dumps(team.get("projects") or []),
+                }
+                started = session not in running_sessions()
+                if started:
+                    project = (team.get("projects") or [""])[0]
+                    start_session(session, project=project, team=team["id"], role="lead", env=env)
+                    time.sleep(1.2)
+                    prompt = lead_prompt(team)
+                    tmux("send-keys", "-l", "-t", session, prompt)
+                    tmux("send-keys", "-t", session, "Enter")
+                else:
+                    tmux("set-option", "-t", session, "@team", team["id"])
+                    tmux("set-option", "-t", session, "@role", "lead")
+                    for key, value in env.items():
+                        tmux("set-environment", "-t", session, key, str(value))
+                if team.get("lead_session") != session or team.get("lead_tool") != tool:
+                    orchestrator.set_lead(team["id"], session, tool)
+                emit("ui", {"action": "open", "tool": tool, "session": session})
+                self._send({"started": started, "session": session, "tool": tool})
                 return
             if path == "/api/tasks":
                 task = orchestrator.create_task(

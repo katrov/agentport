@@ -317,6 +317,50 @@ def set_lead(team_id, session, tool=""):
     return get_team(team_id)
 
 
+def update_team(team_id, slug=None, projects=None, goal=None):
+    team = get_team(team_id)
+    if not team:
+        raise KeyError("team not found")
+    sets, args = [], []
+    new_projects = None
+    if slug is not None:
+        slug = _slug(slug)
+        conn = db()
+        try:
+            other = _one(conn, "SELECT id FROM teams WHERE slug=? AND id!=?", (slug, team_id))
+        finally:
+            conn.close()
+        if other:
+            raise ValueError("team exists")
+        sets.append("slug=?")
+        args.append(slug)
+    if projects is not None:
+        new_projects = _project_list(projects)
+        for project in new_projects:
+            if not os.path.isdir(os.path.join(PROJECTS_DIR, project)):
+                raise ValueError(f"project not found: {project}")
+        sets.extend(["project=?", "projects=?"])
+        args.extend([new_projects[0], json.dumps(new_projects)])
+    if goal is not None:
+        sets.append("goal=?")
+        args.append(str(goal))
+    if not sets:
+        return team
+    sets.append("updated_at=?")
+    args.append(_now())
+    args.append(team_id)
+    conn = db()
+    try:
+        conn.execute("UPDATE teams SET " + ", ".join(sets) + " WHERE id=?", args)
+        conn.commit()
+    finally:
+        conn.close()
+    if new_projects is not None:
+        for project in new_projects:
+            sync_repos(project)
+    return get_team(team_id)
+
+
 # --- tasks -----------------------------------------------------------------
 
 def list_tasks(team_id=None, status=None):

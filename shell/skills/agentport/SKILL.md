@@ -36,7 +36,7 @@ GUI-рабочий стол и общий Chromium работают на одн�
 
 ## Оркестрация (команды и задачи)
 
-- `agentport team list|show|create|lead` — команды и смена лида.
+- `agentport team list|show|create|lead|start` — команды, смена и запуск лида.
 - `agentport task list|show|create|assign|done|fail|enqueue` — задачи.
 - `agentport workspace <task>` — список worktree задачи.
 - `agentport integration queue` — очередь интеграции.
@@ -48,6 +48,15 @@ GUI-рабочий стол и общий Chromium работают на одн�
 - по завершении вызови `agentport task done <id> --summary "..."`,
   при ошибке — `agentport task fail <id> --summary "..."`;
 - итог также запиши в `RESULT.md` в корне task workspace.
+
+Если в окружении есть `AGENTPORT_TEAM_ID` и `AGENTPORT_TEAM_ROLE`:
+
+- `lead` — ты лид команды: доска `agentport team show $AGENTPORT_TEAM_ID`,
+  создавай задачи (`agentport task create --team ...`), назначай исполнителей
+  (`agentport task assign <task> --session <session>`), проверяй результаты.
+  Сам задачи не выполняй — управляй через доску.
+- `worker` — ты исполнитель задачи `AGENTPORT_TASK_ID`: работай в своём
+  workspace и заверши её через `agentport task done|fail`.
 
 ## Правила
 
