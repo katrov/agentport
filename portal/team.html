@@ -138,7 +138,7 @@
       form.innerHTML = `
         <div class="row">
           <label>Slug<input id="ct-slug" placeholder="release"></label>
-          <label>Проект<input id="ct-project" placeholder="agentport"></label>
+          <label>Проекты (через запятую)<input id="ct-project" placeholder="agentport, web"></label>
         </div>
         <label>Цель<input id="ct-goal" placeholder="Релиз 1.4"></label>
         <label>Сессия-лид (опц.)<input id="ct-lead" placeholder="claude"></label>
@@ -150,11 +150,11 @@
       $("ct-cancel").addEventListener("click", () => { form.hidden = true; });
       $("ct-submit").addEventListener("click", async () => {
         const slug = $("ct-slug").value.trim();
-        const project = $("ct-project").value.trim();
+        const projects = $("ct-project").value.split(",").map((s) => s.trim()).filter(Boolean);
         const goal = $("ct-goal").value.trim();
         const lead = $("ct-lead").value.trim();
-        if (!slug || !project) return;
-        const body = { slug, project, goal };
+        if (!slug || !projects.length) return;
+        const body = { slug, projects, goal };
         if (lead) { body.lead_session = lead; body.lead_tool = lead.split("-")[0]; }
         try {
           const r = await post("/api/teams", body);
@@ -176,8 +176,9 @@
         const a = document.createElement("a");
         a.className = "team-item";
         a.href = "/team.html?team=" + encodeURIComponent(t.id);
+        const projectsText = (t.projects && t.projects.length ? t.projects.join(", ") : (t.project || ""));
         a.innerHTML = `<span style="font-family:var(--font)">${escapeHtml(t.slug)}</span>
-          <span style="color:var(--muted);font-size:.78rem">${escapeHtml(t.project)} · лид ${escapeHtml(t.lead_tool || "—")}</span>`;
+          <span style="color:var(--muted);font-size:.78rem">${escapeHtml(projectsText)} · лид ${escapeHtml(t.lead_tool || "—")}</span>`;
         list.appendChild(a);
       });
       main.appendChild(list);
@@ -199,7 +200,8 @@
   function render(team, tasks, worktrees, queue) {
     const main = $("main");
     main.innerHTML = "";
-    $("sub").textContent = `${team.project} · ${team.goal || "без цели"}`;
+    const teamProjects = (team.projects && team.projects.length ? team.projects.join(", ") : (team.project || ""));
+    $("sub").textContent = `${teamProjects} · ${team.goal || "без цели"}`;
 
     // header
     const head = document.createElement("div");

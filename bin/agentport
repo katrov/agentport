@@ -147,18 +147,19 @@ cmd_team() {
   case "$sub" in
     list)
       teams_get "/api/teams" | "$JQ" -r '
-        (.teams // [])[] | [.id, .slug, .project, (.lead_tool // "-")] | @tsv' \
-        | { echo "ID	SLUG	PROJECT	LEAD"; cat; } | column -t -s$'\t'
+        (.teams // [])[] | [.id, .slug, ((.projects // [.project]) | join(",")), (.lead_tool // "-")] | @tsv' \
+        | { echo "ID	SLUG	PROJECTS	LEAD"; cat; } | column -t -s$'\t'
       ;;
     show)
       local id="${1:?agentport team show <id>}"
       teams_get "/api/teams/$id" | "$JQ" '.'
       ;;
     create)
-      local slug="" project="" goal="" lead=""
+      local slug="" projects="" project="" goal="" lead=""
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --slug) slug="${2:?}"; shift 2 ;;
+          --projects) projects="${2:?}"; shift 2 ;;
           --project) project="${2:?}"; shift 2 ;;
           --goal) goal="${2:?}"; shift 2 ;;
           --lead) lead="${2:?}"; shift 2 ;;
@@ -166,11 +167,15 @@ cmd_team() {
         esac
       done
       [ -n "$slug" ] || { echo "team create: нужен --slug" >&2; exit 2; }
-      [ -n "$project" ] || { echo "team create: нужен --project" >&2; exit 2; }
+      [ -n "$projects" ] || projects="$project"
+      [ -n "$projects" ] || { echo "team create: нужен --projects (или --project)" >&2; exit 2; }
       local json
-      json="$("$JQ" -nc --arg slug "$slug" --arg project "$project" \
+      json="$("$JQ" -nc --arg slug "$slug" --arg projects "$projects" \
         --arg goal "$goal" --arg lead "$lead" '
-          {slug:$slug, project:$project, goal:$goal} + (if $lead != "" then {lead_session:$lead} else {} end)')"
+          {slug:$slug,
+           projects: ($projects | split(",") | map(select(length>0))),
+           goal:$goal}
+          + (if $lead != "" then {lead_session:$lead} else {} end)')"
       teams_post "/api/teams" "$json" | "$JQ" '.team'
       ;;
     lead)

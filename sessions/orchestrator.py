@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS teams (
   id TEXT PRIMARY KEY,
   slug TEXT UNIQUE,
   project TEXT NOT NULL,
+  projects TEXT DEFAULT '[]',
   goal TEXT DEFAULT '',
   lead_session TEXT DEFAULT '',
   lead_tool TEXT DEFAULT '',
@@ -98,6 +99,7 @@ def db():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=10000")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
 
 
@@ -130,6 +132,50 @@ def _repo_id(value):
     if not REPO_ID_RE.fullmatch(value):
         raise ValueError("bad repo id")
     return value
+
+
+def _project_list(value):
+    """Принимает строку через запятую или список; возвращает уникальные slug."""
+    if isinstance(value, str):
+        value = [part.strip() for part in value.split(",")]
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("bad projects")
+    out = []
+    for item in value:
+        item = (item or "").strip()
+        if not item:
+            continue
+        item = _slug(item)
+        if item not in out:
+            out.append(item)
+    if not out:
+        raise ValueError("projects required")
+    return out
+
+
+def _migrate(conn):
+    """Доводит старую схему до мульти-проектной (idempotent)."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(teams)")}
+    if "projects" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN projects TEXT DEFAULT '[]'")
+    for row in conn.execute("SELECT id, project, projects FROM teams").fetchall():
+        try:
+            projects = json.loads(row["projects"] or "[]")
+        except ValueError:
+            projects = []
+        if not projects and row["project"]:
+            conn.execute(
+                "UPDATE teams SET projects=? WHERE id=?",
+                (json.dumps([row["project"]]), row["id"]),
+            )
+    # Старые локальные id репозиториев/воркстри превращаем в ключи project/repo.
+    conn.execute("UPDATE repos SET id = project || '/' || id WHERE id NOT LIKE '%/%'")
+    conn.execute(
+        "UPDATE worktrees SET repo_id = ("
+        "SELECT project || '/' || worktrees.repo_id FROM tasks WHERE tasks.id = worktrees.task_id"
+        ") WHERE repo_id NOT LIKE '%/%'"
+    )
+    conn.commit()
 
 
 # --- manifest / repos -----------------------------------------------------
@@ -175,26 +221,45 @@ def project_manifest(project):
 
 def sync_repos(project):
     repos, _validate = project_manifest(project)
+    project = _slug(project)
     conn = db()
     try:
         conn.execute("DELETE FROM repos WHERE project=?", (project,))
+        out = []
         for repo in repos:
+            key = f"{project}/{repo['id']}"
             conn.execute(
                 "INSERT INTO repos (id, project, dir, branch) VALUES (?,?,?,?)",
-                (repo["id"], project, repo["dir"], repo["branch"]),
+                (key, project, repo["dir"], repo["branch"]),
             )
+            out.append(dict(repo, id=key, project=project, local=repo["id"]))
         conn.commit()
     finally:
         conn.close()
-    return repos
+    return out
 
 
 # --- teams -----------------------------------------------------------------
 
+def _team_view(row):
+    if not row:
+        return row
+    try:
+        projects = json.loads(row.get("projects") or "[]")
+    except ValueError:
+        projects = []
+    if not projects and row.get("project"):
+        projects = [row["project"]]
+    row["projects"] = projects
+    if projects:
+        row["project"] = projects[0]
+    return row
+
+
 def list_teams():
     conn = db()
     try:
-        return _rows(conn, "SELECT * FROM teams ORDER BY updated_at DESC")
+        return [_team_view(r) for r in _rows(conn, "SELECT * FROM teams ORDER BY updated_at DESC")]
     finally:
         conn.close()
 
@@ -202,14 +267,17 @@ def list_teams():
 def get_team(team_id):
     conn = db()
     try:
-        return _one(conn, "SELECT * FROM teams WHERE id=?", (team_id,))
+        return _team_view(_one(conn, "SELECT * FROM teams WHERE id=?", (team_id,)))
     finally:
         conn.close()
 
 
-def create_team(slug, project, goal="", lead_session="", lead_tool=""):
+def create_team(slug, projects, goal="", lead_session="", lead_tool=""):
     slug = _slug(slug)
-    project = _slug(project)
+    projects = _project_list(projects)
+    for project in projects:
+        if not os.path.isdir(os.path.join(PROJECTS_DIR, project)):
+            raise ValueError(f"project not found: {project}")
     if lead_session and not SESSION_RE.fullmatch(lead_session):
         raise ValueError("bad session")
     now = _now()
@@ -219,14 +287,15 @@ def create_team(slug, project, goal="", lead_session="", lead_tool=""):
         if _one(conn, "SELECT id FROM teams WHERE slug=?", (slug,)):
             raise ValueError("team exists")
         conn.execute(
-            "INSERT INTO teams (id,slug,project,goal,lead_session,lead_tool,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (team_id, slug, project, goal, lead_session, lead_tool, now, now),
+            "INSERT INTO teams (id,slug,project,projects,goal,lead_session,lead_tool,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (team_id, slug, projects[0], json.dumps(projects), goal, lead_session, lead_tool, now, now),
         )
         conn.commit()
     finally:
         conn.close()
-    sync_repos(project)
+    for project in projects:
+        sync_repos(project)
     return get_team(team_id)
 
 
@@ -277,20 +346,59 @@ def get_task(task_id):
         conn.close()
 
 
+def _task_repo_keys(task):
+    """Ключи репозиториев задачи; старые локальные id дополняем проектом."""
+    repos = json.loads(task.get("repos") or "[]")
+    project = task.get("project") or ""
+    out = []
+    for item in repos:
+        item = str(item)
+        if "/" not in item and project:
+            item = f"{project}/{item}"
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _normalize_scope(scope, project=""):
+    scope = str(scope)
+    repo_part, sep, glob = scope.partition(":")
+    if not sep:
+        glob = "*"
+    if "/" not in repo_part and project:
+        repo_part = f"{project}/{repo_part}"
+    return f"{repo_part}:{glob}"
+
+
 def create_task(team_id, title, brief="", repos=None, write_scopes=None):
     team = get_team(team_id)
     if not team:
         raise KeyError("team not found")
     if not title or len(title) > 200:
         raise ValueError("bad title")
-    project = team["project"]
-    all_repos = sync_repos(project)
+    projects = team["projects"]
+    all_repos = []
+    for project in projects:
+        all_repos.extend(sync_repos(project))
     by_id = {r["id"]: r for r in all_repos}
-    selected = list(repos) if repos else [r["id"] for r in all_repos]
-    for repo in selected:
-        if repo not in by_id:
-            raise ValueError(f"unknown repo {repo}")
-    scopes = [str(s) for s in (write_scopes or []) if str(s).strip()]
+
+    def resolve(entry):
+        entry = str(entry).strip()
+        if entry in by_id:
+            return entry
+        if "/" not in entry:
+            matches = [key for key in by_id if key.split("/", 1)[1] == entry]
+            if len(matches) == 1:
+                return matches[0]
+        raise ValueError(f"unknown repo {entry}")
+
+    selected = [resolve(r) for r in repos] if repos else list(by_id.keys())
+    raw_scopes = [str(s).strip() for s in (write_scopes or []) if str(s).strip()]
+    scopes = []
+    for raw in raw_scopes:
+        repo_part, sep, glob = raw.partition(":")
+        key = resolve(repo_part)
+        scopes.append(f"{key}:{glob if sep else '*'}")
     now = _now()
     task_id = _new_id("tk-")
     conn = db()
@@ -298,7 +406,7 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None):
         conn.execute(
             "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,status,created_at,updated_at) "
             "VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (task_id, team_id, project, title, brief, json.dumps(selected),
+            (task_id, team_id, projects[0], title, brief, json.dumps(selected),
              json.dumps(scopes), "queued", now, now),
         )
         conn.commit()
@@ -313,22 +421,28 @@ def _workspace_dir(task):
 
 
 def _task_env(task):
+    keys = _task_repo_keys(task)
+    projects = sorted({key.split("/", 1)[0] for key in keys})
     return {
         "AGENTPORT_TASK_ID": task["id"],
         "AGENTPORT_TEAM_ID": task["team_id"],
         "AGENTPORT_PROJECT": task["project"],
+        "AGENTPORT_PROJECTS": json.dumps(projects),
         "AGENTPORT_PORT_BASE": str(PORT_BASE + int(task["seq"]) * PORT_STRIDE),
         "AGENTPORT_TEST_DB": f"agentport_{task['id'].replace('-', '_')}",
         "AGENTPORT_COMPOSE_PROJECT": "ap-" + task["id"],
         "AGENTPORT_TMPDIR": os.path.join(_workspace_dir(task), ".tmp"),
-        "AGENTPORT_REPOS": task["repos"],
+        "AGENTPORT_REPOS": json.dumps(keys),
     }
 
 
 def _create_worktrees(task):
-    repo_rows = sync_repos(task["project"])
+    keys = _task_repo_keys(task)
+    projects = sorted({key.split("/", 1)[0] for key in keys})
+    repo_rows = []
+    for project in projects:
+        repo_rows.extend(sync_repos(project))
     by_id = {r["id"]: r for r in repo_rows}
-    repos = json.loads(task["repos"] or "[]")
     base_commits = json.loads(task["base_commits"] or "{}")
     workspace = _workspace_dir(task)
     os.makedirs(workspace, exist_ok=True)
@@ -336,13 +450,16 @@ def _create_worktrees(task):
     conn = db()
     created = []
     try:
-        for repo_id in repos:
-            repo = by_id.get(repo_id)
+        for key in keys:
+            repo = by_id.get(key)
             if not repo:
                 continue
-            branch = f"ap/{task['id']}/{repo_id}"
-            target = os.path.join(workspace, repo_id)
-            base = base_commits.get(repo_id) or repo["branch"]
+            project = key.split("/", 1)[0]
+            local = key.split("/", 1)[1]
+            branch = f"ap/{task['id']}/{project}/{local}"
+            target = os.path.join(workspace, project, local)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            base = base_commits.get(key) or repo["branch"]
             res = _git(repo["path"], "worktree", "add", target, "-b", branch, base)
             if res.returncode != 0:
                 raise RuntimeError((res.stderr or res.stdout or "worktree add failed").strip()[-400:])
@@ -350,9 +467,9 @@ def _create_worktrees(task):
             sha = head.stdout.strip() if head.returncode == 0 else ""
             conn.execute(
                 "INSERT INTO worktrees (task_id, repo_id, path, branch, base_sha) VALUES (?,?,?,?,?)",
-                (task["id"], repo_id, target, branch, sha),
+                (task["id"], key, target, branch, sha),
             )
-            created.append((repo_id, target))
+            created.append((key, target))
         conn.commit()
     finally:
         conn.close()
@@ -440,19 +557,21 @@ def _scope_conflict(task, exclude=None):
     try:
         candidates = _rows(
             conn,
-            "SELECT id, repos, write_scopes FROM tasks WHERE status IN (?,?,?) AND id != ?",
+            "SELECT id, project, repos, write_scopes FROM tasks WHERE status IN (?,?,?) AND id != ?",
             ("claimed", "working", "integrating", task["id"]),
         )
     finally:
         conn.close()
-    my_repos = set(json.loads(task["repos"] or "[]"))
-    my_scopes = [s for s in json.loads(task["write_scopes"] or "[]") if s]
+    my_repos = set(_task_repo_keys(task))
+    my_scopes = [_normalize_scope(s, task.get("project", ""))
+                 for s in json.loads(task["write_scopes"] or "[]") if s]
     conflicts = []
     for other in candidates:
-        other_repos = set(json.loads(other["repos"] or "[]"))
+        other_repos = set(_task_repo_keys(other))
         if my_repos.isdisjoint(other_repos):
             continue
-        other_scopes = [s for s in json.loads(other["write_scopes"] or "[]") if s]
+        other_scopes = [_normalize_scope(s, other.get("project", ""))
+                        for s in json.loads(other["write_scopes"] or "[]") if s]
         # Пустые scope трактуем как «весь репозиторий».
         if not my_scopes or not other_scopes:
             if my_repos & other_repos:
@@ -508,9 +627,11 @@ def integration_queue():
         conn.close()
 
 
-def _integration_worktree(repo, project):
-    path = os.path.join(WORK_ROOT, project, INTEGRATION_DIR, repo["id"])
-    branch = f"agentport/integration/{repo['id']}"
+def _integration_worktree(repo):
+    project = repo["project"]
+    local = repo["id"].split("/", 1)[-1]
+    path = os.path.join(WORK_ROOT, project, INTEGRATION_DIR, local)
+    branch = f"agentport/integration/{project}/{local}"
     if not os.path.isdir(os.path.join(path, ".git")):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         res = _git(repo["path"], "worktree", "add", path, "-b", branch, repo["branch"])
@@ -525,63 +646,68 @@ def _integration_worktree(repo, project):
 def _run_integration(task_id):
     conn = db()
     task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+    conn.close()
     if not task:
         return
-    repo_rows = sync_repos(task["project"])
-    by_id = {r["id"]: r for r in repo_rows}
-    repos = json.loads(task["repos"] or "[]")
-    _, validate = project_manifest(task["project"])
+    keys = _task_repo_keys(task)
+    projects = sorted({key.split("/", 1)[0] for key in keys})
+    all_repos, validators = [], {}
+    for project in projects:
+        all_repos.extend(sync_repos(project))
+        validators[project] = project_manifest(project)[1]
+    by_id = {r["id"]: r for r in all_repos}
     prev_shas, merged = {}, []
     log_lines = []
     try:
-        project = task["project"]
-        for repo_id in repos:
-            repo = by_id.get(repo_id)
+        for key in keys:
+            repo = by_id.get(key)
             if not repo:
                 continue
-            it_path, _branch = _integration_worktree(repo, project)
+            it_path, _branch = _integration_worktree(repo)
             prev = _git(it_path, "rev-parse", "HEAD")
-            prev_shas[repo_id] = prev.stdout.strip() if prev.returncode == 0 else ""
-            src_branch = f"ap/{task_id}/{repo_id}"
+            prev_shas[key] = prev.stdout.strip() if prev.returncode == 0 else ""
+            src_branch = f"ap/{task_id}/{repo['project']}/{key.split('/', 1)[1]}"
             res = _git(it_path, "merge", "--no-ff", src_branch, "-m", f"integrate {task_id}")
             if res.returncode != 0:
                 _git(it_path, "merge", "--abort")
                 log_lines.append(res.stderr or res.stdout or "merge failed")
-                _rollback(by_id, merged, prev_shas, project)
+                _rollback(by_id, merged, prev_shas)
                 _finish(task_id, "conflict", "merge conflict:\n" + "\n".join(log_lines))
                 return
-            merged.append(repo_id)
-            log_lines.append(f"merged {repo_id}: {src_branch}")
-        if validate:
-            for repo_id in repos:
-                repo = by_id.get(repo_id)
-                if not repo:
-                    continue
-                it_path = os.path.join(WORK_ROOT, project, INTEGRATION_DIR, repo["id"])
-                res = subprocess.run(
-                    ["bash", "-lc", validate], cwd=it_path,
-                    capture_output=True, text=True, timeout=600,
-                )
-                if res.returncode != 0:
-                    log_lines.append(res.stdout[-600:] + res.stderr[-600:])
-                    _rollback(by_id, merged, prev_shas, project)
-                    _finish(task_id, "failed", "validation failed:\n" + "\n".join(log_lines))
-                    return
-                log_lines.append(f"validated {repo_id}")
+            merged.append(key)
+            log_lines.append(f"merged {key}: {src_branch}")
+        for key in keys:
+            repo = by_id.get(key)
+            if not repo:
+                continue
+            validate = validators.get(repo["project"]) or ""
+            if not validate:
+                continue
+            it_path, _branch = _integration_worktree(repo)
+            res = subprocess.run(
+                ["bash", "-lc", validate], cwd=it_path,
+                capture_output=True, text=True, timeout=600,
+            )
+            if res.returncode != 0:
+                log_lines.append(res.stdout[-600:] + res.stderr[-600:])
+                _rollback(by_id, merged, prev_shas)
+                _finish(task_id, "failed", "validation failed:\n" + "\n".join(log_lines))
+                return
+            log_lines.append(f"validated {key}")
         _finish(task_id, "integrated", "ok\n" + "\n".join(log_lines))
     except Exception as exc:  # noqa: BLE001
-        _rollback(by_id, merged, prev_shas, project)
+        _rollback(by_id, merged, prev_shas)
         _finish(task_id, "failed", f"integration error: {exc}")
 
 
-def _rollback(by_id, merged, prev_shas, project):
-    for repo_id in reversed(merged):
-        repo = by_id.get(repo_id)
+def _rollback(by_id, merged, prev_shas):
+    for key in reversed(merged):
+        repo = by_id.get(key)
         if not repo:
             continue
-        it_path = os.path.join(WORK_ROOT, project, INTEGRATION_DIR, repo["id"])
-        if prev_shas.get(repo_id):
-            _git(it_path, "reset", "--hard", prev_shas[repo_id])
+        it_path, _branch = _integration_worktree(repo)
+        if prev_shas.get(key):
+            _git(it_path, "reset", "--hard", prev_shas[key])
 
 
 def _finish(task_id, status, log):
@@ -629,8 +755,10 @@ def _remove_worktrees(task_id):
     by_id = {r["id"]: r for r in repos}
     for row in rows:
         repo = by_id.get(row["repo_id"])
-        if repo and os.path.isdir(repo["path"]):
-            _git(repo["path"], "worktree", "remove", "--force", row["path"])
+        if repo:
+            repo_path = os.path.join(PROJECTS_DIR, repo["project"], repo["dir"])
+            if os.path.isdir(repo_path):
+                _git(repo_path, "worktree", "remove", "--force", row["path"])
     conn = db()
     try:
         conn.execute("DELETE FROM worktrees WHERE task_id=?", (task_id,))

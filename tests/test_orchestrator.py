@@ -66,11 +66,11 @@ class OrchestratorTest(unittest.TestCase):
 
         task = self.api.create_task(team["id"], "Migrate API")
         self.assertEqual(task["status"], "queued")
-        self.assertEqual(task["repos"], '["app"]')
+        self.assertEqual(task["repos"], '["app/app"]')
 
         task, workspace, env = self.api.assign_task(task["id"], "claude-9")
         self.assertEqual(task["status"], "working")
-        self.assertTrue(os.path.isdir(os.path.join(workspace, "app")))
+        self.assertTrue(os.path.isdir(os.path.join(workspace, "app", "app")))
         self.assertTrue(os.path.isfile(os.path.join(workspace, "TASK.md")))
         self.assertTrue(os.path.isfile(os.path.join(workspace, "env.json")))
         self.assertIn("AGENTPORT_PORT_BASE", env)
@@ -87,8 +87,20 @@ class OrchestratorTest(unittest.TestCase):
         self.assertNotEqual(wa, wb)
         wts = self.api.workspaces_for_task(a["id"])
         self.assertEqual(len(wts), 1)
-        self.assertEqual(wts[0]["repo_id"], "app")
-        self.assertIn(f"ap/{a['id']}/app", wts[0]["branch"])
+        self.assertEqual(wts[0]["repo_id"], "app/app")
+        self.assertIn(f"ap/{a['id']}/app/app", wts[0]["branch"])
+
+    def test_multi_project_team(self):
+        make_repo(self.projects, "web")
+        team = self.api.create_team("multi", ["app", "web"], goal="both")
+        self.assertEqual(sorted(team["projects"]), ["app", "web"])
+        task = self.api.create_task(team["id"], "Cross project")
+        self.assertEqual(sorted(self.api._task_repo_keys(task)), ["app/app", "web/web"])
+        task, workspace, env = self.api.assign_task(task["id"], "claude-7")
+        self.assertTrue(os.path.isdir(os.path.join(workspace, "app", "app")))
+        self.assertTrue(os.path.isdir(os.path.join(workspace, "web", "web")))
+        wts = self.api.workspaces_for_task(task["id"])
+        self.assertEqual(sorted(w["repo_id"] for w in wts), ["app/app", "web/web"])
 
     def test_scope_conflict_blocks_assign(self):
         team = self.api.create_team("conflict", "app")
@@ -102,7 +114,7 @@ class OrchestratorTest(unittest.TestCase):
         team = self.api.create_team("integrate", "app")
         task = self.api.create_task(team["id"], "Add feature")
         task, workspace, _ = self.api.assign_task(task["id"], "claude-3")
-        repo_dir = os.path.join(workspace, "app")
+        repo_dir = os.path.join(workspace, "app", "app")
         with open(os.path.join(repo_dir, "FEATURE.md"), "w", encoding="utf-8") as fh:
             fh.write("feature\n")
         git(repo_dir, "add", ".")

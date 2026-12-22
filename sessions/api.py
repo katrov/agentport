@@ -989,8 +989,11 @@ class Handler(BaseHTTPRequestHandler):
         parts = path.split("/")
         try:
             if path == "/api/teams":
+                projects = body.get("projects")
+                if projects is None:
+                    projects = body.get("project", "")
                 team = orchestrator.create_team(
-                    body.get("slug", ""), body.get("project", ""),
+                    body.get("slug", ""), projects,
                     body.get("goal", ""), body.get("lead_session", ""),
                     body.get("lead_tool", ""),
                 )
