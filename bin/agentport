@@ -12,6 +12,10 @@ esac
 if [ -n "${AGENTPORT_AGENT_API:-}" ]; then
   AGENT_API="${AGENTPORT_AGENT_API%/}"
 fi
+case "$API" in
+  */api/sessions) TEAMS_API="${API%/api/sessions}" ;;
+  *) TEAMS_API="http://127.0.0.1:8092" ;;
+esac
 JQ="$(command -v jq || true)"
 
 usage() {
@@ -27,6 +31,11 @@ agentport — рабочее место агента и управление с�
   agentport send <name> --key ctrl-c        нажать клавишу
   agentport watch                           поток событий (SSE)
   agentport upload <file> [--name <name>]   загрузить файл в /workspace
+
+  agentport team list|show|create|lead      команды
+  agentport task list|show|create|assign|done|fail|enqueue   задачи
+  agentport workspace <task>                worktree задачи
+  agentport integration queue               очередь интеграции
 
   agentport open <url>                      открыть URL в общем браузере
   agentport browser tabs [--json]           вкладки общего браузера
@@ -110,6 +119,176 @@ print_ui_response() {
 
 need_jq() {
   [ -n "$JQ" ] || { echo "agentport: нужен jq" >&2; exit 1; }
+}
+
+teams_get() {
+  curl -fsS -m 15 "$TEAMS_API$1" || { echo "API недоступен: $TEAMS_API" >&2; exit 1; }
+}
+
+teams_post() {
+  local path="$1" json="$2" out code body
+  out="$(curl -sS -m 15 -w '\n%{http_code}' -X POST -H "X-Agentport: 1" \
+    -H "Content-Type: application/json" --data-binary "$json" "$TEAMS_API$path")" || {
+    echo "API недоступен: $TEAMS_API" >&2; exit 1
+  }
+  code="${out##*$'\n'}"
+  body="${out%$'\n'*}"
+  if [ "${code#2}" = "$code" ]; then
+    echo "API: $(printf '%s' "$body" | "$JQ" -r '.error // "error"')" >&2
+    return 1
+  fi
+  printf '%s\n' "$body"
+}
+
+cmd_team() {
+  need_jq
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    list)
+      teams_get "/api/teams" | "$JQ" -r '
+        (.teams // [])[] | [.id, .slug, .project, (.lead_tool // "-")] | @tsv' \
+        | { echo "ID	SLUG	PROJECT	LEAD"; cat; } | column -t -s$'\t'
+      ;;
+    show)
+      local id="${1:?agentport team show <id>}"
+      teams_get "/api/teams/$id" | "$JQ" '.'
+      ;;
+    create)
+      local slug="" project="" goal="" lead=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --slug) slug="${2:?}"; shift 2 ;;
+          --project) project="${2:?}"; shift 2 ;;
+          --goal) goal="${2:?}"; shift 2 ;;
+          --lead) lead="${2:?}"; shift 2 ;;
+          *) echo "team create: неизвестный аргумент $1" >&2; exit 2 ;;
+        esac
+      done
+      [ -n "$slug" ] || { echo "team create: нужен --slug" >&2; exit 2; }
+      [ -n "$project" ] || { echo "team create: нужен --project" >&2; exit 2; }
+      local json
+      json="$("$JQ" -nc --arg slug "$slug" --arg project "$project" \
+        --arg goal "$goal" --arg lead "$lead" '
+          {slug:$slug, project:$project, goal:$goal} + (if $lead != "" then {lead_session:$lead} else {} end)')"
+      teams_post "/api/teams" "$json" | "$JQ" '.team'
+      ;;
+    lead)
+      local id="${1:?agentport team lead <id>}"
+      shift || true
+      local session="" tool=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --session) session="${2:?}"; shift 2 ;;
+          --tool) tool="${2:?}"; shift 2 ;;
+          *) echo "team lead: неизвестный аргумент $1" >&2; exit 2 ;;
+        esac
+      done
+      [ -n "$session" ] || { echo "team lead: нужен --session" >&2; exit 2; }
+      local json
+      json="$("$JQ" -nc --arg session "$session" --arg tool "$tool" '{session:$session, tool:$tool}')"
+      teams_post "/api/teams/$id/lead" "$json" | "$JQ" '.team'
+      ;;
+    *) echo "team: используй list|show|create|lead" >&2; exit 2 ;;
+  esac
+}
+
+cmd_task() {
+  need_jq
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    list)
+      local team="" status="" q=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --team) team="${2:?}"; shift 2 ;;
+          --status) status="${2:?}"; shift 2 ;;
+          *) echo "task list: неизвестный аргумент $1" >&2; exit 2 ;;
+        esac
+      done
+      [ -n "$team" ] && q="${q}team=$(urlencode "$team")&"
+      [ -n "$status" ] && q="${q}status=$(urlencode "$status")&"
+      teams_get "/api/tasks?${q}" | "$JQ" -r '
+        (.tasks // [])[] | [.id, .status, .team_id, .title] | @tsv' \
+        | { echo "ID	STATUS	TEAM	TITLE"; cat; } | column -t -s$'\t'
+      ;;
+    show)
+      local id="${1:?agentport task show <id>}"
+      teams_get "/api/tasks/$id" | "$JQ" '.'
+      ;;
+    create)
+      local team="" title="" brief="" repos=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --team) team="${2:?}"; shift 2 ;;
+          --title) title="${2:?}"; shift 2 ;;
+          --brief) brief="${2:?}"; shift 2 ;;
+          --repos) repos="${2:?}"; shift 2 ;;
+          *) echo "task create: неизвестный аргумент $1" >&2; exit 2 ;;
+        esac
+      done
+      [ -n "$team" ] || { echo "task create: нужен --team" >&2; exit 2; }
+      [ -n "$title" ] || { echo "task create: нужен --title" >&2; exit 2; }
+      local json
+      json="$("$JQ" -nc --arg team "$team" --arg title "$title" \
+        --arg brief "$brief" --arg repos "$repos" '
+          {team_id:$team, title:$title, brief:$brief}
+          + (if $repos != "" then {repos: ($repos | split(","))} else {} end)')"
+      teams_post "/api/tasks" "$json" | "$JQ" '.task'
+      ;;
+    assign)
+      local id="${1:?agentport task assign <id>}"
+      shift || true
+      local session=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --session) session="${2:?}"; shift 2 ;;
+          *) echo "task assign: неизвестный аргумент $1" >&2; exit 2 ;;
+        esac
+      done
+      local json
+      json="$("$JQ" -nc --arg session "$session" '{session:$session}')"
+      teams_post "/api/tasks/$id/assign" "$json" | "$JQ" '.'
+      ;;
+    done|fail)
+      local id="${1:?agentport task $sub <id>}"
+      shift || true
+      local summary="" status="done"
+      [ "$sub" = "fail" ] && status="failed"
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --summary) summary="${2:?}"; shift 2 ;;
+          *) echo "task $sub: неизвестный аргумент $1" >&2; exit 2 ;;
+        esac
+      done
+      local json
+      json="$("$JQ" -nc --arg status "$status" --arg summary "$summary" '{status:$status, summary:$summary}')"
+      teams_post "/api/tasks/$id/complete" "$json" | "$JQ" '.task'
+      ;;
+    enqueue)
+      local id="${1:?agentport task enqueue <id>}"
+      teams_post "/api/tasks/$id/enqueue" "{}" | "$JQ" '.'
+      ;;
+    *) echo "task: используй list|show|create|assign|done|fail|enqueue" >&2; exit 2 ;;
+  esac
+}
+
+cmd_workspace() {
+  need_jq
+  local id="${1:?agentport workspace <task>}"
+  teams_get "/api/workspaces/$id" | "$JQ" -r '
+    (.worktrees // [])[] | [.repo_id, .branch, .path] | @tsv' \
+    | { echo "REPO	BRANCH	PATH"; cat; } | column -t -s$'\t'
+}
+
+cmd_integration() {
+  need_jq
+  local sub="${1:-queue}"
+  [ "$sub" = "queue" ] || { echo "integration: используй queue" >&2; exit 2; }
+  teams_get "/api/integration/queue" | "$JQ" -r '
+    (.queue // [])[] | [.task_id, .status, .attempt, .updated_at] | @tsv' \
+    | { echo "TASK	STATUS	ATTEMPT	UPDATED"; cat; } | column -t -s$'\t'
 }
 
 cmd_status() {
@@ -520,6 +699,10 @@ case "$cmd" in
   panel) cmd_panel "$@" ;;
   page) cmd_page "$@" ;;
   project) cmd_project "$@" ;;
+  team) cmd_team "$@" ;;
+  task) cmd_task "$@" ;;
+  workspace) cmd_workspace "$@" ;;
+  integration) cmd_integration "$@" ;;
   capabilities) cmd_capabilities ;;
   skill) cmd_skill "$@" ;;
   watch) cmd_watch ;;

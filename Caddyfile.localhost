@@ -48,6 +48,21 @@ http://:{$APP_PORT} {
 	handle /api/agent* {
 		reverse_proxy agent-net:8092
 	}
+	handle /api/teams* {
+		reverse_proxy agent-net:8092
+	}
+	handle /api/tasks* {
+		reverse_proxy agent-net:8092
+	}
+	handle /api/workspaces* {
+		reverse_proxy agent-net:8092
+	}
+	handle /api/integration* {
+		reverse_proxy agent-net:8092
+	}
+	handle /api/repos* {
+		reverse_proxy agent-net:8092
+	}
 	handle /api/git* {
 		reverse_proxy agent-net:8094
 	}

@@ -34,6 +34,21 @@ GUI-рабочий стол и общий Chromium работают на одн�
 - `agentport capabilities` — JSON с доступными командами и состоянием браузера,
   уведомлений и UI.
 
+## Оркестрация (команды и задачи)
+
+- `agentport team list|show|create|lead` — команды и смена лида.
+- `agentport task list|show|create|assign|done|fail|enqueue` — задачи.
+- `agentport workspace <task>` — список worktree задачи.
+- `agentport integration queue` — очередь интеграции.
+
+Когда исполняешь задачу оркестратора:
+
+- работай только внутри своего task workspace (его путь виден в
+  `agentport workspace <id>`, а переменные окружения — в `env.json`);
+- по завершении вызови `agentport task done <id> --summary "..."`,
+  при ошибке — `agentport task fail <id> --summary "..."`;
+- итог также запиши в `RESULT.md` в корне task workspace.
+
 ## Правила
 
 - Панели, страницы и проекты открываются в **уже открытом** workspace. Если

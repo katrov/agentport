@@ -29,6 +29,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +38,12 @@ from urllib.request import Request, urlopen
 
 from shared.agentport_http import audit as audit_write
 from shared.agentport_http import same_origin
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import orchestrator  # noqa: E402
 
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
@@ -431,6 +438,10 @@ def agent_capabilities():
             "agentport capabilities",
             "agentport skill",
             "agentport status|start|stop|wait|capture|send|watch",
+            "agentport team list|show|create|lead",
+            "agentport task list|show|create|assign|done|fail|enqueue",
+            "agentport workspace <task>",
+            "agentport integration queue",
         ],
         "skill": AGENT_SKILL_PATH if os.path.isfile(AGENT_SKILL_PATH) else None,
     }
@@ -555,6 +566,30 @@ def session_projects():
     return out
 
 
+def session_meta():
+    """Возвращает project/team/task/workspace/role по каждой tmux-сессии."""
+    res = tmux(
+        "list-sessions", "-F",
+        "#{session_name}\t#{@project}\t#{@team}\t#{@task}\t#{@workspace}\t#{@role}",
+    )
+    out = {}
+    if res is None or res.returncode != 0:
+        return out
+    for line in res.stdout.splitlines():
+        parts = line.split("\t")
+        name = parts[0]
+        if not name:
+            continue
+        out[name] = {
+            "project": parts[1] if len(parts) > 1 else "",
+            "team": parts[2] if len(parts) > 2 else "",
+            "task": parts[3] if len(parts) > 3 else "",
+            "workspace": parts[4] if len(parts) > 4 else "",
+            "role": parts[5] if len(parts) > 5 else "",
+        }
+    return out
+
+
 def statuses_snapshot():
     with STATUS_LOCK:
         return {name: dict(value) for name, value in STATUSES.items()}
@@ -599,6 +634,7 @@ def status_payload():
         "activity": session_activity(),
         "projects": project_list(),
         "session_projects": session_projects(),
+        "session_meta": session_meta(),
         "requirements": missing_credentials(),
         "mouse": {name: session_mouse(name) for name in sessions},
     }
@@ -636,7 +672,8 @@ def _connector_env_prefix(base):
     return 'eval "$(agentport-env ' + base + ' 2>/dev/null)"; '
 
 
-def start_session(name, resume=False, project=None, user="-"):
+def start_session(name, resume=False, project=None, user="-", team=None, task=None,
+                  workspace=None, role=None, env=None):
     if name in running_sessions():
         return
     # Осталась мёртвая сессия (remain-on-exit) — освобождаем имя и стартуем заново.
@@ -650,12 +687,26 @@ def start_session(name, resume=False, project=None, user="-"):
         tool = BINARIES.get(base, base)
     cmd = "bash -lc '" + _connector_env_prefix(base) + tool + "'"
     args = ["new-session", "-d", "-s", name]
-    if project:
-        args += ["-c", os.path.join(PROJECTS_DIR, project)]
+    cwd = workspace or (os.path.join(PROJECTS_DIR, project) if project else None)
+    if cwd:
+        args += ["-c", cwd]
     args.append(cmd)
     tmux(*args)
+    opts = {}
     if project:
-        tmux("set-option", "-t", name, "@project", project)
+        opts["@project"] = project
+    if team:
+        opts["@team"] = team
+    if task:
+        opts["@task"] = task
+    if workspace:
+        opts["@workspace"] = workspace
+    if role:
+        opts["@role"] = role
+    for key, value in opts.items():
+        tmux("set-option", "-t", name, key, value)
+    for key, value in (env or {}).items():
+        tmux("set-environment", "-t", name, key, str(value))
     _audit("start", f"name={name} resume={1 if resume else 0}", user=user)
     emit("start", {"name": name, "resume": bool(resume)})
 
@@ -871,6 +922,137 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_error(404)
 
+    def _orch_get(self, path, q):
+        path = path.rstrip("/") or path
+        try:
+            if path == "/api/teams":
+                self._send({"teams": orchestrator.list_teams()})
+                return
+            if path.startswith("/api/teams/"):
+                rest = path[len("/api/teams/"):]
+                bits = rest.split("/")
+                team_id = bits[0]
+                if len(bits) >= 2 and bits[1] == "worktrees":
+                    self._send({"worktrees": orchestrator.worktrees_for_team(team_id)})
+                    return
+                if len(bits) >= 2 and bits[1] == "integration":
+                    self._send({"queue": orchestrator.integration_for_team(team_id)})
+                    return
+                team = orchestrator.get_team(team_id)
+                if not team:
+                    self._send({"error": "team not found"}, 404)
+                    return
+                self._send({
+                    "team": team,
+                    "tasks": orchestrator.list_tasks(team_id=team["id"]),
+                })
+                return
+            if path == "/api/tasks":
+                team = (q.get("team") or [None])[0]
+                status = (q.get("status") or [None])[0]
+                self._send({"tasks": orchestrator.list_tasks(team_id=team, status=status)})
+                return
+            if path.startswith("/api/tasks/"):
+                task = orchestrator.get_task(path[len("/api/tasks/"):])
+                if not task:
+                    self._send({"error": "task not found"}, 404)
+                    return
+                self._send({
+                    "task": task,
+                    "worktrees": orchestrator.workspaces_for_task(task["id"]),
+                })
+                return
+            if path.startswith("/api/workspaces/"):
+                self._send({
+                    "worktrees": orchestrator.workspaces_for_task(path[len("/api/workspaces/"):]),
+                })
+                return
+            if path == "/api/integration/queue":
+                self._send({"queue": orchestrator.integration_queue()})
+                return
+            if path == "/api/repos":
+                project = (q.get("project") or [""])[0]
+                self._send({"repos": orchestrator.sync_repos(project) if project else []})
+                return
+        except Exception as exc:  # noqa: BLE001
+            self._send({"error": str(exc)}, 500)
+            return
+        self.send_error(404)
+
+    def _orch_post(self, path, q):
+        try:
+            body = self._json_body()
+        except ValueError:
+            self._send({"error": "bad body"}, 400)
+            return
+        path = path.rstrip("/") or path
+        parts = path.split("/")
+        try:
+            if path == "/api/teams":
+                team = orchestrator.create_team(
+                    body.get("slug", ""), body.get("project", ""),
+                    body.get("goal", ""), body.get("lead_session", ""),
+                    body.get("lead_tool", ""),
+                )
+                self._send({"team": team})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "lead":
+                team = orchestrator.set_lead(
+                    parts[3], body.get("session", ""), body.get("tool", ""),
+                )
+                self._send({"team": team})
+                return
+            if path == "/api/tasks":
+                task = orchestrator.create_task(
+                    body.get("team_id", ""), body.get("title", ""),
+                    body.get("brief", ""), body.get("repos"), body.get("write_scopes"),
+                )
+                self._send({"task": task})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "tasks"]:
+                task_id, action = parts[3], parts[4]
+                if action == "assign":
+                    session = body.get("session", "")
+                    task, workspace, env = orchestrator.assign_task(task_id, session)
+                    started = False
+                    if session and session not in running_sessions():
+                        start_session(
+                            session, project=task["project"], workspace=workspace,
+                            team=task["team_id"], task=task["id"], role="worker", env=env,
+                        )
+                        started = True
+                    self._send({"task": task, "workspace": workspace, "env": env, "started": started})
+                    return
+                if action == "complete":
+                    task = orchestrator.complete_task(
+                        task_id, body.get("status", "done"), body.get("summary", ""),
+                    )
+                    self._send({"task": task})
+                    return
+                if action == "reopen":
+                    self._send({"task": orchestrator.reopen_task(task_id)})
+                    return
+                if action == "cancel":
+                    self._send({"task": orchestrator.cancel_task(task_id)})
+                    return
+                if action == "enqueue":
+                    orchestrator.enqueue(task_id)
+                    self._send({"queued": True, "task": orchestrator.get_task(task_id)})
+                    return
+        except KeyError as exc:
+            self._send({"error": str(exc)}, 404)
+            return
+        except ValueError as exc:
+            self._send({"error": str(exc)}, 400)
+            return
+        except RuntimeError as exc:
+            self._send({"error": str(exc)}, 502)
+            return
+        except Exception as exc:  # noqa: BLE001
+            self._send({"error": str(exc)}, 500)
+            return
+        self.send_error(404)
+
     def _sse(self):
         """Отдаёт поток событий (text/event-stream) до отключения клиента."""
         self.send_response(200)
@@ -912,6 +1094,10 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/agent", "/api/agent/", "/api/agent/capabilities"):
             self._send(agent_capabilities())
             return
+        if path.startswith(("/api/teams", "/api/tasks", "/api/workspaces",
+                            "/api/integration", "/api/repos")):
+            self._orch_get(path, self._qs())
+            return
         if path in ("/", "/api/sessions", "/api/sessions/"):
             self._send(status_payload())
             return
@@ -938,7 +1124,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/sessions/wait":
             q = self._qs()
             name = (q.get("name") or [""])[0]
-            if name not in ALLOWED:
+            if not session_ok(name):
                 self._send({"status": "error", "message": "unknown agent"}, 400)
                 return
             try:
@@ -973,7 +1159,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/capture"):
             q = self._qs()
             name = (q.get("name") or [""])[0]
-            if name not in ALLOWED:
+            if not session_ok(name):
                 self._send({"status": "error", "message": "unknown agent"}, 400)
                 return
             try:
@@ -998,6 +1184,10 @@ class Handler(BaseHTTPRequestHandler):
         user = self.headers.get("Remote-User", "-")
         if path.startswith("/api/agent"):
             self._agent_post(path)
+            return
+        if path.startswith(("/api/teams", "/api/tasks", "/api/workspaces",
+                            "/api/integration", "/api/repos")):
+            self._orch_post(path, self._qs())
             return
         if path == "/api/status":
             path = "/status"

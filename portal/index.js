@@ -605,6 +605,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     hint: "уведомления, PWA, буфер, статус, env, 2FA, сессии, выход",
     kind: "gui", href: "/controls.html", service: null
   });
+  wsTools.set("app:tasks", {
+    key: "app:tasks", id: "tasks", name: "Задачи",
+    hint: "все задачи команд", kind: "gui", href: "/tasks.html", service: null
+  });
+  wsTools.set("app:team", {
+    key: "app:team", id: "team", name: "Команда",
+    hint: "доска команды и worktree", kind: "gui", href: "/team.html", service: null
+  });
 
   let wsBuilt = false;
   let wsPanesBuilt = false;
@@ -1552,6 +1560,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (pathname === "/projects.html") toolKey = "app:projects";
     else if (pathname === "/git.html") toolKey = "app:git";
     else if (pathname === "/controls.html") toolKey = "app:controls";
+    else if (pathname === "/tasks.html") toolKey = "app:tasks";
+    else if (pathname === "/team.html") toolKey = "app:team";
     wsOpenTool(toolKey, null, null, path);
   }
 
@@ -2174,6 +2184,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const appKeys = appOrder.filter((id) => guiApps.some((t) => t[0] === id)).map((id) => "app:" + id);
     const groups = [
       ["ТЕРМИНАЛ", cliKeys],
+      ["ОРКЕСТРАЦИЯ", ["app:tasks", "app:team"]],
       ["ПРИЛОЖЕНИЯ", appKeys],
       ["УПРАВЛЕНИЕ", ["app:controls", "app:projects"]]
     ];
