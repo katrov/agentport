@@ -2,7 +2,9 @@
 # Запускает DSH web и шлюз входа.
 #
 # DSH не умеет слушать wildcard-адрес (защита от RCE), поэтому биндимся
-# на конкретный IP контейнера. Токен первого входа печатается в лог —
+# на конкретный IP контейнера. Берём адрес net_edge (маршрут по умолчанию):
+# Caddy ходит на agent-net именно туда, а hostname -I может сначала отдать
+# адрес internal-сети net_secrets. Токен первого входа печатается в лог —
 # вытаскиваем его и отдаём шлюзу, чтобы портал открывал сессию одним кликом.
 set -eu
 
@@ -22,7 +24,7 @@ fi
 : "${DSH_PUBLIC_URL:?DSH_PUBLIC_URL is required}"
 : "${DSH_TRUSTED_HOST:?DSH_TRUSTED_HOST is required}"
 
-IP="$(hostname -I | cut -d' ' -f1)"
+IP="$(python3 /opt/dsh/bind-ip.py)"
 LOG=/tmp/dsh-web.log
 
 # Глобальный Figma MCP подключаем только когда доверенный сервис уже

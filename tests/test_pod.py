@@ -1,5 +1,7 @@
 import pathlib
 import re
+import subprocess
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -69,6 +71,21 @@ class AgentPodTest(unittest.TestCase):
                 self.assertIn(f"reverse_proxy {upstream}", text)
             for old in ("shell:", "dsh:", "hermes:", "code:", "browser:"):
                 self.assertNotIn(f"reverse_proxy {old}", text)
+
+    def test_dsh_binds_default_route_address(self):
+        entry = (ROOT / "dsh" / "entrypoint.sh").read_text(encoding="utf-8")
+        helper = (ROOT / "dsh" / "bind-ip.py").read_text(encoding="utf-8")
+        self.assertIn('IP="$(python3 /opt/dsh/bind-ip.py)"', entry)
+        self.assertNotIn("hostname -I | cut", entry)
+        self.assertIn("python3 /opt/dsh/bind-ip.py", self.service("dsh"))
+        self.assertNotIn("hostname -I", self.service("dsh"))
+        self.assertIn("/proc/net/route", helper)
+        self.assertIn("SIOCGIFADDR", helper)
+        ip = subprocess.check_output(
+            [sys.executable, str(ROOT / "dsh" / "bind-ip.py")],
+            text=True,
+        ).strip()
+        self.assertRegex(ip, r"^(?:\d{1,3}\.){3}\d{1,3}$")
 
     def test_legacy_homes_are_migrated_readonly(self):
         self.assertIn("dshhome:/legacy-dsh:ro", self.service("dsh"))

@@ -37,7 +37,7 @@ jobs:
 
       - name: Python syntax
         run: |
-          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py shared/agentport_http.py connectors/broker.py dsh/gate.py desktop/app-launcher.py
+          python3 -m py_compile sessions/api.py power/api.py git/api.py projects/api.py shared/agentport_http.py connectors/broker.py dsh/gate.py dsh/bind-ip.py desktop/app-launcher.py
 
       - name: Ruff
         run: |
