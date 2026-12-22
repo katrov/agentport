@@ -1,8 +1,10 @@
+import importlib.util
 import pathlib
 import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -81,11 +83,32 @@ class AgentPodTest(unittest.TestCase):
         self.assertNotIn("hostname -I", self.service("dsh"))
         self.assertIn("/proc/net/route", helper)
         self.assertIn("SIOCGIFADDR", helper)
-        ip = subprocess.check_output(
-            [sys.executable, str(ROOT / "dsh" / "bind-ip.py")],
-            text=True,
-        ).strip()
-        self.assertRegex(ip, r"^(?:\d{1,3}\.){3}\d{1,3}$")
+        # bind-ip.py читает /proc/net/route и делает Linux ioctl SIOCGIFADDR:
+        # он исполняется внутри Linux-контейнера dsh, а не на macOS-раннере
+        # compat-джобы. На Linux дополнительно проверяем реальный вывод.
+        if sys.platform.startswith("linux"):
+            ip = subprocess.check_output(
+                [sys.executable, str(ROOT / "dsh" / "bind-ip.py")],
+                text=True,
+            ).strip()
+            self.assertRegex(ip, r"^(?:\d{1,3}\.){3}\d{1,3}$")
+
+    def test_dsh_bind_ip_prefers_default_route(self):
+        spec = importlib.util.spec_from_file_location(
+            "dsh_bind_ip", ROOT / "dsh" / "bind-ip.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with mock.patch.object(module, "default_route_iface", return_value="eth0"), \
+             mock.patch.object(module, "iface_ipv4", return_value="198.18.0.2"):
+            self.assertEqual(module.bind_ip(), "198.18.0.2")
+        with mock.patch.object(module, "default_route_iface", return_value=""), \
+             mock.patch.object(module, "hostname_ipv4", return_value="172.20.0.2"):
+            self.assertEqual(module.bind_ip(), "172.20.0.2")
+        with mock.patch.object(module, "default_route_iface", return_value="eth0"), \
+             mock.patch.object(module, "iface_ipv4", side_effect=OSError("no iface")), \
+             mock.patch.object(module, "hostname_ipv4", return_value="172.20.0.3"):
+            self.assertEqual(module.bind_ip(), "172.20.0.3")
 
     def test_legacy_homes_are_migrated_readonly(self):
         self.assertIn("dshhome:/legacy-dsh:ro", self.service("dsh"))
