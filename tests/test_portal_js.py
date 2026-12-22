@@ -387,6 +387,23 @@ class PortalJsTest(unittest.TestCase):
         ):
             self.assertIn(f'"{source}": "{target}"', dictionary)
 
+    def test_sidebar_double_click_toggles_max_states(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        for marker in (
+            'const sidebarToggle = document.getElementById("ws-menu");',
+            'sidebarToggle.addEventListener("click", (event) => {',
+            'sidebarToggle.addEventListener("dblclick", (event) => {',
+            "wsSidebarClickTimer",
+            "wsSidebarClickState",
+            "wsSidebarClickMobile",
+            "setSidebarState(start === 2 ? 0 : 2);",
+            'document.body.classList.toggle("ws-mobile-open", !wsSidebarClickMobile);',
+            "}, 200);",
+        ):
+            self.assertIn(marker, js)
+        # Одиночный клик по-прежнему проходит двухступенчатое сворачивание.
+        self.assertIn("else toggleSidebar();", js)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -640,6 +640,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsUpdateDismissed = localStorage.getItem("agentport:update-banner-dismissed") || "";
   } catch (e) { /* localStorage недоступен */ }
   let wsSideCollapseDir = "closing";
+  let wsSidebarClickTimer = null;
+  let wsSidebarClickState = null;
+  let wsSidebarClickMobile = null;
   let wsSessionPop = null;
   let wsSessionPopTool = null;
   let wsSessionPopHideTimer = null;
@@ -2506,12 +2509,40 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (key >= "1" && key <= "4") { event.preventDefault(); wsSetLayout(Number(key)); }
   });
 
-  document.getElementById("ws-menu").addEventListener("click", () => {
-    if (window.innerWidth <= 760) {
-      document.body.classList.toggle("ws-mobile-open");
-    } else {
-      toggleSidebar();
+  const sidebarToggle = document.getElementById("ws-menu");
+  sidebarToggle.addEventListener("click", (event) => {
+    // Одиночный клик ждём 200 мс, чтобы отличить его от двойного: двойной
+    // клик не должен проходить через промежуточные состояния сайдбара.
+    if (event.detail === 0) {
+      if (window.innerWidth <= 760) document.body.classList.toggle("ws-mobile-open");
+      else toggleSidebar();
+      return;
     }
+    if (event.detail > 1) return;
+    wsSidebarClickState = wsSidebarState();
+    wsSidebarClickMobile = window.innerWidth <= 760
+      && document.body.classList.contains("ws-mobile-open");
+    clearTimeout(wsSidebarClickTimer);
+    wsSidebarClickTimer = setTimeout(() => {
+      wsSidebarClickTimer = null;
+      if (window.innerWidth <= 760) document.body.classList.toggle("ws-mobile-open");
+      else toggleSidebar();
+    }, 200);
+  });
+  sidebarToggle.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    clearTimeout(wsSidebarClickTimer);
+    wsSidebarClickTimer = null;
+    if (window.innerWidth <= 760) {
+      document.body.classList.toggle("ws-mobile-open", !wsSidebarClickMobile);
+      wsSidebarClickMobile = null;
+      return;
+    }
+    // Из полностью скрытого состояния — развернуть на всю ширину; из любого
+    // другого (развёрнут или иконки) — скрыть до максимума.
+    const start = wsSidebarClickState === null ? wsSidebarState() : wsSidebarClickState;
+    setSidebarState(start === 2 ? 0 : 2);
+    wsSidebarClickState = null;
   });
   document.getElementById("ws-power").addEventListener("click", async () => {
     const t = wsActive;
