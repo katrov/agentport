@@ -154,7 +154,7 @@
     (data.teams || []).forEach((t) => {
       const o = document.createElement("option");
       o.value = t.id;
-      o.textContent = t.slug + " · " + t.project;
+      o.textContent = t.slug;
       sel.appendChild(o);
     });
   }
