@@ -751,11 +751,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const el = document.getElementById("ws-conn");
     if (!el) return;
     el.dataset.state = state;
-    const text = state === "live" ? "Онлайн" : state === "offline" ? "Нет связи" : "Подключение…";
-    el.setAttribute("aria-label", text);
-    el.title = state === "live" ? "Соединение с сервером активно"
+    el.setAttribute("aria-label", state === "live" ? "Соединение с сервером активно"
       : state === "offline" ? "Связь с сервером потеряна — переподключение"
-        : "Подключение к серверу…";
+        : "Подключение к серверу…");
   }
 
   function wsUpdateKey(data) {
@@ -1093,7 +1091,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     close.type = "button";
     close.className = "ws-pane__close";
     close.textContent = "×";
-    close.title = "Закрыть панель";
     close.setAttribute("aria-label", "Закрыть панель");
     close.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -1103,7 +1100,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     reload.type = "button";
     reload.className = "ws-pane__close";
     reload.textContent = "↻";
-    reload.title = "Перезапустить панель";
     reload.setAttribute("aria-label", "Перезапустить панель");
     reload.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -1913,9 +1909,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     badge.classList.toggle("is-off", !on);
     const stInfo = t.kind === "cli" && wsStatus.statuses ? wsStatus.statuses[session] : null;
     const stLabel = stInfo ? (STATUS_LABEL[stInfo.state] || "") : "";
-    document.getElementById("ws-badge-text").textContent = pending
+    const badgeText = pending
       ? (pending.action === "stop" ? "выключение…" : "включение…")
       : (on ? (stLabel ? "запущено · " + stLabel : "запущено") : "остановлено");
+    document.getElementById("ws-badge-text").textContent = badgeText;
+    badge.setAttribute("aria-label", "Статус панели: " + badgeText);
 
     const powerable = t.kind === "cli" || ["desktop", "browser", "dsh", "hermes"].includes(t.service);
     power.hidden = !powerable;
@@ -1923,7 +1921,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const powerLabel = pending
       ? (pending.action === "stop" ? "Выключение…" : "Включение…")
       : (on ? "Выключить" : "Включить");
-    power.title = powerLabel;
     power.setAttribute("aria-label", powerLabel);
     open.hidden = isInternal;
     open.href = wsToolHref(t, session, project);
@@ -1934,10 +1931,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     select.hidden = !isCli;
     const selectionOn = isCli && session && wsStatus.mouse && wsStatus.mouse[session] === "off";
     select.classList.toggle("is-on", !!selectionOn);
-    select.title = selectionOn
+    const selectionLabel = selectionOn
       ? "Режим выделения включён: мышь tmux отключена — выделяй текст мышью и копируй (Ctrl+Shift+C / Cmd+C)"
       : "Режим выделения: отключить мышь tmux, чтобы выделять текст мышью без Shift";
-    select.setAttribute("aria-label", select.title);
+    select.setAttribute("aria-label", selectionLabel);
     document.getElementById("ws-keys").classList.toggle("is-on", isCli);
     document.getElementById("ws-app-title").textContent = t.name;
     const inst = session ? wsSessionLabel(t, session) : "";
@@ -2292,12 +2289,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const state = wsSidebarState();
     const opening = wsSideCollapseDir === "opening";
     menu.classList.toggle("is-flipped", opening);
-    menu.title = state === 0
+    const label = state === 0
       ? "Свернуть до иконок"
       : state === 2
         ? "Показать панель инструментов"
         : (opening ? "Развернуть сайдбар" : "Скрыть сайдбар полностью");
-    menu.setAttribute("aria-label", menu.title);
+    menu.setAttribute("aria-label", label);
     menu.setAttribute("aria-expanded", state === 0 ? "true" : "false");
   }
 
@@ -2319,6 +2316,75 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (state === 2) setSidebarState(1);
     else if (state === 1) setSidebarState(wsSideCollapseDir === "opening" ? 0 : 2);
     else setSidebarState(1);
+  }
+
+  function initWorkspaceTooltips() {
+    const tip = document.getElementById("ws-tooltip");
+    if (!tip) return;
+    const ROOTS = ".ws-top, .ws-pane__head, .ws-modal, .ws-notify-pop";
+    const TARGETS = "button, a, label, [role='button'], .ws-badge, .ws-conn";
+    let current = null;
+
+    function labelFor(el) {
+      return (el.getAttribute("data-tooltip") || el.getAttribute("aria-label") || "").trim();
+    }
+
+    function targetOf(node) {
+      if (!node || !node.closest) return null;
+      const el = node.closest(TARGETS);
+      if (!el || !el.closest(ROOTS) || !labelFor(el)) return null;
+      return el;
+    }
+
+    function hide() {
+      current = null;
+      tip.hidden = true;
+    }
+
+    function show(el) {
+      const text = labelFor(el);
+      if (!text) return;
+      current = el;
+      tip.textContent = text;
+      tip.hidden = false;
+      const targetRect = el.getBoundingClientRect();
+      const tipRect = tip.getBoundingClientRect();
+      let left = targetRect.left + (targetRect.width - tipRect.width) / 2;
+      left = Math.max(8, Math.min(window.innerWidth - tipRect.width - 8, left));
+      let top = targetRect.bottom + 8;
+      if (top + tipRect.height > window.innerHeight - 8) {
+        top = targetRect.top - tipRect.height - 8;
+      }
+      tip.style.left = Math.round(left) + "px";
+      tip.style.top = Math.round(Math.max(8, top)) + "px";
+    }
+
+    document.addEventListener("pointerover", (event) => {
+      const el = targetOf(event.target);
+      if (!el || el === current) return;
+      show(el);
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (!current) return;
+      const to = event.relatedTarget;
+      if (to && current.contains(to)) return;
+      if (targetOf(to) === current) return;
+      hide();
+    });
+    document.addEventListener("focusin", (event) => {
+      const el = targetOf(event.target);
+      if (!el) return;
+      show(el);
+    });
+    document.addEventListener("focusout", () => { hide(); });
+    document.addEventListener("click", () => { hide(); }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") hide();
+    });
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    window.addEventListener("blur", hide);
+    window.addEventListener("agentport:languagechange", hide);
   }
 
 
@@ -2714,6 +2780,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       promptEvent.userChoice.finally(() => {});
     }
   });
+
+  initWorkspaceTooltips();
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});

@@ -359,7 +359,8 @@ class PortalJsTest(unittest.TestCase):
     def test_workspace_header_controls_have_descriptions(self):
         html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
         for marker in (
-            'id="ws-menu" type="button" title="Свернуть до иконок" aria-label="Свернуть до иконок"',
+            'id="ws-menu" type="button" aria-label="Свернуть до иконок"',
+            'data-layout="1" class="is-on" aria-label="1 инструмент"',
             'aria-label="Закрыть активную панель"',
             'aria-label="Вывод"',
             'aria-label="Режим выделения"',
@@ -367,25 +368,40 @@ class PortalJsTest(unittest.TestCase):
             'aria-label="Питание"',
             'aria-label="Открыть в новой вкладке"',
             'id="ws-output-search" type="search" placeholder="Поиск…" aria-label="Поиск по выводу"',
-            'id="ws-output-copy" type="button" title="Копировать вывод" aria-label="Копировать вывод"',
-            'id="ws-output-close" type="button" title="Закрыть вывод" aria-label="Закрыть вывод"',
-            'id="ws-project-close" title="Закрыть" aria-label="Закрыть"',
-            'id="ws-banner-close" type="button" hidden title="Скрыть уведомление" aria-label="Скрыть уведомление"',
+            'id="ws-output-copy" type="button" aria-label="Копировать вывод"',
+            'id="ws-output-close" type="button" aria-label="Закрыть вывод"',
+            'id="ws-project-close" aria-label="Закрыть"',
+            'id="ws-banner-close" type="button" hidden aria-label="Скрыть уведомление"',
+            'id="ws-tooltip" role="tooltip" hidden',
         ):
             self.assertIn(marker, html)
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
-        self.assertIn('close.title = "Закрыть панель";', js)
+        for marker in (
+            'const ROOTS = ".ws-top, .ws-pane__head, .ws-modal, .ws-notify-pop";',
+            "function initWorkspaceTooltips()",
+            "initWorkspaceTooltips();",
+            'document.addEventListener("pointerover"',
+            'document.addEventListener("focusin"',
+            'badge.setAttribute("aria-label", "Статус панели: " + badgeText);',
+            'power.setAttribute("aria-label", powerLabel);',
+            'select.setAttribute("aria-label", selectionLabel);',
+            'menu.setAttribute("aria-label", label);',
+        ):
+            self.assertIn(marker, js)
+        self.assertNotIn('close.title = "Закрыть панель";', js)
         self.assertIn('close.setAttribute("aria-label", "Закрыть панель");', js)
         self.assertIn('reload.setAttribute("aria-label", "Перезапустить панель");', js)
-        self.assertIn('menu.setAttribute("aria-label", menu.title);', js)
         dictionary = (ROOT / "portal" / "i18n-en.js").read_text(encoding="utf-8")
         for source, target in (
             ("Закрыть панель", "Close panel"),
             ("Копировать вывод", "Copy output"),
             ("Закрыть вывод", "Close output"),
             ("Поиск по выводу", "Search output"),
+            ("Статус панели", "Panel status"),
         ):
             self.assertIn(f'"{source}": "{target}"', dictionary)
+        i18n = (ROOT / "portal" / "i18n.js").read_text(encoding="utf-8")
+        self.assertIn('[/^Статус панели: (.+)$/, "Panel status: $1"]', i18n)
 
     def test_sidebar_double_click_toggles_max_states(self):
         js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")

@@ -775,5 +775,6 @@ window.AGENTPORT_I18N_EN = {
 "Закрыть панель": "Close panel",
 "Копировать вывод": "Copy output",
 "Закрыть вывод": "Close output",
-"Поиск по выводу": "Search output"
+"Поиск по выводу": "Search output",
+"Статус панели": "Panel status"
 };

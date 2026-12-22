@@ -34,35 +34,35 @@
   <section class="ws-main">
     <header class="ws-top">
       <div class="ws-top__left">
-        <button class="ws-iconbtn" id="ws-menu" type="button" title="Свернуть до иконок" aria-label="Свернуть до иконок" aria-expanded="true" aria-controls="ws-side">«</button>
+        <button class="ws-iconbtn" id="ws-menu" type="button" aria-label="Свернуть до иконок" aria-expanded="true" aria-controls="ws-side">«</button>
         <div class="ws-title">
           <h2 id="ws-app-title">Выберите инструмент</h2>
           <span id="ws-app-sub">слева — все агенты и приложения</span>
         </div>
       </div>
       <div class="ws-layout" id="ws-layout" role="group" aria-label="Панели">
-        <button type="button" data-layout="1" class="is-on" title="1 инструмент" aria-label="1 инструмент">
+        <button type="button" data-layout="1" class="is-on" aria-label="1 инструмент">
           <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" fill="currentColor"/></svg>
         </button>
-        <button type="button" data-layout="2" title="2 инструмента" aria-label="2 инструмента">
+        <button type="button" data-layout="2" aria-label="2 инструмента">
           <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="8" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="8" fill="currentColor"/></svg>
         </button>
-        <button type="button" data-layout="3" title="3 инструмента" aria-label="3 инструмента">
+        <button type="button" data-layout="3" aria-label="3 инструмента">
           <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="1" y="5.5" width="8" height="3.5" fill="currentColor"/></svg>
         </button>
-        <button type="button" data-layout="4" title="4 инструмента" aria-label="4 инструмента">
+        <button type="button" data-layout="4" aria-label="4 инструмента">
           <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="1" width="3.5" height="3.5" fill="currentColor"/><rect x="1" y="5.5" width="3.5" height="3.5" fill="currentColor"/><rect x="5.5" y="5.5" width="3.5" height="3.5" fill="currentColor"/></svg>
         </button>
       </div>
       <div class="ws-actions">
-        <button class="ws-btn" id="ws-close" type="button" hidden title="Закрыть активную панель" aria-label="Закрыть активную панель">✕</button>
-        <button class="ws-btn" id="ws-output" type="button" hidden title="Вывод" aria-label="Вывод">☰</button>
-        <button class="ws-btn" id="ws-select" type="button" hidden title="Режим выделения" aria-label="Режим выделения">⌶</button>
-        <label class="ws-btn" id="ws-upload-label" hidden title="Загрузить файл" aria-label="Загрузить файл">⬆<input id="ws-upload" type="file" hidden></label>
-        <button class="ws-btn" id="ws-power" type="button" hidden title="Питание" aria-label="Питание">⏻</button>
-        <a class="ws-btn" id="ws-open" href="#" target="_blank" rel="noopener" hidden title="Открыть в новой вкладке" aria-label="Открыть в новой вкладке">↗</a>
-        <span class="ws-badge" id="ws-badge" hidden><i></i><span id="ws-badge-text"></span></span>
-        <span class="ws-conn" id="ws-conn" data-state="connecting" role="status" aria-live="polite" aria-label="Подключение…" title="Подключение к серверу…"><i></i></span>
+        <button class="ws-btn" id="ws-close" type="button" hidden aria-label="Закрыть активную панель">✕</button>
+        <button class="ws-btn" id="ws-output" type="button" hidden aria-label="Вывод">☰</button>
+        <button class="ws-btn" id="ws-select" type="button" hidden aria-label="Режим выделения">⌶</button>
+        <label class="ws-btn" id="ws-upload-label" hidden aria-label="Загрузить файл">⬆<input id="ws-upload" type="file" hidden></label>
+        <button class="ws-btn" id="ws-power" type="button" hidden aria-label="Питание">⏻</button>
+        <a class="ws-btn" id="ws-open" href="#" target="_blank" rel="noopener" hidden aria-label="Открыть в новой вкладке">↗</a>
+        <span class="ws-badge" id="ws-badge" hidden aria-label="Статус панели"><i></i><span id="ws-badge-text"></span></span>
+        <span class="ws-conn" id="ws-conn" data-state="connecting" role="status" aria-live="polite" aria-label="Подключение…"><i></i></span>
       </div>
     </header>
     <div class="ws-pane-tabs" id="ws-pane-tabs" hidden></div>
@@ -94,15 +94,15 @@
       <header>
         <strong>Вывод терминала</strong>
         <input id="ws-output-search" type="search" placeholder="Поиск…" aria-label="Поиск по выводу" autocomplete="off">
-        <button class="ws-btn" id="ws-output-copy" type="button" title="Копировать вывод" aria-label="Копировать вывод">Копировать</button>
-        <button class="ws-btn" id="ws-output-close" type="button" title="Закрыть вывод" aria-label="Закрыть вывод">×</button>
+        <button class="ws-btn" id="ws-output-copy" type="button" aria-label="Копировать вывод">Копировать</button>
+        <button class="ws-btn" id="ws-output-close" type="button" aria-label="Закрыть вывод">×</button>
       </header>
       <pre id="ws-output-text"></pre>
     </div>
   </div>
   <div class="ws-modal" id="ws-project-modal" hidden>
     <div class="ws-modal__box ws-project-box">
-      <button class="ws-project-close" type="button" id="ws-project-close" title="Закрыть" aria-label="Закрыть">×</button>
+      <button class="ws-project-close" type="button" id="ws-project-close" aria-label="Закрыть">×</button>
       <div class="ws-project-head">
         <span class="ws-project-icon" id="ws-project-icon"></span>
         <div class="ws-project-heading">
@@ -120,13 +120,14 @@
   <div class="ws-toast" id="ws-toast" hidden></div>
 </div>
 <div class="ws-notify-pop" id="ws-banner" hidden role="dialog" aria-label="Уведомление" tabindex="-1">
-  <button class="ws-notify-pop__close" id="ws-banner-close" type="button" hidden title="Скрыть уведомление" aria-label="Скрыть уведомление">×</button>
+  <button class="ws-notify-pop__close" id="ws-banner-close" type="button" hidden aria-label="Скрыть уведомление">×</button>
   <div class="ws-notify-pop__text" id="ws-banner-text" aria-live="polite"></div>
   <div class="ws-notify-pop__actions" id="ws-banner-actions" hidden>
     <a class="ws-btn" id="ws-banner-link" href="/update.html">Подробнее</a>
     <button class="ws-btn" id="ws-banner-reload" type="button" hidden>Перезагрузить</button>
   </div>
 </div>
+<div class="ws-tooltip" id="ws-tooltip" role="tooltip" hidden></div>
 
 <script src="/hosts.js"></script>
 <script src="/ui.js"></script>
