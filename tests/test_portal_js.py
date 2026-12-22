@@ -356,6 +356,37 @@ class PortalJsTest(unittest.TestCase):
         components = (ROOT / "portal" / "components.css").read_text(encoding="utf-8")
         self.assertIn(".wrap{max-width:980px;", components)
 
+    def test_workspace_header_controls_have_descriptions(self):
+        html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            'id="ws-menu" type="button" title="Свернуть до иконок" aria-label="Свернуть до иконок"',
+            'aria-label="Закрыть активную панель"',
+            'aria-label="Вывод"',
+            'aria-label="Режим выделения"',
+            'aria-label="Загрузить файл"',
+            'aria-label="Питание"',
+            'aria-label="Открыть в новой вкладке"',
+            'id="ws-output-search" type="search" placeholder="Поиск…" aria-label="Поиск по выводу"',
+            'id="ws-output-copy" type="button" title="Копировать вывод" aria-label="Копировать вывод"',
+            'id="ws-output-close" type="button" title="Закрыть вывод" aria-label="Закрыть вывод"',
+            'id="ws-project-close" title="Закрыть" aria-label="Закрыть"',
+            'id="ws-banner-close" type="button" hidden title="Скрыть уведомление" aria-label="Скрыть уведомление"',
+        ):
+            self.assertIn(marker, html)
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('close.title = "Закрыть панель";', js)
+        self.assertIn('close.setAttribute("aria-label", "Закрыть панель");', js)
+        self.assertIn('reload.setAttribute("aria-label", "Перезапустить панель");', js)
+        self.assertIn('menu.setAttribute("aria-label", menu.title);', js)
+        dictionary = (ROOT / "portal" / "i18n-en.js").read_text(encoding="utf-8")
+        for source, target in (
+            ("Закрыть панель", "Close panel"),
+            ("Копировать вывод", "Copy output"),
+            ("Закрыть вывод", "Close output"),
+            ("Поиск по выводу", "Search output"),
+        ):
+            self.assertIn(f'"{source}": "{target}"', dictionary)
+
 
 if __name__ == "__main__":
     unittest.main()

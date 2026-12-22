@@ -1090,7 +1090,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     close.type = "button";
     close.className = "ws-pane__close";
     close.textContent = "×";
-    close.title = "Закрыть";
+    close.title = "Закрыть панель";
+    close.setAttribute("aria-label", "Закрыть панель");
     close.addEventListener("click", (event) => {
       event.stopPropagation();
       wsClosePane(Number(pane.dataset.pane));
@@ -1100,6 +1101,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     reload.className = "ws-pane__close";
     reload.textContent = "↻";
     reload.title = "Перезапустить панель";
+    reload.setAttribute("aria-label", "Перезапустить панель");
     reload.addEventListener("click", (event) => {
       event.stopPropagation();
       const idx = Number(pane.dataset.pane);
@@ -2292,6 +2294,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       : state === 2
         ? "Показать панель инструментов"
         : (opening ? "Развернуть сайдбар" : "Скрыть сайдбар полностью");
+    menu.setAttribute("aria-label", menu.title);
     menu.setAttribute("aria-expanded", state === 0 ? "true" : "false");
   }
 

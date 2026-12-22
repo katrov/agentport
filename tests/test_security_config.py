@@ -101,11 +101,19 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn('new URL(".", baseUrl()).href', js)
         self.assertIn("closeFileView", js)
         html = (ROOT / "files-assets" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("index.js?v=agentport2", html)
+        self.assertIn("index.js?v=agentport3", html)
         self.assertIn('id="close-file"', html)
         self.assertIn(">Закрыть</span>", html)
+        for label in ("Скачать файл", "Переместить / переименовать", "Удалить",
+                      "Загрузить файлы или папки", "Новая папка", "Новый файл",
+                      "Войти", "Выйти", "Сохранить файл"):
+            self.assertIn(f'aria-label="{label}"', html)
+        self.assertIn('role="button" tabindex="0"', html)
+        self.assertIn("title=\"Корень\" aria-label=\"Корень\"", js)
+        self.assertIn('document.querySelectorAll(".head [role=\'button\']")', js)
         css = (ROOT / "files-assets" / "index.css").read_text(encoding="utf-8")
         self.assertIn(".close-file", css)
+        self.assertIn(".head [role=\"button\"]:focus-visible", css)
         update = (ROOT / "update.sh").read_text(encoding="utf-8")
         self.assertIn("files git-auth-helper", update)
 

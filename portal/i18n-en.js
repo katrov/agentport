@@ -771,5 +771,9 @@ window.AGENTPORT_I18N_EN = {
 "Вход…": "Signing in…",
 "Выбери секрет из «Секретов и подключений»": "Choose a secret from “Secrets and connectors”",
 "Секрет из «Секретов и подключений»": "Secret from “Secrets and connectors”",
-"Не удалось войти по секрету": "Could not log in with secret"
+"Не удалось войти по секрету": "Could not log in with secret",
+"Закрыть панель": "Close panel",
+"Копировать вывод": "Copy output",
+"Закрыть вывод": "Close output",
+"Поиск по выводу": "Search output"
 };

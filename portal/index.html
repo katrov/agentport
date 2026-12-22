@@ -34,7 +34,7 @@
   <section class="ws-main">
     <header class="ws-top">
       <div class="ws-top__left">
-        <button class="ws-iconbtn" id="ws-menu" type="button" title="Свернуть до иконок" aria-expanded="true" aria-controls="ws-side">«</button>
+        <button class="ws-iconbtn" id="ws-menu" type="button" title="Свернуть до иконок" aria-label="Свернуть до иконок" aria-expanded="true" aria-controls="ws-side">«</button>
         <div class="ws-title">
           <h2 id="ws-app-title">Выберите инструмент</h2>
           <span id="ws-app-sub">слева — все агенты и приложения</span>
@@ -93,16 +93,16 @@
     <div class="ws-modal__box">
       <header>
         <strong>Вывод терминала</strong>
-        <input id="ws-output-search" type="search" placeholder="Поиск…" autocomplete="off">
-        <button class="ws-btn" id="ws-output-copy" type="button">Копировать</button>
-        <button class="ws-btn" id="ws-output-close" type="button">×</button>
+        <input id="ws-output-search" type="search" placeholder="Поиск…" aria-label="Поиск по выводу" autocomplete="off">
+        <button class="ws-btn" id="ws-output-copy" type="button" title="Копировать вывод" aria-label="Копировать вывод">Копировать</button>
+        <button class="ws-btn" id="ws-output-close" type="button" title="Закрыть вывод" aria-label="Закрыть вывод">×</button>
       </header>
       <pre id="ws-output-text"></pre>
     </div>
   </div>
   <div class="ws-modal" id="ws-project-modal" hidden>
     <div class="ws-modal__box ws-project-box">
-      <button class="ws-project-close" type="button" id="ws-project-close" title="Закрыть">×</button>
+      <button class="ws-project-close" type="button" id="ws-project-close" title="Закрыть" aria-label="Закрыть">×</button>
       <div class="ws-project-head">
         <span class="ws-project-icon" id="ws-project-icon"></span>
         <div class="ws-project-heading">
@@ -120,7 +120,7 @@
   <div class="ws-toast" id="ws-toast" hidden></div>
 </div>
 <div class="ws-notify-pop" id="ws-banner" hidden role="dialog" aria-label="Уведомление" tabindex="-1">
-  <button class="ws-notify-pop__close" id="ws-banner-close" type="button" hidden aria-label="Скрыть уведомление">×</button>
+  <button class="ws-notify-pop__close" id="ws-banner-close" type="button" hidden title="Скрыть уведомление" aria-label="Скрыть уведомление">×</button>
   <div class="ws-notify-pop__text" id="ws-banner-text" aria-live="polite"></div>
   <div class="ws-notify-pop__actions" id="ws-banner-actions" hidden>
     <a class="ws-btn" id="ws-banner-link" href="/update.html">Подробнее</a>

@@ -92,6 +92,14 @@ svg {
   padding-left: 0.25em;
 }
 
+.head [role="button"]:focus-visible,
+.head a:focus-visible,
+.head button:focus-visible,
+.head input:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
 .upload-file input {
   display: none;
 }
