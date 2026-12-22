@@ -184,8 +184,7 @@
         </div>`;
       main.appendChild(form);
       $("ct-lead-tool").addEventListener("change", (e) => {
-        const s = $("ct-lead-session");
-        if (e.target.value) s.placeholder = e.target.value;
+        $("ct-lead-session").value = e.target.value;
       });
       $("ct-cancel").onclick = () => { form.hidden = true; };
       $("ct-submit").onclick = async () => {
@@ -321,6 +320,7 @@
         <button type="button" class="btn btn--accent" id="lead-submit">Сменить</button>
       </div>`;
     main.appendChild(leadForm);
+    $("lead-tool").addEventListener("change", (e) => { $("lead-session").value = e.target.value; });
     $("lead-toggle").onclick = () => { leadForm.hidden = false; };
     $("lead-cancel").onclick = () => { leadForm.hidden = true; };
     $("lead-submit").onclick = async () => {
