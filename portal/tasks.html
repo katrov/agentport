@@ -176,7 +176,7 @@
         <div class="task__main">
           <span class="task__id">${t.id}</span>
           <span class="task__title">${escapeHtml(t.title)}</span>
-          <span class="task__meta">${escapeHtml(t.project)} · ${escapeHtml(t.owner_session || "—")}</span>
+          <span class="task__meta">${escapeHtml([t.owner_session, t.tool, t.model].filter(Boolean).join(" · ") || "не назначена")}</span>
         </div>
         <span class="pill" data-state="${t.status}">${t.status}</span>`;
       const teamBtn = document.createElement("button");

@@ -224,6 +224,16 @@ class SessionsApiTest(unittest.TestCase):
         self.assertIn(
             ("new-session", "-d", "-s", "claude-2", self.session_command("claude")), calls)
 
+    def test_start_session_with_model(self):
+        calls = []
+        with mock.patch.object(self.api, "tmux", side_effect=lambda *a: calls.append(a)), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("claude-2", model="opus")
+        command = self.session_command("claude")[:-1] + " --model opus'"
+        self.assertIn(
+            ("new-session", "-d", "-s", "claude-2", command), calls)
+        self.assertIn(("set-option", "-t", "claude-2", "@model", "opus"), calls)
+
     def test_instance_count_and_limit(self):
         with mock.patch.object(
                 self.api, "running_sessions",

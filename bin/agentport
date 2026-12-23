@@ -36,6 +36,7 @@ agentport — рабочее место агента и управление с�
   agentport task list|show|create|assign|done|fail|enqueue   задачи
   agentport workspace <task>                worktree задачи
   agentport integration queue               очередь интеграции
+  agentport models <tool>                   доступные модели инструмента
 
   agentport open <url>                      открыть URL в общем браузере
   agentport browser tabs [--json]           вкладки общего браузера
@@ -155,7 +156,7 @@ cmd_team() {
       teams_get "/api/teams/$id" | "$JQ" '.'
       ;;
     create)
-      local slug="" projects="" project="" goal="" lead=""
+      local slug="" projects="" project="" goal="" lead="" model=""
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --slug) slug="${2:?}"; shift 2 ;;
@@ -163,6 +164,7 @@ cmd_team() {
           --project) project="${2:?}"; shift 2 ;;
           --goal) goal="${2:?}"; shift 2 ;;
           --lead) lead="${2:?}"; shift 2 ;;
+          --model) model="${2:?}"; shift 2 ;;
           *) echo "team create: неизвестный аргумент $1" >&2; exit 2 ;;
         esac
       done
@@ -171,27 +173,30 @@ cmd_team() {
       [ -n "$projects" ] || { echo "team create: нужен --projects (или --project)" >&2; exit 2; }
       local json
       json="$("$JQ" -nc --arg slug "$slug" --arg projects "$projects" \
-        --arg goal "$goal" --arg lead "$lead" '
+        --arg goal "$goal" --arg lead "$lead" --arg model "$model" '
           {slug:$slug,
            projects: ($projects | split(",") | map(select(length>0))),
            goal:$goal}
-          + (if $lead != "" then {lead_session:$lead} else {} end)')"
+          + (if $lead != "" then {lead_session:$lead} else {} end)
+          + (if $model != "" then {lead_model:$model} else {} end)')"
       teams_post "/api/teams" "$json" | "$JQ" '.team'
       ;;
     lead)
       local id="${1:?agentport team lead <id>}"
       shift || true
-      local session="" tool=""
+      local session="" tool="" model=""
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --session) session="${2:?}"; shift 2 ;;
           --tool) tool="${2:?}"; shift 2 ;;
+          --model) model="${2:?}"; shift 2 ;;
           *) echo "team lead: неизвестный аргумент $1" >&2; exit 2 ;;
         esac
       done
       [ -n "$session" ] || { echo "team lead: нужен --session" >&2; exit 2; }
       local json
-      json="$("$JQ" -nc --arg session "$session" --arg tool "$tool" '{session:$session, tool:$tool}')"
+      json="$("$JQ" -nc --arg session "$session" --arg tool "$tool" --arg model "$model" \
+        '{session:$session, tool:$tool, model:$model}')"
       teams_post "/api/teams/$id/lead" "$json" | "$JQ" '.team'
       ;;
     start)
@@ -249,15 +254,18 @@ cmd_task() {
     assign)
       local id="${1:?agentport task assign <id>}"
       shift || true
-      local session=""
+      local session="" tool_name="" model=""
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --session) session="${2:?}"; shift 2 ;;
+          --tool) tool_name="${2:?}"; shift 2 ;;
+          --model) model="${2:?}"; shift 2 ;;
           *) echo "task assign: неизвестный аргумент $1" >&2; exit 2 ;;
         esac
       done
       local json
-      json="$("$JQ" -nc --arg session "$session" '{session:$session}')"
+      json="$("$JQ" -nc --arg session "$session" --arg tool "$tool_name" --arg model "$model" \
+        '{session:$session, tool:$tool, model:$model}')"
       teams_post "/api/tasks/$id/assign" "$json" | "$JQ" '.'
       ;;
     done|fail)
@@ -298,6 +306,14 @@ cmd_integration() {
   teams_get "/api/integration/queue" | "$JQ" -r '
     (.queue // [])[] | [.task_id, .status, .attempt, .updated_at] | @tsv' \
     | { echo "TASK	STATUS	ATTEMPT	UPDATED"; cat; } | column -t -s$'\t'
+}
+
+cmd_models() {
+  need_jq
+  local tool="${1:?agentport models <tool>}"
+  teams_get "/api/models?tool=$(urlencode "$tool")" | "$JQ" -r '
+    (.models // [])[] | [(if .id == "" then "default" else .id end), .label] | @tsv' \
+    | { echo "MODEL	LABEL"; cat; } | column -t -s$'\t'
 }
 
 cmd_status() {
@@ -712,6 +728,7 @@ case "$cmd" in
   task) cmd_task "$@" ;;
   workspace) cmd_workspace "$@" ;;
   integration) cmd_integration "$@" ;;
+  models) cmd_models "$@" ;;
   capabilities) cmd_capabilities ;;
   skill) cmd_skill "$@" ;;
   watch) cmd_watch ;;

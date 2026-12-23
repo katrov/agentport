@@ -38,6 +38,7 @@ GUI-рабочий стол и общий Chromium работают на одн�
 
 - `agentport team list|show|create|lead|start` — команды, смена и запуск лида.
 - `agentport task list|show|create|assign|done|fail|enqueue` — задачи.
+- `agentport models <tool>` — доступные модели инструмента (для `--model`).
 - `agentport workspace <task>` — список worktree задачи.
 - `agentport integration queue` — очередь интеграции.
 
@@ -53,7 +54,8 @@ GUI-рабочий стол и общий Chromium работают на одн�
 
 - `lead` — ты лид команды: доска `agentport team show $AGENTPORT_TEAM_ID`,
   создавай задачи (`agentport task create --team ...`), назначай исполнителей
-  (`agentport task assign <task> --session <session>`), проверяй результаты.
+  (`agentport task assign <task> --tool <tool> --model <model>`; список моделей —
+  `agentport models <tool>`), проверяй результаты.
   Сам задачи не выполняй — управляй через доску.
 - `worker` — ты исполнитель задачи `AGENTPORT_TASK_ID`: работай в своём
   workspace и заверши её через `agentport task done|fail`.

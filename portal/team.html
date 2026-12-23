@@ -57,6 +57,10 @@
   .hint{color:var(--muted);font-size:.78rem;line-height:1.45;margin:0 0 12px}
   .status{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--panel);border:3px solid var(--line);border-radius:4px;padding:9px 13px;color:var(--ink);z-index:50;box-shadow:4px 4px 0 rgba(0,0,0,.35);font-size:.85rem;max-width:min(600px,90vw);overflow-wrap:anywhere}
   .status.is-err{border-color:#8a3a3a;color:#ffb3b3}
+  .overlay{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:48px 18px 18px}
+  .overlay[hidden]{display:none !important}
+  .modal-box{width:min(560px,100%);background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:8px 8px 0 rgba(0,0,0,.35);padding:18px}
+  .modal-box h3{font-family:var(--font);font-size:1.05rem;margin:0}
 </style>
 </head>
 <body>
@@ -76,6 +80,20 @@
   <div class="grass"></div>
 </header>
 <main class="wrap" id="main"></main>
+
+<div class="overlay" id="assign-modal" hidden>
+  <div class="card form modal-box">
+    <h3>Назначить задачу</h3>
+    <div id="assign-title" class="hint"></div>
+    <label>Инструмент<select id="assign-tool"></select></label>
+    <label>Модель<select id="assign-model"></select></label>
+    <label>Сессия (опц.)<input id="assign-session" placeholder="= свободная сессия"></label>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" id="assign-cancel">Отмена</button>
+      <button type="button" class="btn btn--accent" id="assign-submit">Назначить</button>
+    </div>
+  </div>
+</div>
 
 <script src="/ui.js"></script>
 <script>
@@ -140,8 +158,39 @@
   function openPage(path) {
     return post("/api/agent/ui", { action: "page", path }).catch(() => {});
   }
-  function toolOptions(selected) {
-    const head = '<option value="">— не назначен —</option>';
+  const modelCache = new Map();
+  async function loadModels(tool) {
+    if (!tool) return [{ id: "", label: "По умолчанию" }];
+    if (modelCache.has(tool)) return modelCache.get(tool);
+    let models = [{ id: "", label: "По умолчанию" }];
+    try {
+      const data = await api("/api/models?tool=" + encodeURIComponent(tool));
+      if (Array.isArray(data.models) && data.models.length) models = data.models;
+    } catch (e) {}
+    modelCache.set(tool, models);
+    return models;
+  }
+  function fillModelSelect(sel, models, selected) {
+    const list = models.slice();
+    if (selected && !list.some((m) => m.id === selected)) {
+      list.push({ id: selected, label: selected });
+    }
+    sel.innerHTML = list.map((m) =>
+      `<option value="${escapeHtml(m.id)}"${m.id === selected ? " selected" : ""}>${escapeHtml(m.label)}</option>`
+    ).join("");
+  }
+  function wireToolModel(toolSel, modelSel, initialModel) {
+    const refresh = async (selected) => {
+      const tool = toolSel.value;
+      const models = await loadModels(tool);
+      fillModelSelect(modelSel, models, selected || "");
+    };
+    toolSel.addEventListener("change", () => { refresh(""); });
+    refresh(initialModel || "");
+  }
+  function toolOptions(selected, emptyLabel) {
+    const label = emptyLabel === undefined ? "— не назначен —" : emptyLabel;
+    const head = label ? `<option value="">${escapeHtml(label)}</option>` : "";
     return head + availableTools.map((t) =>
       `<option value="${t}"${t === selected ? " selected" : ""}>${escapeHtml(TOOL_LABELS[t] || t)}</option>`
     ).join("");
@@ -177,6 +226,9 @@
           <label>Лид
             <select id="ct-lead-tool">${toolOptions("")}</select>
           </label>
+          <label>Модель
+            <select id="ct-lead-model"><option value="">По умолчанию</option></select>
+          </label>
           <label>Сессия-лид (опц.)
             <input id="ct-lead-session" placeholder="= выбранный инструмент">
           </label>
@@ -186,6 +238,7 @@
           <button type="button" class="btn btn--accent" id="ct-submit">Создать</button>
         </div>`;
       main.appendChild(form);
+      wireToolModel($("ct-lead-tool"), $("ct-lead-model"), "");
       $("ct-lead-tool").addEventListener("change", (e) => {
         $("ct-lead-session").value = e.target.value;
       });
@@ -195,10 +248,15 @@
         const projects = $("ct-project").value.split(",").map((s) => s.trim()).filter(Boolean);
         const goal = $("ct-goal").value.trim();
         const tool = $("ct-lead-tool").value;
+        const model = $("ct-lead-model").value;
         const session = $("ct-lead-session").value.trim() || tool;
         if (!slug || !projects.length) return;
         const body = { slug, projects, goal };
-        if (tool) { body.lead_tool = tool; body.lead_session = session; }
+        if (tool) {
+          body.lead_tool = tool;
+          body.lead_model = model;
+          body.lead_session = session;
+        }
         try {
           const r = await post("/api/teams", body);
           location.href = "/team.html?team=" + encodeURIComponent(r.team.id);
@@ -224,7 +282,7 @@
         a.className = "team-item";
         a.href = "/team.html?team=" + encodeURIComponent(t.id);
         a.innerHTML = `<span style="font-family:var(--font)">${escapeHtml(t.slug)}</span>
-          <span style="color:var(--muted);font-size:.78rem">${escapeHtml(projectsText(t))} · лид ${escapeHtml(t.lead_tool || "—")}</span>`;
+          <span style="color:var(--muted);font-size:.78rem">${escapeHtml(projectsText(t))} · лид ${escapeHtml(t.lead_tool || "—")}${t.lead_model ? " · " + escapeHtml(t.lead_model) : ""}</span>`;
         list.appendChild(a);
       });
       main.appendChild(list);
@@ -261,7 +319,7 @@
         <div style="min-width:0">
           <div style="font-family:var(--font);font-size:1.15rem">${escapeHtml(team.slug)}</div>
           <div style="color:var(--muted);font-size:.78rem">Проекты: ${escapeHtml(ptext)} · Цель: ${escapeHtml(team.goal || "не задана")}</div>
-          <div style="color:var(--muted);font-size:.78rem">Лид: ${escapeHtml(leadName || "не назначен")} (${escapeHtml(team.lead_session || "—")})</div>
+          <div style="color:var(--muted);font-size:.78rem">Лид: ${escapeHtml(leadName || "не назначен")} (${escapeHtml(team.lead_session || "—")})${team.lead_model ? " · модель " + escapeHtml(team.lead_model) : ""}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn" id="edit-toggle">Редактировать</button>
@@ -314,6 +372,9 @@
         <label>Инструмент
           <select id="lead-tool">${toolOptions(team.lead_tool || "")}</select>
         </label>
+        <label>Модель
+          <select id="lead-model"><option value="">По умолчанию</option></select>
+        </label>
         <label>Сессия (опц.)
           <input id="lead-session" placeholder="= выбранный инструмент" value="${escapeHtml(team.lead_session || "")}">
         </label>
@@ -323,15 +384,17 @@
         <button type="button" class="btn btn--accent" id="lead-submit">Сменить</button>
       </div>`;
     main.appendChild(leadForm);
+    wireToolModel($("lead-tool"), $("lead-model"), team.lead_model || "");
     $("lead-tool").addEventListener("change", (e) => { $("lead-session").value = e.target.value; });
     $("lead-toggle").onclick = () => { leadForm.hidden = false; };
     $("lead-cancel").onclick = () => { leadForm.hidden = true; };
     $("lead-submit").onclick = async () => {
       const tool = $("lead-tool").value;
+      const model = $("lead-model").value;
       const session = $("lead-session").value.trim() || tool;
       if (!tool) { toast("Выберите инструмент", true); return; }
       try {
-        await post("/api/teams/" + encodeURIComponent(team.id) + "/lead", { session, tool });
+        await post("/api/teams/" + encodeURIComponent(team.id) + "/lead", { session, tool, model });
         location.reload();
       } catch (e) {}
     };
@@ -345,7 +408,7 @@
     startBtn.onclick = async () => {
       try {
         const r = await post("/api/teams/" + encodeURIComponent(team.id) + "/start", {});
-        toast("Лид запущен: " + r.session + " (" + r.tool + ")");
+        toast("Лид запущен: " + r.session + " (" + r.tool + (r.model ? " / " + r.model : "") + ")");
       } catch (e) {}
     };
 
@@ -414,7 +477,7 @@
       <div class="task__main">
         <span class="task__id">${t.id}</span>
         <span class="task__title">${escapeHtml(t.title)}</span>
-        <span class="task__meta">${escapeHtml(t.owner_session || "—")} · ${escapeHtml(t.repos || "")}</span>
+        <span class="task__meta">${escapeHtml([t.owner_session, t.tool, t.model].filter(Boolean).join(" · ") || "не назначена")}${t.repos ? " · " + escapeHtml(t.repos) : ""}</span>
       </div>
       <span class="pill" data-state="${t.status}">${t.status}</span>`;
     const actions = document.createElement("div");
@@ -426,11 +489,7 @@
       b.addEventListener("click", fn);
       actions.appendChild(b);
     };
-    mk("Назначить", () => {
-      const session = prompt("Сессия воркера (например claude-2):", "");
-      if (!session) return;
-      post("/api/tasks/" + encodeURIComponent(t.id) + "/assign", { session }).then(() => location.reload());
-    });
+    mk("Назначить", () => openAssign(t));
     mk("Готово", () => {
       const summary = prompt("Итог (пусто = прочитать RESULT.md):", "");
       post("/api/tasks/" + encodeURIComponent(t.id) + "/complete", { status: "done", summary: summary || "" }).then(() => location.reload());
@@ -483,6 +542,38 @@
     tbl.appendChild(tbody);
     return tbl;
   }
+
+  let assignTask = null;
+  async function refreshAssignModels(selected) {
+    const tool = $("assign-tool").value;
+    const models = await loadModels(tool);
+    fillModelSelect($("assign-model"), models, selected || "");
+  }
+  function openAssign(task) {
+    assignTask = task;
+    $("assign-title").textContent = task.title || task.id;
+    $("assign-tool").innerHTML = toolOptions(task.tool || "", "— выберите —");
+    $("assign-session").value = "";
+    $("assign-model").innerHTML = '<option value="">По умолчанию</option>';
+    refreshAssignModels(task.model || "");
+    $("assign-modal").hidden = false;
+  }
+  $("assign-cancel").onclick = () => { $("assign-modal").hidden = true; };
+  $("assign-tool").addEventListener("change", () => { refreshAssignModels(""); });
+  $("assign-submit").onclick = async () => {
+    if (!assignTask) return;
+    const tool = $("assign-tool").value;
+    const model = $("assign-model").value;
+    const session = $("assign-session").value.trim();
+    if (!tool) { toast("Выберите инструмент", true); return; }
+    try {
+      await post("/api/tasks/" + encodeURIComponent(assignTask.id) + "/assign", {
+        tool, model, session,
+      });
+      $("assign-modal").hidden = true;
+      location.reload();
+    } catch (e) {}
+  };
 
   $("goto-tasks").onclick = () => openPage("/tasks.html");
   if (teamId) teamDetail(); else teamList();

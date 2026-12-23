@@ -1,0 +1,56 @@
+import importlib.util
+import json
+import pathlib
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def load_module(name, rel):
+    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ToolModelsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tm = load_module("tool_models", "sessions/tool_models.py")
+
+    def setUp(self):
+        self.tm._cache.clear()
+
+    def test_cursor_parser(self):
+        output = "Available models\n\nfoo - Foo\nbar - Bar\n"
+        with mock.patch.object(self.tm, "_run", return_value=output):
+            models = self.tm._cursor_models()
+        self.assertEqual(models, [
+            {"id": "foo", "label": "Foo"},
+            {"id": "bar", "label": "Bar"},
+        ])
+
+    def test_codex_parser_filters_hidden_models(self):
+        payload = {"models": [
+            {"slug": "shown", "display_name": "Shown", "visibility": "list"},
+            {"slug": "hidden", "display_name": "Hidden", "visibility": "hide"},
+        ]}
+        with mock.patch.object(self.tm, "_run", return_value="warning\n" + json.dumps(payload)):
+            models = self.tm._codex_models()
+        self.assertEqual(models, [{"id": "shown", "label": "Shown"}])
+
+    def test_claude_static_models_include_default(self):
+        data = self.tm.models_for("claude")
+        self.assertEqual(data["source"], "static")
+        ids = [item["id"] for item in data["models"]]
+        self.assertEqual(ids[0], "")
+        self.assertIn("opus", ids)
+        self.assertTrue(self.tm.valid_model("claude", "opus"))
+        self.assertFalse(self.tm.valid_model("claude", "no-such-model"))
+        self.assertTrue(self.tm.valid_model("claude", ""))
+        self.assertFalse(self.tm.valid_model("shell", "opus"))
+
+
+if __name__ == "__main__":
+    unittest.main()

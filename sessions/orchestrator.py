@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS teams (
   goal TEXT DEFAULT '',
   lead_session TEXT DEFAULT '',
   lead_tool TEXT DEFAULT '',
+  lead_model TEXT DEFAULT '',
   auto_integrate INTEGER DEFAULT 0,
   created_at INTEGER, updated_at INTEGER
 );
@@ -54,6 +55,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   write_scopes TEXT DEFAULT '[]',
   status TEXT DEFAULT 'queued',
   owner_session TEXT DEFAULT '',
+  tool TEXT DEFAULT '',
+  model TEXT DEFAULT '',
   base_commits TEXT DEFAULT '{}',
   result TEXT DEFAULT '',
   created_at INTEGER, updated_at INTEGER, finished_at INTEGER
@@ -158,6 +161,13 @@ def _migrate(conn):
     cols = {row[1] for row in conn.execute("PRAGMA table_info(teams)")}
     if "projects" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN projects TEXT DEFAULT '[]'")
+    if "lead_model" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN lead_model TEXT DEFAULT ''")
+    task_cols = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
+    if "tool" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN tool TEXT DEFAULT ''")
+    if "model" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN model TEXT DEFAULT ''")
     for row in conn.execute("SELECT id, project, projects FROM teams").fetchall():
         try:
             projects = json.loads(row["projects"] or "[]")
@@ -272,7 +282,7 @@ def get_team(team_id):
         conn.close()
 
 
-def create_team(slug, projects, goal="", lead_session="", lead_tool=""):
+def create_team(slug, projects, goal="", lead_session="", lead_tool="", lead_model=""):
     slug = _slug(slug)
     projects = _project_list(projects)
     for project in projects:
@@ -287,9 +297,10 @@ def create_team(slug, projects, goal="", lead_session="", lead_tool=""):
         if _one(conn, "SELECT id FROM teams WHERE slug=?", (slug,)):
             raise ValueError("team exists")
         conn.execute(
-            "INSERT INTO teams (id,slug,project,projects,goal,lead_session,lead_tool,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
-            (team_id, slug, projects[0], json.dumps(projects), goal, lead_session, lead_tool, now, now),
+            "INSERT INTO teams (id,slug,project,projects,goal,lead_session,lead_tool,lead_model,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (team_id, slug, projects[0], json.dumps(projects), goal, lead_session,
+             lead_tool, lead_model, now, now),
         )
         conn.commit()
     finally:
@@ -299,7 +310,7 @@ def create_team(slug, projects, goal="", lead_session="", lead_tool=""):
     return get_team(team_id)
 
 
-def set_lead(team_id, session, tool=""):
+def set_lead(team_id, session, tool="", model=""):
     if session and not SESSION_RE.fullmatch(session):
         raise ValueError("bad session")
     conn = db()
@@ -308,8 +319,8 @@ def set_lead(team_id, session, tool=""):
         if not team:
             raise KeyError("team not found")
         conn.execute(
-            "UPDATE teams SET lead_session=?, lead_tool=?, updated_at=? WHERE id=?",
-            (session, tool, _now(), team_id),
+            "UPDATE teams SET lead_session=?, lead_tool=?, lead_model=?, updated_at=? WHERE id=?",
+            (session, tool, model, _now(), team_id),
         )
         conn.commit()
     finally:
@@ -471,6 +482,8 @@ def _task_env(task):
         "AGENTPORT_TASK_ID": task["id"],
         "AGENTPORT_TEAM_ID": task["team_id"],
         "AGENTPORT_PROJECT": task["project"],
+        "AGENTPORT_TASK_TOOL": task.get("tool") or "",
+        "AGENTPORT_TASK_MODEL": task.get("model") or "",
         "AGENTPORT_PROJECTS": json.dumps(projects),
         "AGENTPORT_PORT_BASE": str(PORT_BASE + int(task["seq"]) * PORT_STRIDE),
         "AGENTPORT_TEST_DB": f"agentport_{task['id'].replace('-', '_')}",
@@ -527,7 +540,7 @@ def _create_worktrees(task):
     return workspace, created
 
 
-def assign_task(task_id, session=""):
+def assign_task(task_id, session="", tool="", model=""):
     if session and not SESSION_RE.fullmatch(session):
         raise ValueError("bad session")
     conn = db()
@@ -539,10 +552,12 @@ def assign_task(task_id, session=""):
             raise ValueError(f"task is {task['status']}")
         if _scope_conflict(task, exclude=None):
             raise ValueError("scope conflict")
+        task["tool"] = tool
+        task["model"] = model
         workspace, _created = _create_worktrees(task)
         conn.execute(
-            "UPDATE tasks SET status='working', owner_session=?, updated_at=? WHERE id=?",
-            (session, _now(), task_id),
+            "UPDATE tasks SET status='working', owner_session=?, tool=?, model=?, updated_at=? WHERE id=?",
+            (session, tool, model, _now(), task_id),
         )
         conn.commit()
         task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))

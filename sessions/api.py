@@ -27,6 +27,7 @@ import json
 import os
 import queue
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import orchestrator  # noqa: E402
+import tool_models  # noqa: E402
 
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
@@ -440,6 +442,7 @@ def agent_capabilities():
             "agentport status|start|stop|wait|capture|send|watch",
             "agentport team list|show|create|lead|start",
             "agentport task list|show|create|assign|done|fail|enqueue",
+            "agentport models <tool>",
             "agentport workspace <task>",
             "agentport integration queue",
         ],
@@ -673,7 +676,7 @@ def _connector_env_prefix(base):
 
 
 def start_session(name, resume=False, project=None, user="-", team=None, task=None,
-                  workspace=None, role=None, env=None):
+                  workspace=None, role=None, env=None, model=None):
     if name in running_sessions():
         return
     # Осталась мёртвая сессия (remain-on-exit) — освобождаем имя и стартуем заново.
@@ -685,7 +688,13 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
     tool = RESUME.get(base) if resume else None
     if not tool:
         tool = BINARIES.get(base, base)
-    cmd = "bash -lc '" + _connector_env_prefix(base) + tool + "'"
+    cmd = "bash -lc '" + _connector_env_prefix(base) + tool
+    for arg in tool_models.model_arguments(base, model):
+        cmd += " " + shlex.quote(arg)
+    cmd += "'"
+    env = dict(env or {})
+    if model:
+        env.setdefault("AGENTPORT_MODEL", model)
     args = ["new-session", "-d", "-s", name]
     cwd = workspace or (os.path.join(PROJECTS_DIR, project) if project else None)
     if cwd:
@@ -703,9 +712,11 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
         opts["@workspace"] = workspace
     if role:
         opts["@role"] = role
+    if model:
+        opts["@model"] = model
     for key, value in opts.items():
         tmux("set-option", "-t", name, key, value)
-    for key, value in (env or {}).items():
+    for key, value in env.items():
         tmux("set-environment", "-t", name, key, str(value))
     _audit("start", f"name={name} resume={1 if resume else 0}", user=user)
     emit("start", {"name": name, "resume": bool(resume)})
@@ -834,7 +845,8 @@ def lead_prompt(team):
         f"Ты — лид команды «{team.get('slug', '')}» (id {tid}). Цель: {goal}. "
         f"Проекты: {projects}. Доска: agentport team show {tid}. "
         f"Создавай задачи: agentport task create --team {tid} --title ... --brief ...; "
-        "назначай исполнителей: agentport task assign <task-id> --session <session>. "
+        "назначай исполнителей: agentport task assign <task-id> --tool <tool> --model <model>; "
+        "список моделей: agentport models <tool>. "
         "Не выполняй задачи сам — планируй, назначай и проверяй. "
         "Начни с плана и создай первые задачи."
     )
@@ -852,6 +864,24 @@ def allocate_lead_session(tool, preferred, team_id):
                 return chosen
         else:
             return chosen
+    if tool not in running:
+        return tool
+    for i in range(2, MAX_INSTANCES + 1):
+        name = f"{tool}-{i}"
+        if name not in running:
+            return name
+    raise RuntimeError("no free session slots")
+
+
+def allocate_worker_session(tool, preferred):
+    """Свободная сессия воркера; занятую чужую не переиспользуем."""
+    running = set(running_sessions())
+    if preferred:
+        if not session_ok(preferred):
+            raise ValueError("bad session")
+        if preferred in running:
+            raise ValueError("session busy")
+        return preferred
     if tool not in running:
         return tool
     for i in range(2, MAX_INSTANCES + 1):
@@ -960,6 +990,16 @@ class Handler(BaseHTTPRequestHandler):
     def _orch_get(self, path, q):
         path = path.rstrip("/") or path
         try:
+            if path == "/api/models":
+                tool = (q.get("tool") or [""])[0].strip()
+                if not tool:
+                    self._send({"error": "tool required"}, 400)
+                    return
+                if tool not in available_tools():
+                    self._send({"error": "tool unavailable"}, 400)
+                    return
+                self._send(tool_models.models_for(tool))
+                return
             if path == "/api/teams":
                 self._send({"teams": orchestrator.list_teams()})
                 return
@@ -1027,16 +1067,31 @@ class Handler(BaseHTTPRequestHandler):
                 projects = body.get("projects")
                 if projects is None:
                     projects = body.get("project", "")
+                lead_session = (body.get("lead_session") or "").strip()
+                lead_tool = (body.get("lead_tool") or "").strip()
+                lead_model = (body.get("lead_model") or "").strip()
+                if not lead_tool and lead_session:
+                    lead_tool = session_base(lead_session) or ""
+                if lead_model and not tool_models.valid_model(lead_tool, lead_model):
+                    self._send({"error": "unknown model"}, 400)
+                    return
                 team = orchestrator.create_team(
                     body.get("slug", ""), projects,
-                    body.get("goal", ""), body.get("lead_session", ""),
-                    body.get("lead_tool", ""),
+                    body.get("goal", ""), lead_session, lead_tool, lead_model,
                 )
                 self._send({"team": team})
                 return
             if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "lead":
+                session = (body.get("session") or "").strip()
+                tool = (body.get("tool") or "").strip()
+                model = (body.get("model") or "").strip()
+                if not tool and session:
+                    tool = session_base(session) or ""
+                if model and not tool_models.valid_model(tool, model):
+                    self._send({"error": "unknown model"}, 400)
+                    return
                 team = orchestrator.set_lead(
-                    parts[3], body.get("session", ""), body.get("tool", ""),
+                    parts[3], session, tool, model,
                 )
                 self._send({"team": team})
                 return
@@ -1067,6 +1122,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._send({"error": str(exc)}, 409)
                     return
                 tool = session_base(session) or tool
+                lead_model = (team.get("lead_model") or "").strip()
+                if lead_model and not tool_models.valid_model(tool, lead_model):
+                    self._send({"error": "unknown model"}, 400)
+                    return
                 env = {
                     "AGENTPORT_TEAM_ID": team["id"],
                     "AGENTPORT_TEAM_SLUG": team.get("slug", ""),
@@ -1074,10 +1133,15 @@ class Handler(BaseHTTPRequestHandler):
                     "AGENTPORT_TEAM_GOAL": team.get("goal") or "",
                     "AGENTPORT_PROJECTS": json.dumps(team.get("projects") or []),
                 }
+                if lead_model:
+                    env["AGENTPORT_MODEL"] = lead_model
                 started = session not in running_sessions()
                 if started:
                     project = (team.get("projects") or [""])[0]
-                    start_session(session, project=project, team=team["id"], role="lead", env=env)
+                    start_session(
+                        session, project=project, team=team["id"], role="lead",
+                        env=env, model=lead_model or None,
+                    )
                     time.sleep(1.2)
                     prompt = lead_prompt(team)
                     tmux("send-keys", "-l", "-t", session, prompt)
@@ -1087,10 +1151,11 @@ class Handler(BaseHTTPRequestHandler):
                     tmux("set-option", "-t", session, "@role", "lead")
                     for key, value in env.items():
                         tmux("set-environment", "-t", session, key, str(value))
-                if team.get("lead_session") != session or team.get("lead_tool") != tool:
-                    orchestrator.set_lead(team["id"], session, tool)
+                if (team.get("lead_session") != session or team.get("lead_tool") != tool
+                        or team.get("lead_model") != lead_model):
+                    orchestrator.set_lead(team["id"], session, tool, lead_model)
                 emit("ui", {"action": "open", "tool": tool, "session": session})
-                self._send({"started": started, "session": session, "tool": tool})
+                self._send({"started": started, "session": session, "tool": tool, "model": lead_model})
                 return
             if path == "/api/tasks":
                 task = orchestrator.create_task(
@@ -1102,15 +1167,41 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 5 and parts[1:3] == ["api", "tasks"]:
                 task_id, action = parts[3], parts[4]
                 if action == "assign":
-                    session = body.get("session", "")
-                    task, workspace, env = orchestrator.assign_task(task_id, session)
-                    started = False
-                    if session and session not in running_sessions():
+                    task = orchestrator.get_task(task_id)
+                    if not task:
+                        self._send({"error": "task not found"}, 404)
+                        return
+                    tool = (body.get("tool") or "").strip()
+                    session = (body.get("session") or "").strip()
+                    model = (body.get("model") or "").strip()
+                    if session:
+                        base = session_base(session) or ""
+                        if tool and base and tool != base:
+                            self._send({"error": "session/tool mismatch"}, 400)
+                            return
+                        tool = tool or base
+                    if not tool:
+                        self._send({"error": "tool required"}, 400)
+                        return
+                    if tool not in available_tools():
+                        self._send({"error": "tool unavailable"}, 400)
+                        return
+                    if model and not tool_models.valid_model(tool, model):
+                        self._send({"error": "unknown model"}, 400)
+                        return
+                    try:
+                        session = allocate_worker_session(tool, session)
+                    except ValueError as exc:
+                        self._send({"error": str(exc)}, 400)
+                        return
+                    task, workspace, env = orchestrator.assign_task(task_id, session, tool, model)
+                    started = session not in running_sessions()
+                    if started:
                         start_session(
                             session, project=task["project"], workspace=workspace,
-                            team=task["team_id"], task=task["id"], role="worker", env=env,
+                            team=task["team_id"], task=task["id"], role="worker",
+                            env=env, model=model or None,
                         )
-                        started = True
                     self._send({"task": task, "workspace": workspace, "env": env, "started": started})
                     return
                 if action == "complete":
@@ -1185,7 +1276,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(agent_capabilities())
             return
         if path.startswith(("/api/teams", "/api/tasks", "/api/workspaces",
-                            "/api/integration", "/api/repos")):
+                            "/api/integration", "/api/repos", "/api/models")):
             self._orch_get(path, self._qs())
             return
         if path in ("/", "/api/sessions", "/api/sessions/"):

@@ -70,8 +70,11 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(task["status"], "queued")
         self.assertEqual(task["repos"], '["app/app"]')
 
-        task, workspace, env = self.api.assign_task(task["id"], "claude-9")
+        task, workspace, env = self.api.assign_task(task["id"], "claude-9", "claude", "opus")
         self.assertEqual(task["status"], "working")
+        self.assertEqual(task["tool"], "claude")
+        self.assertEqual(task["model"], "opus")
+        self.assertEqual(env["AGENTPORT_TASK_MODEL"], "opus")
         self.assertTrue(os.path.isdir(os.path.join(workspace, "app", "app")))
         self.assertTrue(os.path.isfile(os.path.join(workspace, "TASK.md")))
         self.assertTrue(os.path.isfile(os.path.join(workspace, "env.json")))
