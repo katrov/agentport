@@ -66,6 +66,7 @@ jobs:
             while IFS= read -r failure; do
               [ -z "$failure" ] || echo "::error::$failure"
             done < <(grep -E '^(FAIL|ERROR): ' /tmp/python-tests.log || true)
+            awk '/^======================================================================/{show=1} show {gsub(/\r/, ""); print "::error::" $0}' /tmp/python-tests.log
             exit "$test_rc"
           fi
           python3 -m coverage report --fail-under=44

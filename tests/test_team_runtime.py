@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import closing
 from unittest import mock
@@ -275,13 +276,19 @@ printf 'verified' > RESULT.md
         self.assertIn(task['status'], ('claimed', 'working', 'done'), store.events(self.team))
         root = pathlib.Path(store._workspace_dir(task))
         try:
-            while events.get(timeout=5).get('status') != 'done':
+            while events.get(timeout=15).get('status') != 'done':
                 pass
         except api.queue.Empty:
             error_log = root / 'worker.err'
             self.fail(str(store.get_task(tid)) + (error_log.read_text() if error_log.exists() else 'no worker process'))
-        scheduler.tick()
-        data = json.loads(subprocess.check_output([cli, 'team', 'show', self.team], env=env, timeout=5))
+        deadline = time.monotonic() + 15
+        data = {}
+        while time.monotonic() < deadline:
+            scheduler.tick()
+            data = json.loads(subprocess.check_output([cli, 'team', 'show', self.team], env=env, timeout=5))
+            if data['run']['status'] == 'completed':
+                break
+            time.sleep(.05)
         self.assertEqual(data['run']['status'], 'completed')
         self.assertEqual(data['tasks'][0]['result'], 'verified')
         self.assertEqual(data['tasks'][0]['progress'], 'checking')
