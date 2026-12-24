@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -27,6 +28,12 @@ MANIFEST_NAME = "agentport.json"
 INTEGRATION_DIR = "__integration__"
 PORT_BASE = 42000
 PORT_STRIDE = 100
+INTEGRATION_MERGE_TIMEOUT = 180
+TASK_WORKTREE_RETAIN_SECONDS = 86400
+MAX_ATTEMPTS_DEFAULT = 2
+MAX_RUN_BUDGET_SECONDS = 604800
+RETRY_BACKOFF_BASE = 30
+EVENTS_RETENTION_DAYS = 30
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
 REPO_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -55,7 +62,10 @@ CREATE TABLE IF NOT EXISTS teams (
   auto_integrate INTEGER DEFAULT 0,
   max_parallel INTEGER DEFAULT 4,
   budget_seconds INTEGER DEFAULT 0,
+  run_budget_seconds INTEGER DEFAULT 0,
   require_review INTEGER DEFAULT 0,
+  reviewer_role TEXT DEFAULT '',
+  max_attempts INTEGER DEFAULT 2,
   created_at INTEGER, updated_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS team_members (
@@ -115,10 +125,14 @@ CREATE TABLE IF NOT EXISTS tasks (
   review_result TEXT DEFAULT '',
   reviewed_at INTEGER DEFAULT 0,
   reviewer TEXT DEFAULT '',
+  reviewer_id TEXT DEFAULT '',
+  reviewer_session TEXT DEFAULT '',
   tool TEXT DEFAULT '',
   model TEXT DEFAULT '',
   base_commits TEXT DEFAULT '{}',
+  base_branch TEXT DEFAULT '',
   result_commits TEXT DEFAULT '{}',
+  conflicts TEXT DEFAULT '',
   result TEXT DEFAULT '',
   created_at INTEGER, updated_at INTEGER, finished_at INTEGER
 );
@@ -128,7 +142,19 @@ CREATE TABLE IF NOT EXISTS worktrees (
   path TEXT NOT NULL,
   branch TEXT NOT NULL,
   base_sha TEXT DEFAULT '',
+  finished_at INTEGER DEFAULT 0,
   PRIMARY KEY (task_id, repo_id)
+);
+CREATE TABLE IF NOT EXISTS task_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  summary TEXT DEFAULT '',
+  stop_reason TEXT DEFAULT '',
+  started_at INTEGER DEFAULT 0,
+  finished_at INTEGER DEFAULT 0,
+  UNIQUE(task_id, attempt)
 );
 CREATE TABLE IF NOT EXISTS repos (
   id TEXT PRIMARY KEY,
@@ -168,6 +194,7 @@ _LAUNCHING = set()
 _LOCK = threading.Lock()
 _STOP = threading.Event()
 _WORKER = None
+_BACKUP_THREAD = None
 
 
 def _now():
@@ -185,12 +212,25 @@ def db():
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=10000")
-    if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version < 1:
         with _SCHEMA_LOCK:
             if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
                 conn.executescript(SCHEMA)
+                conn.executescript(_INDEXES)
+                conn.execute("PRAGMA user_version=3")
+                return conn
+    if version < 2:
+        with _SCHEMA_LOCK:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 2:
                 _migrate(conn)
-                conn.executescript(_INDEXES + "PRAGMA user_version=1;")
+                conn.executescript(_INDEXES)
+                conn.execute("PRAGMA user_version=2")
+    if version < 3:
+        with _SCHEMA_LOCK:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 3:
+                _migrate(conn)
+                conn.execute("PRAGMA user_version=3")
     return conn
 
 
@@ -260,10 +300,19 @@ def _migrate(conn):
         conn.execute("ALTER TABLE teams ADD COLUMN projects TEXT DEFAULT '[]'")
     if "budget_seconds" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN budget_seconds INTEGER DEFAULT 0")
+    if "run_budget_seconds" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN run_budget_seconds INTEGER DEFAULT 0")
+    if "reviewer_role" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN reviewer_role TEXT DEFAULT ''")
     if "require_review" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN require_review INTEGER DEFAULT 0")
+    if "max_attempts" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN max_attempts INTEGER DEFAULT 2")
     if "lead_model" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN lead_model TEXT DEFAULT ''")
+    wt_cols = {row[1] for row in conn.execute("PRAGMA table_info(worktrees)")}
+    if "finished_at" not in wt_cols:
+        conn.execute("ALTER TABLE worktrees ADD COLUMN finished_at INTEGER DEFAULT 0")
     run_cols = {row[1] for row in conn.execute("PRAGMA table_info(team_runs)")}
     if "last_event" not in run_cols:
         conn.execute("ALTER TABLE team_runs ADD COLUMN last_event INTEGER DEFAULT 0")
@@ -285,6 +334,14 @@ def _migrate(conn):
         conn.execute("ALTER TABLE tasks ADD COLUMN model TEXT DEFAULT ''")
     if "started_at" not in task_cols:
         conn.execute("ALTER TABLE tasks ADD COLUMN started_at INTEGER DEFAULT 0")
+    if "conflicts" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN conflicts TEXT DEFAULT ''")
+    if "base_branch" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN base_branch TEXT DEFAULT ''")
+    if "reviewer_id" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN reviewer_id TEXT DEFAULT ''")
+    if "reviewer_session" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN reviewer_session TEXT DEFAULT ''")
     for name, spec in (("review_status", "TEXT DEFAULT 'approved'"),
                        ("review_result", "TEXT DEFAULT ''"),
                        ("reviewed_at", "INTEGER DEFAULT 0"),
@@ -452,7 +509,7 @@ def set_lead(team_id, session, tool="", model=""):
     return get_team(team_id)
 
 
-def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None):
+def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None, max_attempts=None, run_budget_seconds=None, reviewer_role=None):
     team = get_team(team_id)
     if not team:
         raise KeyError("team not found")
@@ -499,6 +556,20 @@ def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None,
             raise ValueError("require_review must be boolean")
         sets.append("require_review=?")
         args.append(int(require_review))
+    if max_attempts is not None:
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 8:
+            raise ValueError("max_attempts: 1..8")
+        sets.append("max_attempts=?")
+        args.append(max_attempts)
+    if run_budget_seconds is not None:
+        if type(run_budget_seconds) is not int or not 0 <= run_budget_seconds <= MAX_RUN_BUDGET_SECONDS:
+            raise ValueError("run_budget_seconds: 0..604800")
+        sets.append("run_budget_seconds=?")
+        args.append(run_budget_seconds)
+    if reviewer_role is not None:
+        reviewer_role = _text(reviewer_role, "reviewer_role", 80, False)
+        sets.append("reviewer_role=?")
+        args.append(reviewer_role)
     if not sets:
         return team
     sets.append("updated_at=?")
@@ -569,8 +640,11 @@ def members(team_id):
     with closing(db()) as conn:
         return _rows(conn, """
             SELECT m.*, t.id AS task_id, t.owner_session AS session,
-                CASE WHEN t.id IS NOT NULL THEN 'busy' WHEN m.enabled THEN 'idle' ELSE 'disabled' END AS state
-            FROM team_members m LEFT JOIN tasks t ON t.member_id=m.id AND t.status IN ('claimed','working')
+                CASE WHEN t.id IS NOT NULL OR r.id IS NOT NULL THEN 'busy'
+                     WHEN m.enabled THEN 'idle' ELSE 'disabled' END AS state
+            FROM team_members m
+            LEFT JOIN tasks t ON t.member_id=m.id AND t.status IN ('claimed','working')
+            LEFT JOIN tasks r ON r.reviewer_id=m.id AND r.review_status='pending'
             WHERE m.team_id=? ORDER BY m.rowid
         """, (team_id,))
 
@@ -721,12 +795,17 @@ def _normalize_scope(scope, project=""):
     return f"{repo_part}:{glob}"
 
 
-def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2):
+def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2, base_branch=""):
     role = _text(role, "role", 80, False)
     if type(priority) is not int or not 0 <= priority <= 3:
         raise ValueError("priority: 0..3")
     if depends_on is not None and (not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on)):
         raise ValueError("depends_on must be a list of task IDs")
+    if not isinstance(base_branch, str):
+        raise ValueError("bad base_branch")
+    base_branch = base_branch.strip()
+    if len(base_branch) > 128:
+        raise ValueError("base_branch too long")
     dependencies = list(dict.fromkeys(depends_on or ()))
     team = get_team(team_id)
     if not team:
@@ -771,9 +850,9 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
         run = _run(conn, team_id)
         rid = run["id"] if run and run["finished_at"] is None else ""
         conn.execute(
-            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,run_id,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (task_id, team_id, projects[0], title, brief, json.dumps(selected), json.dumps(scopes), role, priority, rid, now, now),
+            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,base_branch,run_id,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (task_id, team_id, projects[0], title, brief, json.dumps(selected), json.dumps(scopes), role, priority, base_branch, rid, now, now),
         )
         conn.executemany("INSERT INTO task_dependencies(task_id,depends_on) VALUES(?,?)", ((task_id, dep) for dep in dependencies))
     return get_task(task_id)
@@ -853,7 +932,7 @@ def _create_worktrees(task, parents, member):
             if _git(repo["path"], "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0:
                 _git_output(repo["path"], "worktree", "add", target, branch)
             else:
-                base = bases.get(key) or repo["branch"]
+                base = bases.get(key) or task.get("base_branch") or repo["branch"]
                 if key in inherited:
                     base = prepare_base(repo["path"], base, inherited[key])
                 _git_output(repo["path"], "worktree", "add", target, "-b", branch, base)
@@ -888,6 +967,16 @@ def _create_worktrees(task, parents, member):
         )
         if member:
             fh.write(f"\n## Исполнитель: {member['name']} · {member['role']}\n{member['instructions']}\n")
+        conflicts = (task.get("conflicts") or "").strip()
+        if conflicts:
+            fh.write(
+                "\n## Конфликт интеграции\n"
+                "Предыдущее слияние с интеграционной веткой дало конфликт в:\n"
+                + "".join(f"- {line}\n" for line in conflicts.splitlines()) +
+                "\nВ каждом конфликтующем worktree смержи интеграционную ветку\n"
+                "`agentport/integration/<проект>/<репо>` в ветку задачи, разреши\n"
+                "конфликты, закоммить результат. Остальные правки оставь.\n"
+            )
         for parent in parents:
             fh.write(f"\n## Результат {parent['id']}: {parent['title']}\n{parent['result']}\n")
     result = os.path.join(workspace, "RESULT.md")
@@ -1003,7 +1092,26 @@ def _validate_worktrees(task, *, integration=False):
     return heads
 
 
-def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_at=0, expected_status=None):
+def _record_attempt(conn, task, status, summary, started_at, now, stop_reason=""):
+    attempt = task["attempt"]
+    if not attempt:
+        return
+    if status == "working":
+        conn.execute(
+            "INSERT OR IGNORE INTO task_attempts(task_id,attempt,status,summary,stop_reason,started_at,finished_at) "
+            "VALUES(?,?,?,?,?,?,0)",
+            (task["id"], attempt, "working", "", stop_reason, started_at),
+        )
+    elif status in ("done", "failed", "cancelled"):
+        conn.execute(
+            "INSERT INTO task_attempts(task_id,attempt,status,summary,stop_reason,started_at,finished_at) "
+            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(task_id,attempt) DO UPDATE SET "
+            "status=excluded.status,summary=excluded.summary,stop_reason=excluded.stop_reason,finished_at=excluded.finished_at",
+            (task["id"], attempt, status, summary, stop_reason, started_at, now),
+        )
+
+
+def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_at=0, stop_reason="", expected_status=None):
     task = get_task(task_id)
     _require_transition(task, status, attempt)
     heads = _validate_worktrees(task) if status == "done" else {}
@@ -1021,9 +1129,6 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
             raise ValueError("task status changed")
         rid = current["run_id"]
         if status == "queued":
-            if _one(conn, """SELECT t.id FROM tasks t JOIN task_dependencies d ON t.id=d.task_id
-                             WHERE d.depends_on=? AND t.attempt>0""", (task_id,)):
-                raise ValueError("Зависимые задачи уже использовали результат")
             run = _run(conn, current["team_id"])
             rid = run["id"] if run and run["finished_at"] is None else ""
         if stop:
@@ -1034,24 +1139,56 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
         review_result = current["review_result"]
         reviewed_at = current["reviewed_at"]
         reviewer = current["reviewer"]
+        reviewer_id = current["reviewer_id"]
+        reviewer_session = current["reviewer_session"]
         if status == "done":
             team = _one(conn, "SELECT require_review FROM teams WHERE id=?", (current["team_id"],))
             review_status = "pending" if team and team["require_review"] else "approved"
             review_result, reviewed_at, reviewer = "", 0, ""
+            reviewer_id, reviewer_session = "", ""
         elif status == "queued":
             review_status, review_result, reviewed_at, reviewer = "approved", "", 0, ""
+            reviewer_id, reviewer_session = "", ""
         conn.execute(
             "UPDATE tasks SET status=?, owner_session=?, result=?, result_commits=?, finished_at=?, updated_at=?, "
-            "member_id=?,progress=?,run_id=?,retry_at=?,started_at=?,review_status=?,review_result=?,reviewed_at=?,reviewer=? WHERE id=?",
+            "member_id=?,progress=?,run_id=?,retry_at=?,started_at=?,review_status=?,review_result=?,reviewed_at=?,reviewer=?,"
+            "reviewer_id=?,reviewer_session=?,conflicts=? WHERE id=?",
             (status, "" if status == "queued" else current["owner_session"], summary, json.dumps(heads),
              now if status in ("done", "failed", "cancelled") else None, now,
              "" if status == "queued" else current["member_id"], "" if status == "queued" else current["progress"],
-             rid, retry_at, started_at, review_status, review_result, reviewed_at, reviewer, task_id),
+             rid, retry_at, started_at, review_status, review_result, reviewed_at, reviewer,
+             reviewer_id, reviewer_session,
+             "" if status == "done" else current["conflicts"], task_id),
         )
+        _record_attempt(conn, current, status, summary, started_at, now, stop_reason)
+        if status == "queued":
+            _reset_dependents(conn, task_id, current["team_id"], now)
         conn.commit()
         return get_task(task_id)
     finally:
         conn.close()
+
+
+def _reset_dependents(conn, task_id, team_id, now):
+    """Возврат родителя в очередь делает его потомков устаревшими (снова queued)."""
+    rows = conn.execute("""
+        WITH RECURSIVE children(id) AS (
+          SELECT d.task_id FROM task_dependencies d WHERE d.depends_on=?
+          UNION SELECT d.task_id FROM task_dependencies d JOIN children c ON d.depends_on=c.id
+        )
+        SELECT t.id, t.status FROM tasks t JOIN children c ON c.id=t.id
+    """, (task_id,)).fetchall()
+    for row in rows:
+        child_id, status = row["id"], row["status"]
+        if status in ("cancelled", "failed"):
+            continue
+        conn.execute(
+            "UPDATE tasks SET status='queued', owner_session='', progress='', retry_at=0, "
+            "review_status='approved', review_result='', reviewed_at=0, reviewer='', "
+            "reviewer_id='', reviewer_session='', updated_at=? WHERE id=?",
+            (now, child_id),
+        )
+        _event(conn, team_id, "dependent-reset", f"Родитель изменился; задача возвращена в очередь", child_id)
 
 
 def accept_task(task_id, attempt):
@@ -1066,6 +1203,26 @@ def complete_task(task_id, status="done", summary="", attempt=None):
     return _transition(task_id, status, attempt=attempt, summary=summary)
 
 
+def assign_reviewer(task_id, member_id, session):
+    """Резервирует участника-ревьюера за завершённой задачей, ждущей review."""
+    with _transaction() as conn:
+        task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        if not task:
+            raise KeyError("task not found")
+        if task["status"] != "done" or task["review_status"] != "pending":
+            raise ValueError("review requires a completed task awaiting review")
+        if task["reviewer_id"]:
+            raise ValueError("reviewer already assigned")
+        if _one(conn, "SELECT id FROM tasks WHERE reviewer_id=? AND review_status='pending'", (member_id,)):
+            raise ValueError("reviewer busy")
+        conn.execute(
+            "UPDATE tasks SET reviewer_id=?, reviewer_session=?, updated_at=? WHERE id=?",
+            (member_id, session, _now(), task_id),
+        )
+        _event(conn, task["team_id"], "review", f"Ревьюер назначен: {session}", task_id)
+    return get_task(task_id)
+
+
 def review_task(task_id, decision, summary="", attempt=None, reviewer=""):
     if decision not in ("approved", "rejected"):
         raise ValueError("review decision must be approved or rejected")
@@ -1078,7 +1235,7 @@ def review_task(task_id, decision, summary="", attempt=None, reviewer=""):
             raise ValueError("review requires a completed task")
         now = _now()
         conn.execute(
-            "UPDATE tasks SET review_status=?,review_result=?,reviewed_at=?,reviewer=?,updated_at=? WHERE id=?",
+            "UPDATE tasks SET review_status=?,review_result=?,reviewed_at=?,reviewer=?,reviewer_id='',reviewer_session='',updated_at=? WHERE id=?",
             (decision, summary.strip(), now, str(reviewer or "")[:120], now, task_id),
         )
         _event(conn, task["team_id"], "review", f"Review: {decision}" + (f" · {summary.strip()}" if summary.strip() else ""), task_id)
@@ -1219,21 +1376,46 @@ def _run_integration(task_id):
         for project in sorted({key.split('/', 1)[0] for key in keys}):
             by_id.update({r['id']: r for r in sync_repos(project)})
             validators[project] = project_manifest(project)[1]
+        scopes = {key: [_normalize_scope(s, task["project"]).split(":", 1)[1]
+                       for s in json.loads(task["write_scopes"] or "[]")
+                       if _normalize_scope(s, task["project"]).split(":", 1)[0] == key]
+                  for key in keys}
         for key in keys:
             it_path, _branch = _integration_worktree(by_id[key])
             if _git_output(it_path, "status", "--porcelain"):
                 raise RuntimeError(f"dirty integration worktree: {key}")
             prev_shas[key] = _git_output(it_path, "rev-parse", "HEAD").strip()
             src_branch = heads[key]
-            res = _git(it_path, "merge", "--no-ff", src_branch, "-m", f"integrate {task_id}")
+            try:
+                res = subprocess.run(
+                    ["git", "-C", it_path, "merge", "--no-ff", src_branch, "-m", f"integrate {task_id}"],
+                    capture_output=True, text=True, timeout=INTEGRATION_MERGE_TIMEOUT,
+                )
+            except subprocess.TimeoutExpired:
+                _git(it_path, "merge", "--abort")
+                log_lines.append("merge timed out")
+                _rollback(by_id, merged, prev_shas)
+                _finish(task_id, "failed", "merge timeout:\n" + "\n".join(log_lines))
+                return
             if res.returncode != 0:
+                conflicted = _git_output(it_path, "diff", "--name-only", "--diff-filter=U").splitlines()
                 _git(it_path, "merge", "--abort")
                 log_lines.append(res.stderr or res.stdout or "merge failed")
+                if conflicted:
+                    log_lines.append("конфликты в: " + ", ".join(conflicted))
                 _rollback(by_id, merged, prev_shas)
-                _finish(task_id, "conflict", "merge conflict:\n" + "\n".join(log_lines))
+                _finish(task_id, "conflict", "merge conflict:\n" + "\n".join(log_lines), conflicted)
                 return
             merged.append(key)
             log_lines.append(f"merged {key}: {src_branch}")
+            allowed = scopes.get(key)
+            if allowed:
+                files = _git_output(it_path, "diff", "--no-renames", "--name-only", "-z", prev_shas[key], "HEAD", "--").split("\0")
+                for name in files:
+                    if name and not any(fnmatch.fnmatchcase(name, glob) for glob in allowed):
+                        _rollback(by_id, merged, prev_shas)
+                        _finish(task_id, "failed", f"merge touched files outside write scopes: {key}:{name}")
+                        return
         for key in keys:
             repo = by_id[key]
             validate = validators[repo["project"]]
@@ -1266,7 +1448,7 @@ def _rollback(by_id, merged, prev_shas):
             _git(it_path, "reset", "--hard", prev_shas[key])
 
 
-def _finish(task_id, status, log):
+def _finish(task_id, status, log, conflicts=()):
     conn = db()
     try:
         conn.execute(
@@ -1274,7 +1456,10 @@ def _finish(task_id, status, log):
             (status, log, _now(), task_id),
         )
         task = _one(conn, "SELECT team_id FROM tasks WHERE id=?", (task_id,))
-        conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, _now(), task_id))
+        conn.execute(
+            "UPDATE tasks SET status=?, conflicts=?, updated_at=? WHERE id=?",
+            (status, "\n".join(conflicts), _now(), task_id),
+        )
         _event(conn, task["team_id"], "integration", log[:1200], task_id)
         conn.commit()
     finally:
@@ -1331,6 +1516,108 @@ def workspaces_for_task(task_id):
         conn.close()
 
 
+def task_attempts(task_id):
+    """История попыток задачи: причина отказа, результат, длительность."""
+    conn = db()
+    try:
+        return _rows(conn, "SELECT * FROM task_attempts WHERE task_id=? ORDER BY attempt", (task_id,))
+    finally:
+        conn.close()
+
+
+def _drop_worktree(path, repo_path, branch, task_id):
+    """Удаляет один git-worktree задачи; не трогает работу, если ветки больше нет."""
+    # Ветка должна быть именно веткой этой задачи, иначе worktree удалять нельзя.
+    if os.path.isdir(os.path.join(path, ".git")):
+        try:
+            current = _git_output(path, "branch", "--show-current").strip()
+        except RuntimeError:
+            current = ""
+        if current and current != branch:
+            return
+    _git(repo_path, "worktree", "remove", "--force", path)
+    _git(repo_path, "branch", "-D", branch)
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def _remove_worktrees(conn, task_id, now):
+    rows = _rows(conn, "SELECT * FROM worktrees WHERE task_id=?", (task_id,))
+    conn.execute("UPDATE worktrees SET finished_at=? WHERE task_id=?", (now, task_id))
+    for wt in rows:
+        repo_key = wt["repo_id"]
+        project = repo_key.split("/", 1)[0]
+        repo = _one(conn, "SELECT * FROM repos WHERE id=?", (repo_key,))
+        if repo:
+            repo_path = os.path.join(PROJECTS_DIR, repo["project"], repo["dir"])
+            _drop_worktree(wt["path"], repo_path, wt["branch"], task_id)
+        else:
+            shutil.rmtree(wt["path"], ignore_errors=True)
+    # Каталог задачи убираем только когда внутри не осталось репозиториев.
+    if rows:
+        base = os.path.dirname(rows[0]["path"])
+        while base and base.startswith(WORK_ROOT) and base != WORK_ROOT:
+            try:
+                if os.listdir(base):
+                    break
+                os.rmdir(base)
+            except OSError:
+                break
+            base = os.path.dirname(base)
+
+
+def prune_task(task_id):
+    """Удаляет worktree и ветки завершённой задачи; безопасно для активных."""
+    task = get_task(task_id)
+    if not task:
+        raise KeyError("task not found")
+    if task["status"] in ("claimed", "working", "integrating"):
+        raise ValueError("cannot prune active task")
+    if not task["attempt"]:
+        raise ValueError("task was never started; nothing to prune")
+    with _transaction() as conn:
+        _remove_worktrees(conn, task_id, _now())
+        conn.execute("DELETE FROM worktrees WHERE task_id=?", (task_id,))
+        conn.execute("UPDATE tasks SET base_commits='{}' WHERE id=?", (task_id,))
+        _event(conn, task["team_id"], "pruned", "Worktree задачи удалены", task_id)
+    return get_task(task_id)
+
+
+def prune_events(team_id=None, *, keep_days=EVENTS_RETENTION_DAYS):
+    """Удаляет события старше keep_days; без team_id — по всем командам."""
+    cutoff = _now() - keep_days * 86400
+    with _transaction() as conn:
+        if team_id:
+            conn.execute("DELETE FROM orchestration_events WHERE team_id=? AND created_at<?", (team_id, cutoff))
+        else:
+            conn.execute("DELETE FROM orchestration_events WHERE created_at<?", (cutoff,))
+        return conn.execute("SELECT changes()").fetchone()[0]
+
+
+def _backup_loop(interval=3600):
+    """Периодический консистентный снэпшот teams.db через VACUUM INTO."""
+    while not _STOP.is_set():
+        _STOP.wait(interval)
+        try:
+            conn = db()
+            try:
+                target = DB_PATH + ".bak"
+                conn.execute("VACUUM INTO ?", (target,))
+            finally:
+                conn.close()
+        except (OSError, sqlite3.Error):
+            pass
+
+
+def start_backup(interval=3600):
+    """Запускает фоновый снэпшот SQLite (идемпотентно)."""
+    global _BACKUP_THREAD
+    with _LOCK:
+        if _BACKUP_THREAD and _BACKUP_THREAD.is_alive():
+            return
+        _BACKUP_THREAD = threading.Thread(target=_backup_loop, args=(interval,), name="teams-backup", daemon=True)
+        _BACKUP_THREAD.start()
+
+
 def worktrees_for_team(team_id):
     conn = db()
     try:
@@ -1355,5 +1642,31 @@ def integration_for_team(team_id):
             "WHERE t.team_id = ? ORDER BY q.updated_at DESC",
             (team_id,),
         )
+    finally:
+        conn.close()
+
+
+def team_stats(team_id):
+    """Сводные метрики команды: статусы, роли, попытки, длительность."""
+    conn = db()
+    try:
+        statuses = dict(conn.execute(
+            "SELECT status, COUNT(*) FROM tasks WHERE team_id=? GROUP BY status", (team_id,),
+        ).fetchall())
+        roles = dict(conn.execute(
+            "SELECT role, COUNT(*) FROM tasks WHERE team_id=? AND role!='' GROUP BY role", (team_id,),
+        ).fetchall())
+        attempts = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(a.finished_at-a.started_at),0) FROM task_attempts a "
+            "JOIN tasks t ON t.id=a.task_id WHERE t.team_id=? AND a.started_at>0 AND a.finished_at>0",
+            (team_id,),
+        ).fetchone()
+        avg = round(attempts[1] / attempts[0]) if attempts[0] else 0
+        return {
+            "statuses": statuses,
+            "roles": roles,
+            "finished_attempts": attempts[0],
+            "avg_attempt_seconds": avg,
+        }
     finally:
         conn.close()

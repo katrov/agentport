@@ -243,6 +243,167 @@ class OrchestratorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside write scopes"):
             self.api.enqueue(tid)
 
+    def test_prune_task_removes_worktrees_and_branches(self):
+        team = self.api.create_team("prune", "app")
+        tid = self.api.create_task(team["id"], "Prune me")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        repo = pathlib.Path(root, "app/app")
+        self.assertTrue(os.path.isdir(repo))
+        self.api.accept_task(tid, task["attempt"])
+        (repo / "feature").write_text("ok")
+        git(repo, "add", "feature")
+        git(repo, "commit", "-m", "feature")
+        self.api.complete_task(tid, summary="feature")
+        branch = f"ap/{tid}/app/app"
+        self.assertTrue(os.path.isdir(repo))
+        self.api.prune_task(tid)
+        self.assertEqual(self.api.workspaces_for_task(tid), [])
+        self.assertFalse(os.path.isdir(repo))
+        self.assertNotIn(branch, git(self.api.sync_repos("app")[0]["path"], "branch").stdout)
+
+    def test_task_attempts_records_lifecycle(self):
+        team = self.api.create_team("attempts", "app")
+        tid = self.api.create_task(team["id"], "Log attempts")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        (repo / "x").write_text("x")
+        git(repo, "add", "x")
+        git(repo, "commit", "-m", "x")
+        self.api.complete_task(tid, summary="done")
+        rows = self.api.task_attempts(tid)
+        self.assertEqual([r["status"] for r in rows], ["done"])
+        self.assertEqual(rows[-1]["summary"], "done")
+        self.assertTrue(rows[0]["started_at"] > 0)
+        self.assertTrue(rows[0]["finished_at"] > 0)
+
+    def test_prune_refuses_active_and_never_started(self):
+        team = self.api.create_team("prune-guard", "app")
+        tid = self.api.create_task(team["id"], "Never started")["id"]
+        with self.assertRaisesRegex(ValueError, "never started"):
+            self.api.prune_task(tid)
+        task, root, _ = self.api.assign_task(tid, "codex")
+        with self.assertRaisesRegex(ValueError, "active"):
+            self.api.prune_task(tid)
+
+    def test_max_attempts_config(self):
+        team = self.api.create_team("attempts-config", "app")
+        updated = self.api.update_team(team["id"], max_attempts=4)
+        self.assertEqual(updated["max_attempts"], 4)
+        with self.assertRaisesRegex(ValueError, "1..8"):
+            self.api.update_team(team["id"], max_attempts=9)
+
+    def test_integration_conflict_records_files_and_reopen_flow(self):
+        team = self.api.create_team("merge-clash", "app")
+        # Задача A меняет README.md и интегрируется первой.
+        a = self.api.create_task(team["id"], "Change A")["id"]
+        task, root, _ = self.api.assign_task(a, "codex")
+        self.api.accept_task(a, task["attempt"])
+        repo_a = pathlib.Path(root, "app/app")
+        (repo_a / "README.md").write_text("# app\nA\n")
+        git(repo_a, "add", "README.md")
+        git(repo_a, "commit", "-m", "A")
+        self.api.complete_task(a)
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(a)
+        self.api._run_integration(a)
+        self.assertEqual(self.api.get_task(a)["status"], "integrated")
+
+        # Задача B меняет ту же строку от старой базы — merge даёт конфликт.
+        b = self.api.create_task(team["id"], "Change B")["id"]
+        task, root, _ = self.api.assign_task(b, "codex-2")
+        self.api.accept_task(b, task["attempt"])
+        repo_b = pathlib.Path(root, "app/app")
+        (repo_b / "README.md").write_text("# app\nB\n")
+        git(repo_b, "add", "README.md")
+        git(repo_b, "commit", "-m", "B")
+        self.api.complete_task(b)
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(b)
+        self.api._run_integration(b)
+        final = self.api.get_task(b)
+        self.assertEqual(final["status"], "conflict")
+        self.assertIn("README.md", final["conflicts"])
+        # Возврат в очередь сохраняет конфликты для переназначенного worker.
+        self.api.reopen_task(b)
+        queued = self.api.get_task(b)
+        self.assertEqual(queued["status"], "queued")
+        self.assertIn("README.md", queued["conflicts"])
+
+    def test_base_branch_overrides_repo_branch(self):
+        repo_path = self.api.sync_repos("app")[0]["path"]
+        git(repo_path, "checkout", "-b", "feature")
+        (pathlib.Path(repo_path) / "FEAT.md").write_text("feat")
+        git(repo_path, "add", "FEAT.md")
+        git(repo_path, "commit", "-m", "feat")
+        git(repo_path, "checkout", "main")
+        team = self.api.create_team("base-branch", "app")
+        tid = self.api.create_task(team["id"], "From feature", base_branch="feature")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        wt = pathlib.Path(root, "app/app")
+        # Worktree создан от ветки feature, а не от main.
+        self.assertTrue((wt / "FEAT.md").exists())
+
+    def test_reopen_resets_dependents(self):
+        team = self.api.create_team("cascade", "app")
+        parent = self.api.create_task(team["id"], "Parent")["id"]
+        child = self.api.create_task(team["id"], "Child", depends_on=[parent])["id"]
+        task, root, _ = self.api.assign_task(parent, "codex")
+        self.api.accept_task(parent, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        (repo / "x").write_text("x")
+        git(repo, "add", "x")
+        git(repo, "commit", "-m", "x")
+        self.api.complete_task(parent, summary="done")
+        # Потомок стартует после готовности родителя.
+        child_task, _, _ = self.api.assign_task(child, "codex-2")
+        self.api.accept_task(child, child_task["attempt"])
+        self.assertEqual(self.api.get_task(child)["status"], "working")
+        # Возврат родителя в очередь каскадно возвращает потомка в очередь.
+        self.api.reopen_task(parent)
+        self.assertEqual(self.api.get_task(parent)["status"], "queued")
+        self.assertEqual(self.api.get_task(child)["status"], "queued")
+
+    def test_assign_reviewer_and_reset(self):
+        team = self.api.create_team("rev-flow", "app")
+        self.api.update_team(team["id"], require_review=True, reviewer_role="qa")
+        tid = self.api.create_task(team["id"], "Reviewed", role="dev")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        (repo / "y").write_text("y")
+        git(repo, "add", "y")
+        git(repo, "commit", "-m", "y")
+        done = self.api.complete_task(tid, summary="done")
+        self.assertEqual(done["review_status"], "pending")
+        self.api.assign_reviewer(tid, "mb-1", "qa-1")
+        self.assertEqual(self.api.get_task(tid)["reviewer_id"], "mb-1")
+        with self.assertRaisesRegex(ValueError, "already assigned"):
+            self.api.assign_reviewer(tid, "mb-2", "qa-2")
+        self.api.review_task(tid, "approved", "ok", task["attempt"], "qa-1")
+        self.assertEqual(self.api.get_task(tid)["reviewer_id"], "")
+
+    def test_run_budget_seconds_config(self):
+        team = self.api.create_team("run-budget", "app")
+        self.api.update_team(team["id"], run_budget_seconds=3600)
+        self.assertEqual(self.api.get_team(team["id"])["run_budget_seconds"], 3600)
+        with self.assertRaisesRegex(ValueError, "604800"):
+            self.api.update_team(team["id"], run_budget_seconds=999999)
+
+    def test_team_stats(self):
+        team = self.api.create_team("stats", "app")
+        tid = self.api.create_task(team["id"], "Metric", role="dev")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        (repo / "z").write_text("z")
+        git(repo, "add", "z")
+        git(repo, "commit", "-m", "z")
+        self.api.complete_task(tid, summary="done")
+        stats = self.api.team_stats(team["id"])
+        self.assertEqual(stats["statuses"].get("done"), 1)
+        self.assertEqual(stats["roles"].get("dev"), 1)
+
     def test_sequential_integrations_validate_same_worktree(self):
         project = pathlib.Path(make_repo(self.projects, "sequential"))
         (project / "agentport.json").write_text('{"validate":"test -f one"}')

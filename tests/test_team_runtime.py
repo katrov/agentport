@@ -81,8 +81,6 @@ class TeamRuntimeTest(unittest.TestCase):
         brief = (repo.parents[1] / 'TASK.md').read_text()
         self.assertIn('Check contracts', brief)
         self.assertIn('added a', brief)
-        with self.assertRaises(ValueError):
-            store.reopen_task(first)
         self.finish(child, 'c')
         self.scheduler.tick()
         self.assertEqual(store.latest_run(self.team)['status'], 'completed')

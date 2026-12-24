@@ -13,8 +13,7 @@ ACTIVE = ('claimed', 'working')
 ACK_TIMEOUT = 180
 IDLE_WARNING = 1200
 EXIT_GRACE = 15
-RETRY_DELAY = 10
-RELEVANT = {'run', 'done', 'failed', 'conflict', 'cancelled', 'ask', 'message', 'integrated', 'review', 'stalled', 'attention'}
+RELEVANT = {'run', 'done', 'failed', 'conflict', 'cancelled', 'ask', 'message', 'integrated', 'review', 'stalled', 'attention', 'dependent-reset'}
 
 
 class Scheduler:
@@ -101,6 +100,7 @@ class Scheduler:
                         store._transition(
                             tid, 'failed', attempt=attempt,
                             summary=f'Превышен лимит времени задачи: {budget} с',
+                            stop_reason='Превышен лимит времени задачи',
                             expected_status=task['status'],
                         )
                     return
@@ -113,10 +113,19 @@ class Scheduler:
                                   task_id=tid, kind='stalled')
                     self.warned.add(key)
                 return
-        retry = bool(task['member_id'] and attempt == 1 and not owned)
+        retry = bool(task['member_id'] and not owned)
+        if retry:
+            team = store.get_team(task['team_id'])
+            max_attempts = int(team.get('max_attempts') or store.MAX_ATTEMPTS_DEFAULT) if team else store.MAX_ATTEMPTS_DEFAULT
+            retry = attempt < max_attempts
+        if retry:
+            delay = min(store.RETRY_BACKOFF_BASE * attempt, 600)
+        else:
+            delay = 0
         with store._exclusive_launch(tid):
             store._transition(tid, 'failed', attempt=attempt, summary=reason,
-                              retry_at=now + RETRY_DELAY if retry else 0,
+                              retry_at=now + delay if retry else 0,
+                              stop_reason=reason,
                               expected_status=task['status'])
 
     def _attention(self, run, reason):
@@ -124,6 +133,43 @@ class Scheduler:
             if conn.execute("UPDATE team_runs SET status='attention',updated_at=? WHERE id=? AND status='running'",
                             (store._now(), run['id'])).rowcount:
                 store._event(conn, run['team_id'], 'attention', reason[:1000])
+
+    def _expire_run(self, run):
+        """Останавливает запуск по run_budget_seconds, активные задачи помечает failed."""
+        now = store._now()
+        with store._transaction() as conn:
+            conn.execute("UPDATE team_runs SET status='attention',updated_at=? WHERE id=?", (now, run['id']))
+            active = store._rows(conn, "SELECT * FROM tasks WHERE run_id=? AND status IN ('claimed','working')", (run['id'],))
+            for task in active:
+                conn.execute(
+                    "UPDATE tasks SET status='failed', result='Превышен лимит времени запуска', updated_at=? WHERE id=?",
+                    (now, task['id']),
+                )
+                store._event(conn, run['team_id'], 'failed', 'Превышен лимит времени запуска', task['id'])
+            store._event(conn, run['team_id'], 'attention', 'Превышен лимит времени запуска (run_budget_seconds)')
+        self.wake.set()
+
+    def _dispatch_reviewer(self, run, task, team, live):
+        """Назначает свободного участника-ревьюера на завершённую задачу."""
+        reviewer_role = (team.get('reviewer_role') or '').casefold()
+        for member in store.members(team['id']):
+            if member['state'] != 'idle':
+                continue
+            if reviewer_role and member['role'].casefold() != reviewer_role:
+                continue
+            if member['id'] == task['member_id']:
+                continue  # автор не ревьюит сам себя
+            if not self.runtime.available(member):
+                continue
+            try:
+                session = self.runtime.allocate(member['tool'])
+            except RuntimeError:
+                continue
+            store.assign_reviewer(task['id'], member['id'], session)
+            self.runtime.launch_reviewer(task['id'], session, member['tool'], member['model'], team)
+            self.wake.set()
+            return
+        self._attention(run, 'Нет свободного ревьюера для готовой задачи')
 
     def _deliver(self, team, run, live):
         if not (team['lead_session'] or team['lead_tool']):
@@ -163,6 +209,10 @@ class Scheduler:
             if now - run['updated_at'] >= ACK_TIMEOUT:
                 self._attention(run, 'Лид не создал план. Проверьте сессию или добавьте задачи вручную.')
             return
+        run_budget = int(team.get('run_budget_seconds') or 0)
+        if run_budget and run['started_at'] and now - run['started_at'] >= run_budget:
+            self._expire_run(run)
+            return
         for t in tasks:
             if t['status'] == 'failed' and t['retry_at']:
                 if t['retry_at'] <= now:
@@ -171,6 +221,9 @@ class Scheduler:
                     return
             if t['status'] == 'done' and team['require_review'] and t['review_status'] == 'rejected':
                 self._attention(run, f"Review отклонён для задачи {t['id']}")
+                return
+            if t['status'] == 'done' and team['require_review'] and t['review_status'] == 'pending' and not t['reviewer_id']:
+                self._dispatch_reviewer(run, t, team, live)
                 return
             if t['status'] == 'done' and team['auto_integrate'] and t['repos'] != '[]':
                 if team['require_review'] and t['review_status'] != 'approved':

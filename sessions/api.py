@@ -442,7 +442,7 @@ def agent_capabilities():
             "agentport skill",
             "agentport status|start|stop|wait|capture|send|watch",
             "agentport team list|show|create|lead|start|members|member|remove-member|settings|run|pause|resume|events|message",
-            "agentport task list|show|create|assign|accept|progress|ask|done|fail|cancel|reopen|enqueue|review",
+            "agentport task list|show|create|assign|accept|progress|ask|done|fail|cancel|reopen|enqueue|review|prune|attempts",
             "agentport models <tool>",
             "agentport workspace <task>",
             "agentport integration queue",
@@ -911,6 +911,28 @@ def _launch_worker(task, workspace, env):
         raise
 
 
+def _launch_reviewer(task_id, session, tool, model, team):
+    """Запускает сессию ревьюера для готовой задачи, ожидающей review."""
+    task = orchestrator.get_task(task_id)
+    if not task or task["reviewer_session"] != session:
+        raise ValueError("reviewer assignment lost")
+    env = {
+        "AGENTPORT_TEAM_ID": team["id"], "AGENTPORT_TEAM_ROLE": "reviewer",
+        "AGENTPORT_TASK_ID": task_id, "AGENTPORT_REVIEWER_SESSION": session,
+    }
+    start_session(session, project=team["project"], team=team["id"], task=task_id, role="reviewer", env=env, model=model)
+    try:
+        _send_assignment(session, (
+            f"Ты ревьюер задачи {task_id} команды {team['slug']}. Прочитай задачу "
+            f"(`agentport task show {task_id}`), её worktree (`agentport workspace {task_id}`) "
+            "и результат, затем реши: одобрить или отклонить. "
+            f"`agentport task review {task_id} --decision approved|rejected --summary 'обоснование'`."
+        ))
+    except RuntimeError:
+        kill_session(session)
+        raise
+
+
 def allocate_lead_session(tool, preferred, team_id):
     """Свободное имя сессии для лида; чужую сессию не переиспользуем."""
     running = set(running_sessions())
@@ -989,6 +1011,7 @@ def _start_lead(team):
 class TeamRuntime:
     launch = staticmethod(_launch_worker)
     start_lead = staticmethod(_start_lead)
+    launch_reviewer = staticmethod(_launch_reviewer)
 
     @staticmethod
     def snapshot():
@@ -1061,10 +1084,17 @@ class TeamRuntime:
     def publish(event):
         team = event["team_id"]
         emit("orchestration", {"team": team, "id": event["id"], "task": event["task_id"], "action": event["kind"]})
-        if event["kind"] in ("attention", "completed", "ask", "stalled"):
-            text = {"attention": "Команде требуется решение", "completed": "Все задачи запуска выполнены",
-                    "ask": "Исполнитель задал вопрос", "stalled": "Проверьте состояние исполнителя"}[event["kind"]]
-            payload = {"title": "AgentPort", "body": text, "url": "/team.html?team=" + team, "tag": team}
+        texts = {
+            "attention": "Команде требуется решение", "completed": "Все задачи запуска выполнены",
+            "ask": "Исполнитель задал вопрос", "stalled": "Проверьте состояние исполнителя",
+            "conflict": "Слияние дало конфликт", "review": "Задача ожидает review",
+            "failed": "Задача завершилась с ошибкой",
+        }
+        if event["kind"] in texts:
+            url = "/team.html?team=" + team
+            if event["task_id"]:
+                url += "&task=" + event["task_id"]
+            payload = {"title": "AgentPort", "body": texts[event["kind"]], "url": url, "tag": team}
             emit("notify", payload)
             threading.Thread(target=push_custom, args=(payload,), daemon=True).start()
 
@@ -1193,6 +1223,9 @@ class Handler(BaseHTTPRequestHandler):
                 if len(bits) >= 2 and bits[1] == "integration":
                     self._send({"queue": orchestrator.integration_for_team(team_id)})
                     return
+                if len(bits) >= 2 and bits[1] == "stats":
+                    self._send({"stats": orchestrator.team_stats(team_id)})
+                    return
                 team = orchestrator.get_team(team_id)
                 if not team:
                     self._send({"error": "team not found"}, 404)
@@ -1211,13 +1244,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({"tasks": orchestrator.list_tasks(team_id=team, status=status)})
                 return
             if path.startswith("/api/tasks/"):
-                task = orchestrator.get_task(path[len("/api/tasks/"):])
+                rest = path[len("/api/tasks/"):]
+                if rest.endswith("/attempts"):
+                    task = orchestrator.get_task(rest[: -len("/attempts")])
+                    if not task:
+                        self._send({"error": "task not found"}, 404)
+                        return
+                    self._send({"attempts": orchestrator.task_attempts(task["id"])})
+                    return
+                task = orchestrator.get_task(rest)
                 if not task:
                     self._send({"error": "task not found"}, 404)
                     return
                 self._send({
                     "task": task,
                     "worktrees": orchestrator.workspaces_for_task(task["id"]),
+                    "attempts": orchestrator.task_attempts(task["id"]),
                     "events": orchestrator.events(task["team_id"], task["id"]),
                 })
                 return
@@ -1283,7 +1325,8 @@ class Handler(BaseHTTPRequestHandler):
                 team = orchestrator.update_team(
                     parts[3], body.get("slug"), body.get("projects"), body.get("goal"),
                     body.get("max_parallel"), body.get("auto_integrate"), body.get("budget_seconds"),
-                    body.get("require_review"),
+                    body.get("require_review"), body.get("max_attempts"),
+                    body.get("run_budget_seconds"), body.get("reviewer_role"),
                 )
                 self._send({"team": team})
                 return
@@ -1316,6 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("team_id", ""), body.get("title", ""),
                     body.get("brief", ""), body.get("repos"), body.get("write_scopes"),
                     depends_on=body.get("depends_on"), role=body.get("role", ""), priority=body.get("priority", 2),
+                    base_branch=body.get("base_branch", ""),
                 )
                 self._send({"task": task})
                 return
@@ -1378,6 +1422,9 @@ class Handler(BaseHTTPRequestHandler):
                     task = orchestrator.cancel_task(task_id, _stop_worker, body.get("attempt"))
                 else:
                     task = None
+                if action == "prune":
+                    self._send({"task": orchestrator.prune_task(task_id)})
+                    return
                 if task:
                     emit("task", {"id": task_id, "team": task["team_id"], "status": task["status"]})
                     self._send({"task": task})
@@ -1729,5 +1776,6 @@ if __name__ == "__main__":
     PORT = int(os.environ.get("PORT", "8092"))
     server = ThreadingHTTPServer((BIND, PORT), Handler)
     orchestrator.resume_integrations()
+    orchestrator.start_backup()
     scheduler.start()
     server.serve_forever()
