@@ -32,6 +32,11 @@ input[type="checkbox"]{accent-color:var(--accent);flex:none}
 .task-card,.detail-layout .card,#new-form{background:var(--panel-card);margin:0;min-width:0;overflow-wrap:anywhere}
 .task-card{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(155px,auto);align-items:center;gap:16px;text-align:left;border:3px solid var(--line);border-radius:5px;padding:13px 15px;box-shadow:3px 3px 0 var(--panel-dark);font: .82rem/1.5 var(--font-body);color:var(--ink);cursor:pointer;width:100%}
 .task-card:hover{background:var(--panel-alt)}
+.task-card.flash{animation:task-flash 1.6s ease-out}
+@keyframes task-flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:3px 3px 0 var(--panel-dark)}}
+.task-card.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel-card))}
+.lane.drag-over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--well))}
+.task-card.dragging{opacity:.5}
 .task-card__main,.task-card__owner,.task-card__status{display:grid;min-width:0;gap:4px;justify-items:start}
 .task-card__status{justify-items:end}
 .task-card__meta,.small,code,time{font-size:.75rem;color:var(--muted)}

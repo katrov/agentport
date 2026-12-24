@@ -41,11 +41,14 @@
     </div>
     <p class="hint">Разделяйте значения запятыми. Без ограничений доступны все репозитории команды и все файлы в них.</p>
     <div class="fields">
-      <label>Роль исполнителя<input id="f-role" placeholder="Любая роль"></label>
+      <label>Ветка-база (необязательно)<input id="f-base" placeholder="ветка репозитория по умолчанию"></label>
       <label>Приоритет<select id="f-priority">
         <option value="0">P0 · Срочный</option><option value="1">P1 · Высокий</option>
         <option value="2" selected>P2 · Обычный</option><option value="3">P3 · Низкий</option>
       </select></label>
+    </div>
+    <div class="fields">
+      <label>Роль исполнителя<input id="f-role" placeholder="Любая роль" list="roles"></label>
     </div>
     <fieldset><legend>Зависимости</legend><div id="f-deps"></div></fieldset>
     <div class="actions">
@@ -60,6 +63,12 @@
       <div class="actions" role="group" aria-label="Вид задач">
         <button class="btn" id="view-list" aria-pressed="true">Список</button>
         <button class="btn" id="view-board" aria-pressed="false">Канбан</button>
+      </div>
+      <button class="btn" id="select-toggle" aria-pressed="false">Выбрать</button>
+      <div class="actions" role="group" aria-label="Массовые действия" id="bulk-actions" hidden>
+        <button class="btn" id="bulk-reopen">Переоткрыть выбранное</button>
+        <button class="btn btn--danger" id="bulk-prune">Удалить worktree выбранных</button>
+        <span id="bulk-count" class="small"></span>
       </div>
       <button class="btn" id="refresh">Обновить</button>
     </div>
@@ -111,6 +120,14 @@
     </div>
   </section>
 </main>
+<datalist id="roles">
+  <option value="Разработка"></option>
+  <option value="Тестирование"></option>
+  <option value="Ревью"></option>
+  <option value="Инфраструктура"></option>
+  <option value="Документация"></option>
+  <option value="Дизайн"></option>
+</datalist>
 <script src="/ui.js"></script>
 <script src="/tasks.js"></script>
 </body>

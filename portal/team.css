@@ -70,7 +70,7 @@ section>h2 {margin-bottom:12px}
 .task details {color:var(--muted);font-size:.8rem;margin-top:6px}
 .task summary {cursor:pointer;width:fit-content}
 .task summary:hover {color:var(--ink)}
-.pill {display:inline-flex;align-items:center;gap:6px;color:var(--muted);background:var(--well);border:1px solid var(--line-soft);padding:3px 8px;border-radius:20px;line-height:1.4;font-size:.74rem;vertical-align:middle}
+.pill {display:inline-flex;align-items:center;gap:6px;color:var(--muted);background:var(--well);border:1px solid var(--line-soft);padding:3px 8px;border-radius:20px;line-height:1.4;font-size:.74rem;vertical-align:middle;white-space:nowrap}
 .pill::before {background:currentColor}
 .pill:is([data-state="working"],[data-state="running"],[data-state="busy"],[data-state="integrating"]) {color:var(--accent)}
 .pill:is([data-state="done"],[data-state="integrated"],[data-state="completed"],[data-state="idle"]) {color:var(--success)}
@@ -86,6 +86,17 @@ th,td {text-align:left;vertical-align:top;padding:9px;border-bottom:1px solid va
 th {color:var(--muted);font-size:.74rem;font-weight:600}
 code {font: .76rem/1.45 var(--mono);white-space:pre-wrap}
 td code {display:block;max-height:15rem;overflow:auto}
+details.log {font-size:.76rem;min-width:0}
+details.log summary {cursor:pointer;color:var(--muted);list-style:none;width:fit-content}
+details.log summary::-webkit-details-marker {display:none}
+details.log summary::before {content:"＋ ";color:var(--accent)}
+details.log[open] summary::before {content:"− "}
+details.log summary code {display:inline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28ch;vertical-align:bottom}
+details.log pre {margin:8px 0 0;padding:8px;background:var(--well);border:1px solid var(--line-soft);border-radius:3px;font: .76rem/1.45 var(--mono);white-space:pre-wrap;max-height:20rem;overflow:auto}
+details.result {margin:8px 0;font-size:.82rem;min-width:0}
+details.result summary {cursor:pointer;color:var(--accent);font-weight:600;width:fit-content}
+details.result pre {margin:8px 0 0;padding:9px;background:var(--well);border:1px solid var(--line-soft);border-radius:3px;font:.78rem/1.5 var(--mono);white-space:pre-wrap;max-height:16rem;overflow:auto}
+.muted {color:var(--muted)}
 body:has(.overlay:not([hidden])) {overflow:hidden}
 .overlay {position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.68);display:flex;align-items:flex-start;justify-content:center;padding:clamp(16px,8vh,80px) 16px 24px;overflow:auto;overscroll-behavior:contain}
 .modal-box {width:min(630px,100%);overflow-wrap:anywhere;padding:20px;box-shadow:8px 8px 0 rgba(0,0,0,.32)}

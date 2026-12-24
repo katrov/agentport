@@ -38,16 +38,20 @@ GUI-рабочий стол и общий Chromium работают на одн�
 
 - `agentport team list|show|create|lead|start` — команды, смена и запуск лида.
 - `agentport team members <team>` — участники и их состояние. Добавь участника через `agentport team member <team> --name <имя> --tool <tool> [--role <роль>] [--model <модель>] [--instructions <текст>] [--enabled true|false]`. Для правки передай `--id <member>` и только изменяемые поля. Удаление: `agentport team remove-member <team> <member>`.
-- `agentport team settings <team> [--max-parallel 1..16] [--auto-integrate true|false] [--budget-seconds 0..604800] [--require-review true|false]` — лимит одновременных задач, времени одной задачи (0 — без лимита), обязательное ревью перед интеграцией и автоматическая интеграция.
+- `agentport team settings <team> [--max-parallel 1..16] [--auto-integrate true|false] [--budget-seconds 0..604800] [--run-budget-seconds 0..604800] [--require-review true|false] [--reviewer-role <роль>] [--max-attempts 1..8]` — лимит одновременных задач, времени одной задачи и всего запуска (0 — без лимита), обязательное ревью перед интеграцией, роль участника-ревьюера (при `--require-review true` ревьюер назначается автоматически), автоматическая интеграция и число авто-повторов потерянного worker (по умолчанию 2).
 - `agentport team run <team>` — новый автономный запуск с настроенным лидом или по существующим задачам без него. `agentport team pause <team>` и `agentport team resume <team>` — пауза и продолжение текущего запуска. `team start` запускает только лида.
 - `agentport team events <team>` — журнал, новые события сверху. `agentport team message <team> --message "..."` — сообщение лиду.
-- `agentport task list|show|create|assign|accept|progress|ask|done|fail|cancel|reopen|enqueue|review` — задачи.
+- `agentport task list|show|create|assign|accept|progress|ask|done|fail|cancel|reopen|enqueue|review|prune|attempts` — задачи.
+- `task attempts <id>` — история попыток задачи: статус, причина отказа, время, итог.
+- `task prune <id>` — удалить worktree и ветки завершённой задачи (активную не трогает; повторно можно перезапустить через `task reopen`).
 - `task review <task> --decision approved|rejected [--summary "..."]` — подтверждение или отклонение результата перед интеграцией, если у команды включён review gate.
 - `task create --depends-on id1,id2 --role qa --priority 0` — зависимости от существующих задач той же команды, роль исполнителя (без роли — любой), приоритет от 0 (высший) до 3, по умолчанию 2. Пока `blocked_by` не пуст, задача остаётся в очереди без назначения.
 - `task create --repos app/app --scopes 'app/app:src/**,app/app:tests/**'` — области записи. Без них разрешены все выбранные репозитории; при заданных масках остальные пути только для чтения.
+- `task create --base-branch feature` — ветка, от которой создаётся worktree задачи (по умолчанию ветка репозитория из манифеста). Возврат родителя в очередь (`task reopen`) каскадно возвращает зависимые задачи.
 - `agentport models <tool>` — доступные модели инструмента (для `--model`).
 - `agentport workspace <task>` — список worktree задачи.
 - `agentport integration queue` — очередь интеграции.
+- Конфликт интеграции: если `agentport task show <id>` в статусе `conflict`, конфликтующие файлы перечислены в `conflicts`. Верни задачу в очередь (`task reopen <id>`), переназначь исполнителя — в `TASK.md` будет указано смержить интеграционную ветку `agentport/integration/<проект>/<репо>` в ветку задачи, разрешить конфликты и закоммитить.
 
 Пример для существующей команды без автоматического лида (`team` — её ID):
 
@@ -69,7 +73,7 @@ agentport team events "$team"
 - сообщай о ходе работы: `agentport task progress "$AGENTPORT_TASK_ID" --message "..."`; вопрос лиду — `agentport task ask "$AGENTPORT_TASK_ID" --message "..."`. CLI берёт номер попытки из `AGENTPORT_TASK_ATTEMPT`. При отказе из-за устаревшей попытки остановись, не меняй ID и номер попытки;
 - по завершении вызови `agentport task done <id> --summary "..."`,
   при ошибке — `agentport task fail <id> --summary "..."`;
-- до завершения запиши итог в `RESULT.md` в корне task workspace. Отмена сохраняет worktree; для повторного назначения вызови `task reopen`, затем `task assign`.
+- до завершения запиши итог в `RESULT.md` в корне task workspace. Отмена сохраняет worktree; для повторного назначения вызови `task reopen`, затем `task assign`. После интеграции/отмены worktree освобождается через `task prune <id>`.
 
 Если в окружении есть `AGENTPORT_TEAM_ID` и `AGENTPORT_TEAM_ROLE`:
 

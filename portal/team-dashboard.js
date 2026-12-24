@@ -17,6 +17,7 @@
     ready: "Без запуска"
   };
   const esc = value => String(value ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
+  const PRESET_ROLES = ["Разработка", "Тестирование", "Ревью", "Инфраструктура", "Документация", "Дизайн"];
   const toolName = tool => toolLabels[tool] || tool;
   const projects = team => team.projects?.length ? team.projects.join(", ") : team.project;
   const csv = id => $(id).value.split(",").map(item => item.trim()).filter(Boolean);
@@ -24,6 +25,13 @@
   const date = new Intl.DateTimeFormat("ru-RU", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
   const time = stamp => date.format(stamp * 1000);
   const pill = state => `<span class="pill" data-state="${esc(state)}">${esc(statusLabels[state] || state)}</span>`;
+  const logCell = text => {
+    const full = String(text || "").trim();
+    if (!full) return '<span class="muted">—</span>';
+    const lines = full.split("\n");
+    const first = lines[0].trim() || "(пусто)";
+    return `<details class="log"><summary><code>${esc(first)}</code></summary><pre>${esc(full)}</pre></details>`;
+  };
   const taskState = task => task.status === "queued" && task.blocked_by.length ? "blocked" : task.status;
   const button = (action, text, danger = false) => `<button class="btn${danger ? " btn--danger" : ""}" data-action="${action}">${text}</button>`;
   const empty = text => `<div class="empty">${text}</div>`;
@@ -191,6 +199,7 @@
       const body = {
         slug:value("ed-slug"), projects:csv("ed-projects"), goal:value("ed-goal"),
         max_parallel:$("ed-parallel").valueAsNumber, budget_seconds:$("ed-budget").valueAsNumber,
+        run_budget_seconds:$("ed-run-budget").valueAsNumber, reviewer_role:value("ed-reviewer-role"),
         require_review:$("ed-review").checked, auto_integrate:$("ed-auto").checked
       };
       if (!body.slug || !body.projects.length) return editorError("Укажите код команды и хотя бы один проект.");
@@ -201,6 +210,8 @@
     $("ed-goal").value = team.goal;
     $("ed-parallel").value = team.max_parallel;
     $("ed-budget").value = team.budget_seconds || 0;
+    $("ed-run-budget").value = team.run_budget_seconds || 0;
+    $("ed-reviewer-role").value = team.reviewer_role || "";
     $("ed-review").checked = !!team.require_review;
     $("ed-auto").checked = !!team.auto_integrate;
   };
@@ -349,6 +360,7 @@
     $("pause-run").hidden = !["running", "attention"].includes(state);
     $("resume-run").hidden = !["paused", "attention"].includes(state);
         const info = [`Параллельно: до ${team.max_parallel}`, `Лимит задачи: ${team.budget_seconds ? `${team.budget_seconds} с` : "без лимита"}`,
+          `Лимит запуска: ${team.run_budget_seconds ? `${team.run_budget_seconds} с` : "без лимита"}`,
           `Review перед интеграцией: ${team.require_review ? "обязателен" : "не нужен"}`,
           `Автоинтеграция: ${team.auto_integrate ? "вкл." : "выкл."}`];
     if (run) {
@@ -387,7 +399,7 @@
           ${m.state === "busy" ? "" : button("edit", "Изменить") + button("toggle", m.enabled ? "Выключить" : "Включить") + button("remove", "Удалить", true)}
         </div>
       </article>`).join("") || empty("Добавьте постоянных исполнителей для автоматического назначения задач.");
-    const roles = new Set(board.members.map(m => m.role).filter(Boolean));
+    const roles = new Set([...PRESET_ROLES, ...board.members.map(m => m.role).filter(Boolean)]);
     $("roles").replaceChildren(...Array.from(roles, role => new Option(role, role)));
   }
   function taskActions(t) {
@@ -414,7 +426,8 @@
         <div class="hint">${esc(agent || "Исполнитель не назначен")}</div>
         ${taskState(t) === "blocked" ? `<div class="blocked">Ждёт: ${t.blocked_by.map(taskLink).join(", ")}</div>` : ""}
         ${t.progress ? `<p class="activity">${esc(t.progress)}</p>` : ""}
-        ${t.result ? `<p class="activity"><b>Итог:</b> ${esc(t.result)}</p>` : ""}
+        ${t.result ? `<details class="result"><summary>Итог</summary><pre>${esc(t.result)}</pre></details>` : ""}
+        ${t.conflicts ? `<p class="activity"><b>Конфликт интеграции:</b> ${esc(t.conflicts.split("\n").join(", "))}</p>` : ""}
         <details${expanded ? " open" : ""}>
           <summary>Условия · попытка ${t.attempt}</summary>
           ${t.brief ? `<p>${esc(t.brief)}</p>` : ""}
@@ -460,7 +473,7 @@
   function renderQueue(rows) {
     $("integration-table").innerHTML = rows.length ? `<table>
       <thead><tr><th>Задача</th><th>Статус</th><th>Попытка</th><th>Журнал</th></tr></thead>
-      <tbody>${rows.map(q => `<tr><td>${esc(q.task_title)}</td><td>${pill(q.status)}</td><td>${q.attempt}</td><td><code>${esc(q.log)}</code></td></tr>`).join("")}</tbody>
+      <tbody>${rows.map(q => `<tr><td>${esc(q.task_title)}</td><td>${pill(q.status)}</td><td>${q.attempt}</td><td>${logCell(q.log)}</td></tr>`).join("")}</tbody>
       </table>` : empty("Очередь пуста. Готовые задачи можно отправить в интеграцию с доски.");
   }
 

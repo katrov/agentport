@@ -38,12 +38,13 @@ agentport — рабочее место агента и управление с�
       [--role <role>] [--model <model>] [--instructions <text>] [--enabled true|false]
   agentport team remove-member <team> <member>
   agentport team settings <team> [--max-parallel 1..16] [--auto-integrate true|false]
-      [--budget-seconds 0..604800] [--require-review true|false]
+      [--budget-seconds 0..604800] [--run-budget-seconds 0..604800]
+      [--require-review true|false] [--reviewer-role <role>] [--max-attempts 1..8]
   agentport team run|pause|resume <team>    запуск, пауза, продолжение работы
   agentport team message <team> --message <text>  написать лиду
-  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review   задачи
+  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts   задачи
   agentport task create --team <team> --title <title> [--brief <text>] [--repos <csv>]
-      [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3]
+      [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3] [--base-branch <branch>]
   agentport task progress|ask <task> --message <text>  отчёт или вопрос лиду
   Пример: agentport task create --team t1 --title «Проверка» --depends-on a,b --role qa --priority 0
   agentport workspace <task>                worktree задачи
@@ -286,11 +287,19 @@ cmd_team() {
           --require-review)
             [[ ${2:-} == true || ${2:-} == false ]] || cli_error 'team settings: --require-review true|false'
             fields+=(--argjson require_review "$2") ;;
+          --max-attempts)
+            [[ ${2:-} =~ ^[1-8]$ ]] || cli_error 'team settings: --max-attempts 1..8'
+            fields+=(--argjson max_attempts "$2") ;;
+          --run-budget-seconds)
+            [[ ${2:-} =~ ^[0-9]+$ && ${2:-} -le 604800 ]] || cli_error 'team settings: --run-budget-seconds 0..604800'
+            fields+=(--argjson run_budget_seconds "$2") ;;
+          --reviewer-role)
+            fields+=(--arg reviewer_role "${2:?}") ;;
           *) cli_error "team settings: неизвестный аргумент $1" ;;
         esac
         shift 2
       done
-      (( ${#fields[@]} )) || cli_error 'team settings: нужен --max-parallel, --auto-integrate, --budget-seconds или --require-review'
+      (( ${#fields[@]} )) || cli_error 'team settings: нужен хотя бы один параметр настройки'
       json="$("$JQ" -nc "${fields[@]}" '$ARGS.named')"
       teams_post "/api/teams/$id/update" "$json" | "$JQ" '.team'
       ;;
@@ -346,7 +355,7 @@ cmd_task() {
       teams_get "/api/tasks/$id" | "$JQ" '.'
       ;;
     create)
-      local team="" title="" brief="" repos="" scopes="" depends="" role="" priority=2
+      local team="" title="" brief="" repos="" scopes="" depends="" role="" priority=2 base_branch=""
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --team) team="${2:?}"; shift 2 ;;
@@ -354,6 +363,7 @@ cmd_task() {
           --brief) brief="${2:?}"; shift 2 ;;
           --repos) repos="${2:?}"; shift 2 ;;
           --scopes) scopes="${2:?}"; shift 2 ;;
+          --base-branch) base_branch="${2:?}"; shift 2 ;;
           --depends-on)
             depends="${2:-}"
             [[ $depends =~ ^[[:space:]]*[^,[:space:]]+[[:space:]]*(,[[:space:]]*[^,[:space:]]+[[:space:]]*)*$ ]] ||
@@ -371,11 +381,13 @@ cmd_task() {
       local json
       json="$("$JQ" -nc --arg team "$team" --arg title "$title" \
         --arg brief "$brief" --arg repos "$repos" --arg scopes "$scopes" \
-        --arg depends "$depends" --arg role "$role" --argjson priority "$priority" '
+        --arg depends "$depends" --arg role "$role" --argjson priority "$priority" \
+        --arg base_branch "$base_branch" '
           {team_id:$team, title:$title, brief:$brief, role:$role, priority:$priority,
            depends_on:($depends | split(",") | map(gsub("^\\s+|\\s+$"; "")))}
           + (if $repos != "" then {repos: ($repos | split(","))} else {} end)
-          + (if $scopes != "" then {write_scopes: ($scopes | split(","))} else {} end)')"
+          + (if $scopes != "" then {write_scopes: ($scopes | split(","))} else {} end)
+          + (if $base_branch != "" then {base_branch:$base_branch} else {} end)')"
       teams_post "/api/tasks" "$json" | "$JQ" '.task'
       ;;
     assign)
@@ -438,6 +450,16 @@ cmd_task() {
       json="$("$JQ" -nc --arg status "$status" --arg summary "$summary" \
         --argjson attempt "$attempt" '{status:$status, summary:$summary, attempt:$attempt}')"
       teams_post "/api/tasks/$id/complete" "$json" | "$JQ" '.task'
+      ;;
+    prune)
+      local id="${1:?agentport task prune <id>}"
+      teams_post "/api/tasks/$id/prune" '{}' | "$JQ" '.task'
+      ;;
+    attempts)
+      local id="${1:?agentport task attempts <id>}"
+      teams_get "/api/tasks/$id/attempts" | "$JQ" -r '
+        (.attempts // [])[] | [.attempt, .status, .stop_reason, .started_at, .finished_at, .summary] | @tsv' \
+        | { echo "ATTEMPT	STATUS	REASON	STARTED	FINISHED	SUMMARY"; cat; } | column -t -s$'\t'
       ;;
     help|-h|--help) usage ;;
     *) cli_error 'task: см. agentport task --help' ;;

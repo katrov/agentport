@@ -159,7 +159,7 @@ agentport team run "$team"
 agentport team show "$team"
 ```
 
-The scheduler respects task dependencies, roles, priorities, write scopes and the team `max_parallel` limit. Each task gets an isolated worktree; workers must accept the assigned attempt, report progress and finish with a `RESULT.md` summary. Lost workers are retried once with stale attempts rejected. Set a per-task budget with `team settings --budget-seconds`; enable `--require-review true` to require an approval before integration. Pause/resume runs with `team pause` and `team resume`; inspect pending merges with `agentport integration queue`.
+The scheduler respects task dependencies, roles, priorities, write scopes and the team `max_parallel` limit. Each task gets an isolated worktree; workers must accept the assigned attempt, report progress and finish with a `RESULT.md` summary. Lost workers are retried automatically up to the team `max_attempts` limit (default 2) with stale attempts rejected. Set a per-task budget with `team settings --budget-seconds`; enable `--require-review true` to require an approval before integration. Pause/resume runs with `team pause` and `team resume`; inspect pending merges with `agentport integration queue`. Once a task is finished or cancelled, reclaim its worktree and branches with `agentport task prune <id>`; review attempt history with `agentport task attempts <id>`. If merging into the integration branch conflicts, the task moves to `conflict` and the conflicting files are saved in the `conflicts` field: reopen the task (`task reopen`), reassign a worker — `TASK.md` will instruct merging the `agentport/integration/<project>/<repo>` branch into the task branch, resolving conflicts and committing.
 
 ## Portal and pages
 

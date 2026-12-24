@@ -31,6 +31,9 @@
   let selected = null, statusFilter = "", board = false;
   let detailRequest = 0, returnPosition = 0;
   let loaded = false, refreshing = false, pendingRefresh = false, draftStarted = false;
+  let lastSeen = new Map();
+  let selectMode = false;
+  let selectedIds = new Set();
 
   async function api(path, body) {
     const response = await agentportApi(path, body ? {
@@ -66,7 +69,7 @@
   function card(task) {
     const note = task.result || task.progress || task.brief;
     const deps = blocked(task) ? `Ожидает: ${task.blocked_by.length}` : `Зависимости: ${task.depends_on.length}`;
-    return `<button type="button" class="task-card" data-task="${esc(task.id)}">
+    return `<button type="button" class="task-card${task.flash ? " flash" : ""}${selectMode && selectedIds.has(task.id) ? " selected" : ""}" data-task="${esc(task.id)}" draggable="true">
       <span class="task-card__main">${meta(task)}
         <strong class="task-card__title">${esc(task.title)}</strong>
         ${note ? `<span class="task-card__summary">${esc(note.slice(0, 180))}</span>` : ""}
@@ -81,6 +84,12 @@
   function renderResults() {
     if (!loaded || selected) return;
     const team = $("team-filter").value;
+    for (const task of tasks.values()) {
+      if (task.updated_at !== lastSeen.get(task.id)) {
+        task.flash = true;
+        lastSeen.set(task.id, task.updated_at);
+      }
+    }
     const query = $("search").value.trim().toLowerCase();
     const matches = [];
     for (const task of tasks.values()) {
@@ -105,6 +114,9 @@
         ${rows.length ? rows.map(card).join("") : '<div class="empty">Нет задач</div>'}</section>`;
     }).join("") : matches.map(card).join("");
     if (focus) results.querySelector(`[data-task="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+    for (const task of matches) {
+      if (task.flash) setTimeout(() => { task.flash = false; }, 1);
+    }
   }
   for (const [value, label] of Object.entries({ "": "Все", ...statuses, blocked: "Заблокированы" })) {
     const button = document.createElement("button");
@@ -195,7 +207,7 @@
       const { task } = await api("/api/tasks", {
         team_id: $("f-team").value, title: $("f-title").value.trim(), brief: $("f-brief").value.trim(),
         repos: csv("f-repos"), write_scopes: csv("f-scopes"), role: $("f-role").value.trim(),
-        priority: Number($("f-priority").value),
+        priority: Number($("f-priority").value), base_branch: $("f-base").value.trim(),
         depends_on: Array.from($("f-deps").querySelectorAll(":checked"), input => input.value),
       });
       showCreate(false);
@@ -243,6 +255,7 @@
       </div>
       ${section("Ход работы", `<p>${esc(task.progress || "Сообщений пока нет.")}</p>`)}
       ${section("Результат", `<p>${esc(task.result || "Итог не указан.")}</p>` + (commits.length ? facts(commits) : ""))}
+      ${task.conflicts ? section("Конфликт интеграции", `<p>Слейте интеграционную ветку в ветку задачи и разрешите конфликты в:</p><ul>${task.conflicts.split("\n").map(f => `<li><code>${esc(f)}</code></li>`).join("")}</ul>`) : ""}
       ${section("Зависимости", dependencies || "Нет зависимостей.")}
       ${section("Области работы", facts([["Репозитории", JSON.parse(task.repos).join("\n") || "Все"],
         ["Запись", JSON.parse(task.write_scopes).join("\n") || "Все файлы выбранных репозиториев"]]))}
@@ -271,6 +284,7 @@
     }
     $("action-hint").textContent = blocked(task) ? "Сначала завершите зависимости." : ({
       claimed: "Исполнитель запускается.", integrating: "Задача в очереди интеграции.", integrated: "Изменения интегрированы.",
+      conflict: "Слияние дало конфликт. Верните задачу в очередь и переназначьте исполнителя.",
       queued: "Назначьте исполнителя вручную или дождитесь назначения командой.",
     })[task.status] || "";
     $("action-hint").hidden = !$("action-hint").textContent;
@@ -312,9 +326,100 @@
   for (const container of [$("results"), $("detail")]) {
     container.onclick = event => {
       const button = event.target.closest("[data-task]");
-      if (button) openDetail(tasks.get(button.dataset.task) || { id: button.dataset.task });
+      if (!button) return;
+      const task = tasks.get(button.dataset.task) || { id: button.dataset.task };
+      if (selectMode) {
+        const id = task.id;
+        selectedIds.has(id) ? selectedIds.delete(id) : selectedIds.add(id);
+        updateBulk();
+        renderResults();
+        return;
+      }
+      openDetail(task);
     };
   }
+
+  function updateBulk() {
+    $("bulk-count").textContent = selectedIds.size ? `Выбрано: ${selectedIds.size}` : "";
+    $("bulk-actions").hidden = selectMode && selectedIds.size > 0 ? false : true;
+  }
+
+  const DND_STATUS = { "Очередь": "queued", "Готово и интеграция": "done", "Ошибки и отмены": "failed", "В работе": "working" };
+  function dndTargets(laneTitle) {
+    const status = DND_STATUS[laneTitle];
+    if (status === "queued") return ["queued", "blocked"];
+    if (status === "done") return ["done", "integrating", "integrated"];
+    if (status === "failed") return ["failed", "conflict", "cancelled"];
+    return ["claimed", "working"];
+  }
+  $("results").addEventListener("dragstart", event => {
+    const button = event.target.closest("[data-task]");
+    if (!button || !board || selectMode) return;
+    event.dataTransfer.setData("text/plain", button.dataset.task);
+    event.dataTransfer.effectAllowed = "move";
+    button.classList.add("dragging");
+  });
+  $("results").addEventListener("dragend", event => {
+    event.target.closest("[data-task]")?.classList.remove("dragging");
+    $("results").querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+  });
+  $("results").addEventListener("dragover", event => {
+    const lane = event.target.closest(".lane");
+    if (!lane || selectMode) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    lane.classList.add("drag-over");
+  });
+  $("results").addEventListener("dragleave", event => {
+    const lane = event.target.closest(".lane");
+    if (!lane) return;
+    lane.classList.remove("drag-over");
+  });
+  $("results").addEventListener("drop", async event => {
+    const lane = event.target.closest(".lane");
+    if (!lane || selectMode) return;
+    event.preventDefault();
+    lane.classList.remove("drag-over");
+    const id = event.dataTransfer.getData("text/plain");
+    const task = tasks.get(id);
+    if (!task) return;
+    const title = lane.querySelector(".section-head").childNodes[0].textContent.trim();
+    const targetStatus = DND_STATUS[title];
+    const current = blocked(task) ? "queued" : task.status;
+    if (!targetStatus || dndTargets(title).includes(current)) return;
+    try {
+      if (targetStatus === "queued" && ["done", "failed", "conflict", "cancelled"].includes(current)) {
+        await api(`${taskUrl(id)}/reopen`, { attempt: task.attempt });
+      } else if (targetStatus === "failed") {
+        await api(`${taskUrl(id)}/complete`, { status: "failed", summary: "Отмечена ошибкой с доски", attempt: task.attempt });
+      } else if (targetStatus === "done") {
+        await api(`${taskUrl(id)}/complete`, { status: "done", summary: "", attempt: task.attempt });
+      }
+    } catch (error) { showError(error); }
+    refresh(false);
+  });
+  $("select-toggle").onclick = () => {
+    selectMode = !selectMode;
+    if (!selectMode) selectedIds.clear();
+    $("select-toggle").setAttribute("aria-pressed", String(selectMode));
+    updateBulk();
+    renderResults();
+  };
+  $("bulk-reopen").onclick = async () => {
+    for (const id of selectedIds) {
+      try { await api(`${taskUrl(id)}/reopen`, { attempt: tasks.get(id)?.attempt }); }
+      catch (error) { showError(error); break; }
+    }
+    selectedIds.clear(); updateBulk(); refresh(false);
+  };
+  $("bulk-prune").onclick = async () => {
+    if (!await agentportConfirm("Удалить worktree и ветки выбранных завершённых задач?", { danger: true, confirmLabel: "Удалить" })) return;
+    for (const id of selectedIds) {
+      try { await api(`${taskUrl(id)}/prune`, {}); }
+      catch (error) { showError(error); break; }
+    }
+    selectedIds.clear(); updateBulk(); refresh(false);
+  };
 
   async function loadTools(task) {
     modelRequest++;

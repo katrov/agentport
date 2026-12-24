@@ -128,7 +128,9 @@
       <label>Цель команды<textarea id="ed-goal" rows="3"></textarea></label>
       <label>Параллельных задач (1–16)<input id="ed-parallel" type="number" min="1" max="16" required></label>
       <label>Лимит задачи, секунд (0 — без лимита)<input id="ed-budget" type="number" min="0" max="604800" required></label>
+      <label>Лимит запуска, секунд (0 — без лимита)<input id="ed-run-budget" type="number" min="0" max="604800" required></label>
       <label class="check"><input type="checkbox" id="ed-review">Требовать review перед интеграцией</label>
+      <label>Роль ревьюера<input id="ed-reviewer-role" list="roles" maxlength="80" placeholder="Любая свободная"></label>
       <label class="check"><input type="checkbox" id="ed-auto">Автоматически отправлять готовые задачи в интеграцию</label>
       <div class="actions"><button type="button" class="btn" data-close id="ed-cancel">Отмена</button><button class="btn btn--accent" id="ed-submit">Сохранить</button></div>
     </form>
