@@ -447,7 +447,7 @@ services:
       - net_front
   browser:
     profiles: ["gui"]
-    image: lscr.io/linuxserver/chromium:latest@sha256:0f71604e7104b8395c344dddbc7b2720f0e0a5f497a737f6f16e75cf55c3e913
+    image: lscr.io/linuxserver/chromium:latest@sha256:0f5eaa917f8fbe5cfbf828f7e3951668babf4d9995aa851020d9cbeda31e8bfb
     security_opt:
       - no-new-privileges:true
     network_mode: "service:agent-net"
