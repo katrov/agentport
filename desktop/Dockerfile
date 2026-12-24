@@ -1,6 +1,6 @@
 # Верхний слой LinuxServer webtop нужен только как источник XFCE-конфигов
 # и обёрток exo-open/thunar/wrapped-chromium; в финальный образ он не входит.
-FROM lscr.io/linuxserver/webtop:debian-xfce@sha256:7ee558c8882ad347a1ad35ed7bff0a1e16713fc1d385916933ecf82bb91410a0 AS webtop
+FROM lscr.io/linuxserver/webtop:debian-xfce@sha256:d4b36ba29240d24191821d9a45adb44dbed7a6130df3c7a599b38c729adb07a5 AS webtop
 
 # Финальный образ — голый Selkies + минимальный XFCE, без полного набора
 # приложений webtop (atril, mousepad, ristretto, xarchiver, pavucontrol и т.д.).
