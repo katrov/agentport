@@ -4,11 +4,11 @@
 
 ```sh
 pre-commit install
-make test                    # unittest (sessions/git/power/projects + portal JS)
-python3 -m unittest tests.test_portal_js -v
+make test                    # all unittest modules, including orchestration
+python3 -m unittest tests.test_portal_js tests.test_orchestrator tests.test_team_runtime -v
 ```
 
-- Python: ruff (`E,F,W,I,UP,B`), `tests/` (sessions/git/power/projects).
+- Python: ruff (`E,F,W,I,UP,B`), mypy and `tests/` (including team orchestration).
 - Shell: shellcheck and `bash -n`; shared helpers live in `scripts/lib/platform.sh`.
 - Portal: no inline JS/CSS in `portal/index.css` / `portal/index.js`;
   page scripts live in separate `.js` files.

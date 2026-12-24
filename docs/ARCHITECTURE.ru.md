@@ -24,24 +24,31 @@
    браузеру. Браузер и CDP-мост входят в сеть пода, но имеют отдельные
    файловые системы; CDP агентам доступен на `127.0.0.1:9222`.
 5. **Портал** — `/` workspace (sidebar + панели), `/controls.html`, `/projects.html`,
-   `/env.html`, `/status.html`, `/2fa.html`, `/clipboard.html`, `/git.html`,
-   `/sessions.html`, `/logs.html`, `/diagnostics.html`, `/backups.html`,
-   `/services.html`, `/notifications.html`, `/network.html`, `/docker.html`,
-   `/update.html`, `/interface.html`, `/ops.html`; общий `app.css`, `theme.js`,
-   `i18n.js`/`i18n-en.js`, `ui.js` (включая кастомные select'ы). Живые
-   обновления — SSE (`/api/power/events`, `/api/sessions/events`), обслуживание
-   идёт через `power` API (`/api/power/*`), сессии и Web Push — через `shell`
-   API (`/api/sessions/*`, `/api/push/*`). Общие проверки Origin/CSRF и запись
+   `/team.html`, `/tasks.html`, `/env.html`, `/status.html`, `/2fa.html`,
+   `/clipboard.html`, `/git.html`, `/sessions.html`, `/logs.html`,
+   `/diagnostics.html`, `/backups.html`, `/services.html`, `/notifications.html`,
+   `/network.html`, `/docker.html`, `/update.html`, `/interface.html`, `/ops.html`;
+   общий `app.css`, `theme.js`, `i18n.js`/`i18n-en.js`, `ui.js` (включая
+   кастомные select'ы). Живые обновления — SSE (`/api/power/events`,
+   `/api/sessions/events`), обслуживание идёт через `power` API
+   (`/api/power/*`), сессии и Web Push — через `shell` API
+   (`/api/sessions/*`, `/api/push/*`). Общие проверки Origin/CSRF и запись
    аудита вынесены в `shared/agentport_http.py`.
    `shell` API также отдаёт `/api/agent/*` (`open`, `notify`, `ui`,
    `capabilities`); агенты пользуются CLI `agentport` и автоматически
    установленным skill `agentport`, чтобы открыть общий браузер, уведомить
-   пользователя и управлять панелями/страницами проектов.
-6. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
+   пользователя и управлять панелями/страницами проектов. Страницы команды и
+   задач используют API orchestration (`/api/teams`, `/api/tasks`,
+   `/api/integration/queue`).
+6. **Оркестрация** — `sessions/orchestrator.py` хранит команды, задачи,
+   зависимости, изолированные worktree и очередь интеграции в SQLite;
+   `sessions/team_runtime.py` назначает worker'ов, повторяет потерянные попытки
+   и публикует события запуска.
+7. **Агенты** — CLI в shell, GUI (desktop/XFCE), отдельный браузер (Selkies +
    CDP), DSH, Hermes, VS Code.
-7. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`
+8. **Проекты** — `/workspace/projects/<slug>`, API `projects/api.py`
    (порт 8095, `/api/projects`), страница `/projects.html`.
-8. **Данные** — workspace (файлы), agenthome (SSH, сессии, tmux-resurrect,
+9. **Данные** — workspace (файлы), agenthome (SSH, сессии, tmux-resurrect,
    конфиги CLI/DSH/Hermes), codehome (настройки VS Code).
 
 ## Кроссплатформенность

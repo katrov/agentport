@@ -147,6 +147,20 @@ these files, so basic rules do not need to be duplicated in every project.
   protection), and the slug can be derived from the folder/archive name;
 - folders already in `/workspace/projects` appear automatically.
 
+## Teams and orchestration
+
+Teams coordinate parallel agent work through isolated task worktrees and a shared integration queue. The team dashboard is available at `/team.html`; the cross-team task board is `/tasks.html`.
+
+```sh
+team=$(agentport team create --slug release --projects app --goal 'Prepare the release' | jq -r .id)
+agentport team member "$team" --name Dev --tool codex --role dev
+agentport task create --team "$team" --title 'Implement API' --role dev --priority 1 --scopes 'app/app:src/**'
+agentport team run "$team"
+agentport team show "$team"
+```
+
+The scheduler respects task dependencies, roles, priorities, write scopes and the team `max_parallel` limit. Each task gets an isolated worktree; workers must accept the assigned attempt, report progress and finish with a `RESULT.md` summary. Lost workers are retried once with stale attempts rejected. Set a per-task budget with `team settings --budget-seconds`; enable `--require-review true` to require an approval before integration. Pause/resume runs with `team pause` and `team resume`; inspect pending merges with `agentport integration queue`.
+
 ## Portal and pages
 
 - **Workspace** is the only mode: a sidebar on the left with all agents and applications,
@@ -1481,13 +1495,13 @@ install.sh             host + resources + configuration + install
 update.sh              update with session protection
 vpn.sh                 enable/disable VPN mode (after connecting VPN)
 backup.sh / restore.sh backup and restore
-portal/                portal (PWA), workspace, projects.html, env/2fa/status
+portal/                portal (PWA), workspace, projects.html, team.html, tasks.html, env/2fa/status
 authelia/              login config and assets
 auth-proxy/            nginx injecting the pixel theme into Authelia
 browser-cdp/           CDP nginx bridge (:9223 → loopback Chrome 9222 in the pod)
 cli-proxy/             nginx in front of ttyd: disables the browser context menu
 desktop/               webtop + Chromium + xdg-open/launcher
-sessions/              tmux status/control API (+ session projects)
+sessions/              tmux/session API, team scheduler, task worktrees and integration
 projects/              projects API: list/create/clone/delete
 git/                   SSH keys and gh/glab auth API + git-auth-helper
 power/                 container management/auto-sleep/env (+ its own Dockerfile)

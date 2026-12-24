@@ -1357,12 +1357,3 @@ def integration_for_team(team_id):
         )
     finally:
         conn.close()
-
-
-def repo_worktree(repo_id):
-    conn = db()
-    try:
-        repo = _one(conn, "SELECT * FROM repos WHERE id=?", (repo_id,))
-    finally:
-        conn.close()
-    return repo

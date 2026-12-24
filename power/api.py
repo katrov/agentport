@@ -513,21 +513,6 @@ def env_batch(payload):
                   "reason": "saved", "audit": audit}
 
 
-def _dechunk(data):
-    out = b""
-    while True:
-        line, _, rest = data.partition(b"\r\n")
-        try:
-            size = int(line.split(b";")[0], 16)
-        except ValueError:
-            break
-        if size == 0:
-            break
-        out += rest[:size]
-        data = rest[size + 2:]
-    return out
-
-
 def docker_request(method, path, data=None):
     """HTTP-клиент к docker-socket-proxy (allowlist), без raw-socket."""
     body = None

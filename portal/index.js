@@ -592,7 +592,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     (hermesEnabled || a[0] !== "hermes"));
 
   // ---------- workspace ----------
-  const WS_VIEW_KEY = "agentport:view";
   const WS_COLLAPSE_KEY = "agentport:ws-collapse";
   const WS_LAST_KEY = "agentport:ws-last";
   const WS_LAYOUT_KEY = "agentport:ws-layout";
@@ -2056,12 +2055,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsHiddenTools = new Set();
     }
   }
-  function saveHiddenTools() {
-    try {
-      localStorage.setItem(WS_HIDDEN_KEY, JSON.stringify([...wsHiddenTools]));
-    } catch (e) { /* ignore */ }
-  }
-
   function loadOrder() {
     try {
       const saved = JSON.parse(localStorage.getItem(WS_ORDER_KEY) || "null");

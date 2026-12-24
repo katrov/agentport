@@ -24,7 +24,7 @@ Layers (bottom to top):
    The browser and CDP bridge are on the pod network but have separate file systems;
    agents reach CDP at `127.0.0.1:9222`.
 5. **Portal** — `/` workspace (sidebar and panels), `/controls.html`,
-   `/projects.html`, `/env.html`, `/status.html`, `/2fa.html`, `/clipboard.html`,
+   `/projects.html`, `/team.html`, `/tasks.html`, `/env.html`, `/status.html`, `/2fa.html`, `/clipboard.html`,
    `/git.html`, `/sessions.html`, `/logs.html`, `/diagnostics.html`,
    `/backups.html`, `/services.html`, `/notifications.html`, `/network.html`,
    `/docker.html`, `/update.html`, `/interface.html`, `/ops.html`; shared `app.css`,
@@ -34,14 +34,12 @@ Layers (bottom to top):
    API (`/api/sessions/*`, `/api/push/*`). Shared Origin/CSRF checks and audit writing
    live in `shared/agentport_http.py`.
    The `shell` API also exposes `/api/agent/*` (`open`, `notify`, `ui`,
-   `capabilities`); agents use the `agentport` CLI and the auto-installed
-   `agentport` skill to open the shared browser, notify the user and drive
-   workspace panels/project pages.
-6. **Agents** — CLI in shell, GUI (desktop/XFCE), a separate browser (Selkies + CDP),
-   DSH, Hermes and VS Code.
-7. **Projects** — `/workspace/projects/<slug>`, API `projects/api.py`
+   `capabilities`); agents use the `agentport` CLI and the auto-installed `agentport` skill to open the shared browser, notify the user and drive workspace panels/project pages. Team/task pages (`/team.html`, `/tasks.html`) consume the orchestration API (`/api/teams`, `/api/tasks`, `/api/integration/queue`).
+6. **Orchestration** — `sessions/orchestrator.py` stores teams, tasks, dependencies, isolated worktrees and the integration queue in SQLite; `sessions/team_runtime.py` schedules workers, retries lost attempts and publishes run events.
+7. **Agents** — CLI in shell, GUI (desktop/XFCE), a separate browser (Selkies + CDP), DSH, Hermes and VS Code.
+8. **Projects** — `/workspace/projects/<slug>`, API `projects/api.py`
    (port 8095, `/api/projects`), page `/projects.html`.
-8. **Data** — workspace (files), agenthome (SSH, sessions, tmux-resurrect,
+9. **Data** — workspace (files), agenthome (SSH, sessions, tmux-resurrect,
    CLI/DSH/Hermes configs) and codehome (VS Code settings).
 
 ## Cross-platform

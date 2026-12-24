@@ -185,6 +185,20 @@ VS Code и GUI, поэтому базовые правила не нужно д�
   (с защитой от path traversal), slug можно взять из имени папки/архива;
 - папки, уже лежащие в `/workspace/projects`, появляются автоматически.
 
+## Команды и оркестрация
+
+Команды координируют параллельную работу агентов через изолированные worktree задач и общую очередь интеграции. Доска команды доступна на `/team.html`, общая доска задач — на `/tasks.html`.
+
+```sh
+team=$(agentport team create --slug release --projects app --goal 'Подготовить релиз' | jq -r .id)
+agentport team member "$team" --name Dev --tool codex --role dev
+agentport task create --team "$team" --title 'Реализовать API' --role dev --priority 1 --scopes 'app/app:src/**'
+agentport team run "$team"
+agentport team show "$team"
+```
+
+Планировщик учитывает зависимости, роли, приоритеты, области записи и лимит `max_parallel` команды. Каждая задача получает изолированный worktree; worker должен принять назначенную попытку, сообщать прогресс и завершить работу с итогом в `RESULT.md`. Потерянный worker повторяется один раз, устаревшие попытки отклоняются. Лимит времени задаётся через `team settings --budget-seconds`; `--require-review true` требует подтверждения перед интеграцией. Запуск можно поставить на паузу и продолжить командами `team pause` и `team resume`; ожидающие слияния показываются через `agentport integration queue`.
+
 ## Портал и страницы
 
 - **Workspace** — единственный режим: слева сайдбар со всеми агентами и приложениями,
@@ -1512,13 +1526,13 @@ install.sh             хост + ресурсы + конфигурация + у
 update.sh              обновление с защитой сессий
 vpn.sh                 применить/снять VPN-режим (после подключения VPN)
 backup.sh / restore.sh бэкап и восстановление
-portal/                портал (PWA), workspace, projects.html, env/2fa/status
+portal/                портал (PWA), workspace, projects.html, team.html, tasks.html, env/2fa/status
 authelia/              конфиг и ассеты входа
 auth-proxy/            nginx, вставляющий пиксельную тему в Authelia
 browser-cdp/           nginx-мост CDP (:9223 → loopback Chrome 9222 в поде)
 cli-proxy/             nginx перед ttyd: отключает системное контекстное меню браузера
 desktop/               webtop + Chromium + xdg-open/launcher
-sessions/              API статуса и управления tmux (+ проекты сессий)
+sessions/              API tmux/сессий, планировщик команд, worktree задач и интеграция
 projects/              API проектов: список/создание/клон/удаление
 git/                   API SSH-ключей и авторизации gh/glab + git-auth-helper
 power/                 управление контейнерами/автосон/env (+ свой Dockerfile)
