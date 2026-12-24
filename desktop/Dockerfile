@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Верхний слой LinuxServer webtop нужен только как источник XFCE-конфигов
 # и обёрток exo-open/thunar/wrapped-chromium; в финальный образ он не входит.
 FROM lscr.io/linuxserver/webtop:debian-xfce@sha256:7ee558c8882ad347a1ad35ed7bff0a1e16713fc1d385916933ecf82bb91410a0 AS webtop
