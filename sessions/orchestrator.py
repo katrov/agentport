@@ -1126,7 +1126,7 @@ def _scope_overlap(a, b):
         return False
     ga, gb = (glob_a or "*"), (glob_b or "*")
     # Для двух масок пересечение по фиксированному префиксу оцениваем консервативно.
-    pa, pb = re.split(r"[*?\[]", ga, 1)[0], re.split(r"[*?\[]", gb, 1)[0]
+    pa, pb = re.split(r"[*?\[]", ga, maxsplit=1)[0], re.split(r"[*?\[]", gb, maxsplit=1)[0]
     if pa == ga or pb == gb:
         return fnmatch.fnmatchcase(ga, gb) or fnmatch.fnmatchcase(gb, ga)
     return pa.startswith(pb) or pb.startswith(pa)
