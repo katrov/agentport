@@ -59,7 +59,15 @@ jobs:
 
       - name: Python tests
         run: |
-          python3 -m coverage run --source=power,sessions,git,projects,shared -m unittest discover -s tests -v
+          set +e
+          python3 -m coverage run --source=power,sessions,git,projects,shared -m unittest discover -s tests -v 2>&1 | tee /tmp/python-tests.log
+          test_rc=${PIPESTATUS[0]}
+          if [ "$test_rc" -ne 0 ]; then
+            while IFS= read -r failure; do
+              [ -z "$failure" ] || echo "::error::$failure"
+            done < <(grep -E '^(FAIL|ERROR): ' /tmp/python-tests.log || true)
+            exit "$test_rc"
+          fi
           python3 -m coverage report --fail-under=44
 
       - name: Portal JS syntax
