@@ -1712,11 +1712,18 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   async function wsKillSession(session) {
     if (!(await agentportConfirm("Завершить " + session + "?", {danger: true}))) return;
+    let killed = false;
     try {
       const res = await agentportApi("/api/sessions/kill?name=" + encodeURIComponent(session), {method: "POST", headers: {"X-Agentport": "1"}});
-      if (res.ok) wsToast("Сессия " + session + " завершена");
+      killed = !!res.ok;
+      if (killed) wsToast("Сессия " + session + " завершена");
     } catch (e) {
       /* снекбар уже показан */
+    }
+    if (killed) {
+      // Если эта сессия открыта в основной области, закрываем её панель
+      // так же, как крестиком в заголовке панели.
+      wsCloseSessionPanes(session);
     }
     refreshSessions();
   }
@@ -1766,6 +1773,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     updateActiveChrome();
     wsSavePanes();
     wsToast("Панель закрыта");
+  }
+
+  function wsCloseSessionPanes(session) {
+    for (let i = wsLayout - 1; i >= 0; i--) {
+      const slot = wsPanes[i];
+      if (slot && slot.session === session) wsClosePane(i);
+    }
   }
 
   function renderInstances() {
