@@ -4,7 +4,7 @@ FROM lscr.io/linuxserver/webtop:debian-xfce@sha256:7ee558c8882ad347a1ad35ed7bff0
 
 # Финальный образ — голый Selkies + минимальный XFCE, без полного набора
 # приложений webtop (atril, mousepad, ristretto, xarchiver, pavucontrol и т.д.).
-FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie@sha256:eb20152fcf002a3dcbe1af86277b42af9c03d6fad31d03666dac63ec793b4103
+FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie@sha256:6a79ef677c8d6e16fd6513bff6eb7d6069075171c4cf5bac22b76b7b907746b3
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TITLE="Agentport Desktop" \
