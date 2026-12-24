@@ -27,6 +27,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         type(self).requests.append(("GET", self.path, b"", {}))
         if self.path == "/api/sessions/":
             self._json({"sessions": [], "statuses": {}, "activity": {}})
+        elif self.path == "/api/teams/t":
+            self._json({"members": [{"id": "m", "name": "Анна", "tool": "codex", "role": "qa",
+                                    "model": "small", "instructions": "Проверить", "enabled": 0,
+                                    "state": "disabled"}]})
         elif self.path == "/api/agent/capabilities":
             self._json({"ok": True, "commands": ["agentport open <url>"]})
         else:
@@ -35,6 +39,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         type(self).requests.append(("POST", self.path, raw, dict(self.headers)))
+        if self.path == "/api/tasks/a/progress" and json.loads(raw).get("attempt") != 3:
+            self._json({"error": "устаревшая попытка"}, 409)
+            return
         self._json({"ok": True, "sse_clients": 1, "push": {"vapid": False},
                     "url": "https://example.com", "via": "open-url"})
 
@@ -67,8 +74,13 @@ class AgentCliTest(unittest.TestCase):
         if not shutil.which("jq") or not shutil.which("curl"):
             self.skipTest("jq/curl not installed")
 
-    def run_cli(self, *args, input_text=None):
+    def run_cli(self, *args, input_text=None, worker=None, expected=0):
         env = os.environ.copy()
+        for key in ("AGENTPORT_TASK_ID", "AGENTPORT_TASK_ATTEMPT", "AGENTPORT_TEAM_ROLE"):
+            env.pop(key, None)
+        if worker:
+            env.update(AGENTPORT_TEAM_ROLE="worker", AGENTPORT_TASK_ID=worker[0],
+                       AGENTPORT_TASK_ATTEMPT=worker[1])
         env["AGENTPORT_API"] = self.base + "/api/sessions"
         env["AGENTPORT_SESSION"] = "test-agent"
         env.pop("AGENTPORT_AGENT_API", None)
@@ -81,7 +93,7 @@ class AgentCliTest(unittest.TestCase):
             [str(ROOT / "bin" / "agentport"), *args],
             env=env, input=input_text, capture_output=True, text=True, timeout=30,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, expected, result.stderr)
         return result
 
     def request(self, method, path):
@@ -89,6 +101,69 @@ class AgentCliTest(unittest.TestCase):
             if req_method == method and req_path == path:
                 return body, headers
         self.fail(f"request {method} {path} not found")
+
+    def test_edit_disabled_member_preserves_other_fields(self):
+        self.run_cli("team", "member", "t", "--id", "m", "--instructions", "")
+        body, _ = self.request("POST", "/api/teams/t/member")
+        self.assertEqual(json.loads(body), {
+            "id": "m", "name": "Анна", "tool": "codex", "model": "small", "role": "qa",
+            "instructions": "", "enabled": False,
+        })
+
+    def test_disable_integration_without_changing_parallelism(self):
+        self.run_cli("team", "settings", "t", "--auto-integrate", "false")
+        body, _ = self.request("POST", "/api/teams/t/update")
+        self.assertEqual(json.loads(body), {"auto_integrate": False})
+
+    def test_task_budget_setting(self):
+        self.run_cli("team", "settings", "t", "--budget-seconds", "900")
+        body, _ = self.request("POST", "/api/teams/t/update")
+        self.assertEqual(json.loads(body), {"budget_seconds": 900})
+
+    def test_review_cli(self):
+        self.run_cli("team", "settings", "t", "--require-review", "true")
+        body, _ = self.request("POST", "/api/teams/t/update")
+        self.assertEqual(json.loads(body), {"require_review": True})
+        _Handler.requests = []
+        self.run_cli("task", "review", "a", "--decision", "approved", "--summary", "Looks good")
+        body, _ = self.request("POST", "/api/tasks/a/review")
+        self.assertEqual(json.loads(body), {"decision": "approved", "summary": "Looks good"})
+
+    def test_dependencies_and_highest_priority(self):
+        self.run_cli("task", "create", "--team", "t", "--title", "Review", "--role", "qa",
+                     "--depends-on", "a, b ", "--priority", "0", "--scopes", "app/app:tests/**")
+        body, _ = self.request("POST", "/api/tasks")
+        payload = json.loads(body)
+        self.assertEqual(payload["depends_on"], ["a", "b"])
+        self.assertEqual(payload["priority"], 0)
+        self.assertEqual(payload["role"], "qa")
+        self.assertEqual(payload["write_scopes"], ["app/app:tests/**"])
+
+    def test_invalid_options_do_not_mutate_board(self):
+        create = ("task", "create", "--team", "t", "--title", "Review")
+        for args in ((*create, "--depends-on", "a, ,b"), (*create, "--priority", "4"),
+                     ("team", "settings", "t", "--max-parallel", "17"),
+                     ("team", "settings", "t", "--auto-integrate", "maybe"),
+                     ("task", "ask", "a", "--message", "  ")):
+            with self.subTest(args=args):
+                self.run_cli(*args, expected=2)
+        self.assertEqual(_Handler.requests, [])
+
+    def test_stale_progress_is_not_retried_as_current_worker(self):
+        result = self.run_cli("task", "progress", "a", "--message", "Проверено",
+                              worker=("a", "2"), expected=1)
+        self.assertIn("устаревшая попытка", result.stderr)
+        self.assertEqual(len(_Handler.requests), 1)
+        body, _ = self.request("POST", "/api/tasks/a/progress")
+        self.assertEqual(json.loads(body), {"message": "Проверено", "attempt": 2})
+
+    def test_worker_cannot_update_another_task_or_drop_attempt(self):
+        self.run_cli("task", "done", "b", worker=("a", "3"), expected=2)
+        self.run_cli("task", "ask", "a", "--message", "Путь?", worker=("a", ""), expected=2)
+        self.assertEqual(_Handler.requests, [])
+        self.run_cli("task", "ask", "a", "--message", "Путь?", worker=("a", "3"))
+        body, _ = self.request("POST", "/api/tasks/a/ask")
+        self.assertEqual(json.loads(body), {"message": "Путь?", "attempt": 3})
 
     def test_open(self):
         result = self.run_cli("open", "https://example.com")

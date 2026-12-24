@@ -4,6 +4,7 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -71,6 +72,11 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(task["repos"], '["app/app"]')
 
         task, workspace, env = self.api.assign_task(task["id"], "claude-9", "claude", "opus")
+        self.assertEqual(task["status"], "claimed")
+        self.assertEqual(env["AGENTPORT_TEAM_ROLE"], "worker")
+        with self.assertRaises(ValueError):
+            self.api.complete_task(task["id"])
+        task = self.api.accept_task(task["id"], int(env["AGENTPORT_TASK_ATTEMPT"]))
         self.assertEqual(task["status"], "working")
         self.assertEqual(task["tool"], "claude")
         self.assertEqual(task["model"], "opus")
@@ -111,11 +117,12 @@ class OrchestratorTest(unittest.TestCase):
         make_repo(self.projects, "web")
         team = self.api.create_team("old", "app", goal="old goal")
         updated = self.api.update_team(
-            team["id"], slug="new", projects=["app", "web"], goal="new goal",
+            team["id"], slug="new", projects=["app", "web"], goal="new goal", budget_seconds=60,
         )
         self.assertEqual(updated["slug"], "new")
         self.assertEqual(updated["projects"], ["app", "web"])
         self.assertEqual(updated["goal"], "new goal")
+        self.assertEqual(updated["budget_seconds"], 60)
 
     def test_scope_conflict_blocks_assign(self):
         team = self.api.create_team("conflict", "app")
@@ -134,20 +141,128 @@ class OrchestratorTest(unittest.TestCase):
             fh.write("feature\n")
         git(repo_dir, "add", ".")
         git(repo_dir, "commit", "-m", "feature")
+        self.api.accept_task(task["id"], task["attempt"])
         self.api.complete_task(task["id"], summary="feature")
-        conn = self.api.db()
-        conn.execute(
-            "INSERT INTO integration_queue (task_id, status, updated_at) VALUES (?,?,?)",
-            (task["id"], "queued", 0),
-        )
-        conn.execute("UPDATE tasks SET status='integrating' WHERE id=?", (task["id"],))
-        conn.commit()
-        conn.close()
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(task["id"])
         self.api._run_integration(task["id"])
         final = self.api.get_task(task["id"])
         self.assertEqual(final["status"], "integrated")
         it_dir = os.path.join(self.work, "app", self.api.INTEGRATION_DIR, "app")
         self.assertTrue(os.path.isfile(os.path.join(it_dir, "FEATURE.md")))
+        self.assertEqual(self.api.integration_queue()[0]["attempt"], 1)
+        self.api._run_integration(task["id"])
+        self.assertEqual(self.api.integration_queue()[0]["attempt"], 1)
+
+    def test_enabling_review_gate_marks_done_tasks_pending(self):
+        team = self.api.create_team("review-existing", "app")
+        tid = self.api.create_task(team["id"], "Existing")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        (repo / "existing").write_text("ok")
+        git(repo, "add", "existing")
+        git(repo, "commit", "-m", "existing")
+        self.api.complete_task(tid, attempt=task["attempt"])
+        self.assertEqual(self.api.get_task(tid)["review_status"], "approved")
+        self.api.update_team(team["id"], require_review=True)
+        self.assertEqual(self.api.get_task(tid)["review_status"], "pending")
+
+    def test_required_review_blocks_integration_until_approval(self):
+        team = self.api.create_team("review", "app")
+        self.api.update_team(team["id"], require_review=True)
+        tid = self.api.create_task(team["id"], "Reviewed change")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        (repo / "reviewed").write_text("ok")
+        git(repo, "add", "reviewed")
+        git(repo, "commit", "-m", "reviewed")
+        done = self.api.complete_task(tid, attempt=task["attempt"])
+        self.assertEqual(done["review_status"], "pending")
+        with self.assertRaisesRegex(ValueError, "review approval"):
+            self.api.enqueue(tid, task["attempt"])
+        rejected = self.api.review_task(tid, "rejected", "needs changes", task["attempt"], "reviewer")
+        self.assertEqual(rejected["review_status"], "rejected")
+        with self.assertRaisesRegex(ValueError, "review approval"):
+            self.api.enqueue(tid, task["attempt"])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.api.review_task(tid, "approved", attempt=task["attempt"] + 1, reviewer="reviewer")
+        approved = self.api.review_task(tid, "approved", "looks good", task["attempt"], "reviewer")
+        self.assertEqual(approved["review_status"], "approved")
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(tid, task["attempt"])
+        self.assertEqual(self.api.get_task(tid)["status"], "integrating")
+
+    def test_retry_preserves_work_and_rejects_stale_results(self):
+        team = self.api.create_team("retry", "app")
+        tid = self.api.create_task(team["id"], "Retry")["id"]
+        first, root, _ = self.api.assign_task(tid, "codex")
+        draft = pathlib.Path(root, "app/app/draft")
+        draft.write_text("local edits")
+        self.api.cancel_task(tid)
+        self.api.reopen_task(tid)
+        retry, _, _ = self.api.assign_task(tid, "codex-2")
+        self.assertEqual(draft.read_text(), "local edits")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.api.accept_task(tid, first["attempt"])
+        self.api.accept_task(tid, retry["attempt"])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.api.complete_task(tid, "failed", attempt=first["attempt"])
+        with self.assertRaisesRegex(ValueError, "uncommitted"):
+            self.api.complete_task(tid)
+        self.assertEqual(self.api.get_task(tid)["status"], "working")
+
+    def test_launch_failure_releases_scope(self):
+        team = self.api.create_team("startup", "app")
+        tid = self.api.create_task(team["id"], "Launch")["id"]
+        with self.assertRaisesRegex(RuntimeError, "exited"):
+            self.api.assign_task(tid, "codex", launch=mock.Mock(side_effect=RuntimeError("exited")))
+        self.assertEqual(self.api.get_task(tid)["status"], "failed")
+        other = self.api.create_task(team["id"], "Other")
+        self.assertEqual(self.api.assign_task(other["id"], "codex")[0]["status"], "claimed")
+
+    def test_scope_and_commit_checks(self):
+        team = self.api.create_team("scoped", "app")
+        tid = self.api.create_task(team["id"], "API", write_scopes=["app:src/**"])["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        repo = pathlib.Path(root, "app/app")
+        git(repo, "mv", "README.md", "forbidden.md")
+        git(repo, "commit", "-m", "rename")
+        with self.assertRaisesRegex(ValueError, "outside write scopes"):
+            self.api.complete_task(tid)
+        git(repo, "mv", "forbidden.md", "README.md")
+        git(repo, "commit", "-m", "restore")
+        self.api.complete_task(tid)
+        (repo / "file").write_text("late")
+        with self.assertRaisesRegex(ValueError, "uncommitted"):
+            self.api.enqueue(tid)
+        git(repo, "add", "file")
+        git(repo, "commit", "-m", "late")
+        with self.assertRaisesRegex(ValueError, "outside write scopes"):
+            self.api.enqueue(tid)
+
+    def test_sequential_integrations_validate_same_worktree(self):
+        project = pathlib.Path(make_repo(self.projects, "sequential"))
+        (project / "agentport.json").write_text('{"validate":"test -f one"}')
+        team = self.api.create_team("sequential", "sequential")
+        for name in ("one", "two"):
+            tid = self.api.create_task(team["id"], name)["id"]
+            task, root, _ = self.api.assign_task(tid, "codex")
+            self.api.accept_task(tid, task["attempt"])
+            repo = pathlib.Path(root, "sequential/sequential")
+            (repo / name).write_text(name)
+            git(repo, "add", name)
+            git(repo, "commit", "-m", name)
+            self.api.complete_task(tid)
+            with mock.patch.object(self.api, "_ensure_worker"):
+                self.api.enqueue(tid)
+            self.api._run_integration(tid)
+            self.assertEqual(self.api.get_task(tid)["status"], "integrated")
+        target = pathlib.Path(self.work, "sequential", self.api.INTEGRATION_DIR, "sequential")
+        self.assertEqual((target / "one").read_text(), "one")
+        self.assertEqual((target / "two").read_text(), "two")
 
 
 if __name__ == "__main__":

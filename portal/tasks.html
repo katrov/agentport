@@ -11,47 +11,7 @@
 <title>Задачи — agentport</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="stylesheet" href="/app.css">
-<style>
-  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
-  [hidden]{display:none !important}
-  header.wrap{padding:44px 24px 0}
-  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:32px;height:32px;image-rendering:pixelated}
-  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
-  .sub{color:var(--muted);margin:12px 0 0;font-size:.92rem}
-  .grass{height:16px;margin-top:20px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px)}
-  main.wrap{padding:18px 24px 80px}
-  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-  .btn{font-family:var(--font);font-size:.78rem;letter-spacing:.4px;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);cursor:pointer;text-decoration:none;white-space:nowrap}
-  .btn:hover{background:var(--panel-hover)}
-  .btn--accent{background:var(--grass-dark)}
-  .filters{display:flex;gap:6px;flex-wrap:wrap}
-  .filter{font-family:var(--font);font-size:.7rem;color:var(--muted);background:var(--control);border:2px solid var(--line);border-radius:3px;padding:5px 8px;cursor:pointer}
-  .filter.is-on{color:var(--ink);background:var(--grass-dark)}
-  .task{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;margin-bottom:10px}
-  .task__main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
-  .task__id{font-family:var(--mono);font-size:.66rem;color:var(--muted)}
-  .task__title{font-family:var(--font);font-size:1rem}
-  .task__meta{color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pill{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:.66rem;padding:3px 7px;border:2px solid var(--line);border-radius:3px;background:#3a3a42;color:var(--muted)}
-  .pill[data-state="working"],.pill[data-state="integrating"]{background:#2f4a22;color:#a6e05a}
-  .pill[data-state="waiting"]{background:#4a3a22;color:#f0c37a}
-  .pill[data-state="done"],.pill[data-state="integrated"]{background:#33333a;color:#b9c0cc}
-  .pill[data-state="failed"],.pill[data-state="conflict"]{background:#4a2424;color:#ff9c9c}
-  .pill[data-state="cancelled"]{background:#33333a;color:#6b6b75}
-  .empty{color:var(--muted);font-size:.9rem;text-align:center;padding:28px 16px;border:3px dashed #45454e;border-radius:4px}
-  .form{display:flex;flex-direction:column;gap:10px;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:16px;margin-bottom:14px}
-  .form[hidden]{display:none}
-  .form label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.78rem}
-  .form input,.form textarea,.form select{background:#1d1d22;color:var(--ink);border:2px solid var(--line);border-radius:3px;padding:8px 9px;font: .9rem var(--font-body)}
-  .form input:focus,.form textarea:focus,.form select:focus{outline:none;border-color:var(--accent)}
-  .form .agentport-select{display:block;width:100%}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  .row>*{flex:1 1 200px}
-  .status{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--panel);border:3px solid var(--line);border-radius:4px;padding:9px 13px;color:var(--ink);z-index:50;box-shadow:4px 4px 0 rgba(0,0,0,.35);font-size:.85rem;max-width:min(600px,90vw);overflow-wrap:anywhere}
-  .status.is-err{border-color:#8a3a3a;color:#ffb3b3}
-</style>
+<link rel="stylesheet" href="/tasks.css">
 </head>
 <body>
 <header class="wrap">
@@ -60,163 +20,98 @@
       <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#17171b"/><rect x="1" y="1" width="6" height="2" fill="#7fb238"/><rect x="1" y="1" width="2" height="1" fill="#93c84f"/><rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/></svg>
       <h1>Задачи</h1>
     </div>
-    <button class="btn btn--accent" id="new-toggle">＋ Новая задача</button>
+    <div class="top-actions">
+      <button class="btn" id="teams">Команды</button>
+      <button class="btn btn--accent" id="new-toggle" aria-expanded="false" aria-controls="new-form" disabled>＋ Новая задача</button>
+    </div>
   </div>
-  <p class="sub">Все задачи команд. Worktree и интеграция — в карточке задачи и в «Команда».</p>
   <div class="grass"></div>
 </header>
 <main class="wrap">
-  <form class="form" id="new-form" hidden>
-    <div class="row">
-      <label>Команда
-        <select id="f-team"></select>
-      </label>
-      <label>Заголовок
-        <input id="f-title" placeholder="Миграция API">
-      </label>
+  <form class="card form" id="new-form" hidden>
+    <h2>Новая задача</h2>
+    <div class="fields">
+      <label>Команда<select id="f-team" required></select></label>
+      <label>Заголовок<input id="f-title" placeholder="Миграция API" required maxlength="200" pattern=".*\S.*"></label>
     </div>
-    <label>Краткое описание
-      <textarea id="f-brief" rows="2" placeholder="Что сделать, критерий готовности"></textarea>
-    </label>
-    <label>Репозитории (через запятую, пусто = все)
-      <input id="f-repos" placeholder="agentport,web">
-    </label>
-    <div style="display:flex;gap:8px;justify-content:flex-end">
+    <label>Описание<textarea id="f-brief" rows="3" placeholder="Что сделать и как проверить результат"></textarea></label>
+    <div class="fields">
+      <label>Репозитории<input id="f-repos" placeholder="проект/api, проект/web"></label>
+      <label>Области записи<input id="f-scopes" placeholder="проект/api:src/**, проект/web:tests/**"></label>
+    </div>
+    <p class="hint">Разделяйте значения запятыми. Без ограничений доступны все репозитории команды и все файлы в них.</p>
+    <div class="fields">
+      <label>Роль исполнителя<input id="f-role" placeholder="Любая роль"></label>
+      <label>Приоритет<select id="f-priority">
+        <option value="0">P0 · Срочный</option><option value="1">P1 · Высокий</option>
+        <option value="2" selected>P2 · Обычный</option><option value="3">P3 · Низкий</option>
+      </select></label>
+    </div>
+    <fieldset><legend>Зависимости</legend><div id="f-deps"></div></fieldset>
+    <div class="actions">
       <button type="button" class="btn" id="new-cancel">Отмена</button>
-      <button type="submit" class="btn btn--accent">Создать</button>
+      <button class="btn btn--accent" type="submit" id="create-submit">Создать задачу</button>
     </div>
   </form>
-
-  <div class="toolbar">
-    <div class="filters" id="filters"></div>
-    <button class="btn" id="refresh" style="margin-left:auto">⟳ Обновить</button>
+  <div id="overview">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Поиск по задачам, ID, исполнителям…" aria-label="Поиск задач">
+      <select id="team-filter" aria-label="Команда"><option value="">Все команды</option></select>
+      <div class="actions" role="group" aria-label="Вид задач">
+        <button class="btn" id="view-list" aria-pressed="true">Список</button>
+        <button class="btn" id="view-board" aria-pressed="false">Канбан</button>
+      </div>
+      <button class="btn" id="refresh">Обновить</button>
+    </div>
+    <div id="filters" role="group" aria-label="Статус задачи"></div>
+    <div class="summary">
+      <span id="summary-count" role="status">Загрузка задач…</span>
+      <span id="live-state">Подключение…</span>
+    </div>
+    <div id="results"></div>
+    <div class="empty" id="empty" hidden></div>
   </div>
-  <div id="list"></div>
-  <div class="empty" id="empty" hidden>Задач нет.</div>
-</main>
-
-<script src="/ui.js"></script>
-<script>
-(function () {
-  const STATUSES = ["queued", "working", "done", "integrating", "integrated", "conflict", "failed", "cancelled"];
-  let filter = "";
-  const $ = (id) => document.getElementById(id);
-  let statusTimer;
-
-  function toast(msg, isErr) {
-    let el = document.querySelector(".status");
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "status";
-      document.body.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.toggle("is-err", !!isErr);
-    el.hidden = false;
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { el.hidden = true; }, 5000);
-  }
-
-  async function api(path, init) {
-    const res = await fetch(path, init);
-    if (!res.ok) {
-      let msg = "HTTP " + res.status;
-      try { msg = (await res.json()).error || msg; } catch (e) {}
-      toast(msg, true);
-      throw new Error(msg);
-    }
-    return res.json();
-  }
-  function openPage(path) {
-    return api("/api/agent/ui", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Agentport": "1" },
-      body: JSON.stringify({ action: "page", path }),
-    });
-  }
-
-  function renderFilters() {
-    const box = $("filters");
-    box.innerHTML = "";
-    const add = (label, value) => {
-      const b = document.createElement("button");
-      b.className = "filter" + (filter === value ? " is-on" : "");
-      b.textContent = label;
-      b.addEventListener("click", () => { filter = value; load(); });
-      box.appendChild(b);
-    };
-    add("Все", "");
-    STATUSES.forEach((s) => add(s, s));
-  }
-
-  async function loadTeams() {
-    const data = await api("/api/teams");
-    const sel = $("f-team");
-    sel.innerHTML = "";
-    (data.teams || []).forEach((t) => {
-      const o = document.createElement("option");
-      o.value = t.id;
-      o.textContent = t.slug;
-      sel.appendChild(o);
-    });
-  }
-
-  async function load() {
-    renderFilters();
-    const q = filter ? "?status=" + encodeURIComponent(filter) : "";
-    const data = await api("/api/tasks" + q);
-    const list = $("list");
-    list.innerHTML = "";
-    const tasks = data.tasks || [];
-    $("empty").hidden = tasks.length > 0;
-    tasks.forEach((t) => {
-      const row = document.createElement("div");
-      row.className = "task";
-      row.innerHTML = `
-        <div class="task__main">
-          <span class="task__id">${t.id}</span>
-          <span class="task__title">${escapeHtml(t.title)}</span>
-          <span class="task__meta">${escapeHtml([t.owner_session, t.tool, t.model].filter(Boolean).join(" · ") || "не назначена")}</span>
+  <section id="detail-shell" hidden aria-label="Карточка задачи">
+    <div class="card__head">
+      <button class="btn" id="back">← К задачам</button>
+      <div class="actions">
+        <button class="btn" id="open-team">Открыть команду</button>
+        <button class="btn" id="open-session">Открыть сессию</button>
+      </div>
+    </div>
+    <div class="detail-layout">
+      <article class="card" id="detail"></article>
+      <aside class="card" id="detail-side">
+        <h2>Управление</h2>
+        <p id="action-hint" class="hint"></p>
+        <form class="form" id="assign-form" hidden>
+          <label>Инструмент<select id="assign-tool" required></select></label>
+          <label>Модель<select id="assign-model"></select></label>
+          <p class="hint" id="model-hint" role="status"></p>
+          <label>Сессия<input id="assign-session" placeholder="Выбрать свободную автоматически"></label>
+          <button class="btn btn--accent" id="assign-submit" type="submit">Назначить</button>
+        </form>
+        <form class="form" id="working-form" hidden>
+          <label>Сообщение или итог<textarea id="worker-message" rows="4" placeholder="Для завершения без текста будет использован RESULT.md"></textarea></label>
+          <div class="actions">
+            <button type="submit" class="btn" value="progress">Сообщить о ходе</button>
+            <button type="submit" class="btn" value="ask">Спросить лида</button>
+            <button type="submit" class="btn btn--accent" value="done">Завершить</button>
+            <button type="submit" class="btn btn--danger" value="failed">Отметить ошибку</button>
+          </div>
+        </form>
+        <div class="actions" id="task-actions">
+          <button class="btn btn--accent" data-action="enqueue">В интеграцию</button>
+          <button class="btn btn--accent" data-action="review-approve">Одобрить review</button>
+          <button class="btn btn--danger" data-action="review-reject">Отклонить review</button>
+          <button class="btn" data-action="reopen">Переоткрыть</button>
+          <button class="btn btn--danger" data-action="cancel">Отменить задачу</button>
         </div>
-        <span class="pill" data-state="${t.status}">${t.status}</span>`;
-      const teamBtn = document.createElement("button");
-      teamBtn.className = "btn";
-      teamBtn.textContent = "Команда";
-      teamBtn.addEventListener("click", () => openPage("/team.html?team=" + encodeURIComponent(t.team_id)));
-      row.appendChild(teamBtn);
-      list.appendChild(row);
-    });
-  }
-
-  function escapeHtml(s) {
-    return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  }
-
-  $("refresh").addEventListener("click", () => { load(); loadTeams(); });
-  $("new-toggle").addEventListener("click", () => { $("new-form").hidden = false; });
-  $("new-cancel").addEventListener("click", () => { $("new-form").hidden = true; });
-  $("new-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const team_id = $("f-team").value;
-    const title = $("f-title").value.trim();
-    const brief = $("f-brief").value.trim();
-    const repos = $("f-repos").value.trim();
-    if (!team_id || !title) return;
-    const body = { team_id, title, brief };
-    if (repos) body.repos = repos.split(",").map((s) => s.trim()).filter(Boolean);
-    await api("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Agentport": "1" },
-      body: JSON.stringify(body),
-    });
-    $("new-form").hidden = true;
-    $("f-title").value = ""; $("f-brief").value = ""; $("f-repos").value = "";
-    load();
-  });
-
-  loadTeams().catch(() => {});
-  load().catch(() => {});
-})();
-</script>
+      </aside>
+    </div>
+  </section>
+</main>
+<script src="/ui.js"></script>
+<script src="/tasks.js"></script>
 </body>
 </html>

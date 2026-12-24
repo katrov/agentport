@@ -46,7 +46,7 @@ class SessionsApiTest(unittest.TestCase):
 
     def session_command(self, tool):
         """Команда с учётом capability-env, если agentport-env есть в PATH."""
-        return "bash -lc '" + self.api._connector_env_prefix(tool) + tool + "'"
+        return "bash -lc " + self.api.shlex.quote(self.api._connector_env_prefix(tool) + tool)
 
     def test_status_lifecycle(self):
         self.api.set_status("claude", "working")
@@ -55,6 +55,16 @@ class SessionsApiTest(unittest.TestCase):
         self.assertIn("updated", snap["claude"])
         self.api.clear_status("claude")
         self.assertNotIn("claude", self.api.statuses_snapshot())
+
+    def test_snapshot_keeps_worker_in_inactive_tmux_window(self):
+        result = mock.Mock(returncode=0, stderr="", stdout="\n".join([
+            "codex\t0\t\t\t\t20\t0\tbash\t1\t1\t1",
+            "codex\t0\ttm-1\ttk-1\tworker\t10\t2\tcodex\t1\t0\t0",
+        ]))
+        with mock.patch.object(self.api, "tmux", return_value=result):
+            snapshot = self.api.TeamRuntime.snapshot()
+        self.assertEqual(snapshot["codex"]["task"], "tk-1")
+        self.assertEqual(snapshot["codex"]["attempt"], 2)
 
     def test_saved_state_roundtrip(self):
         self.api._write_saved(["claude", "nope", "codex"])
@@ -229,10 +239,10 @@ class SessionsApiTest(unittest.TestCase):
         with mock.patch.object(self.api, "tmux", side_effect=lambda *a: calls.append(a)), \
              mock.patch.object(self.api, "running_sessions", return_value=[]):
             self.api.start_session("claude-2", model="opus")
-        command = self.session_command("claude")[:-1] + " --model opus'"
+        command = "bash -lc " + self.api.shlex.quote(self.api._connector_env_prefix("claude") + "claude --model opus")
         self.assertIn(
-            ("new-session", "-d", "-s", "claude-2", command), calls)
-        self.assertIn(("set-option", "-t", "claude-2", "@model", "opus"), calls)
+            ("new-session", "-d", "-s", "claude-2", "-e", "AGENTPORT_MODEL=opus", command), calls)
+        self.assertIn(("set-option", "-t", "=claude-2:", "@model", "opus"), calls)
 
     def test_instance_count_and_limit(self):
         with mock.patch.object(
@@ -258,7 +268,7 @@ class SessionsApiTest(unittest.TestCase):
                     os.path.join(self.api.PROJECTS_DIR, "my-app"),
                     self.session_command("claude"))
         self.assertIn(expected, calls)
-        self.assertIn(("set-option", "-t", "claude-2", "@project", "my-app"), calls)
+        self.assertIn(("set-option", "-t", "=claude-2:", "@project", "my-app"), calls)
 
     def test_project_list_creates_root(self):
         with tempfile.TemporaryDirectory() as d:

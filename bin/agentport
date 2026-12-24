@@ -32,8 +32,20 @@ agentport — рабочее место агента и управление с�
   agentport watch                           поток событий (SSE)
   agentport upload <file> [--name <name>]   загрузить файл в /workspace
 
-  agentport team list|show|create|lead|start  команды
-  agentport task list|show|create|assign|done|fail|enqueue   задачи
+  agentport team list|show|create|lead|start  команды и запуск лида
+  agentport team members|events <team>      участники или журнал (новые сверху)
+  agentport team member <team> [--id <member>] --name <name> --tool <tool>
+      [--role <role>] [--model <model>] [--instructions <text>] [--enabled true|false]
+  agentport team remove-member <team> <member>
+  agentport team settings <team> [--max-parallel 1..16] [--auto-integrate true|false]
+      [--budget-seconds 0..604800] [--require-review true|false]
+  agentport team run|pause|resume <team>    запуск, пауза, продолжение работы
+  agentport team message <team> --message <text>  написать лиду
+  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review   задачи
+  agentport task create --team <team> --title <title> [--brief <text>] [--repos <csv>]
+      [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3]
+  agentport task progress|ask <task> --message <text>  отчёт или вопрос лиду
+  Пример: agentport task create --team t1 --title «Проверка» --depends-on a,b --role qa --priority 0
   agentport workspace <task>                worktree задачи
   agentport integration queue               очередь интеграции
   agentport models <tool>                   доступные модели инструмента
@@ -141,6 +153,19 @@ teams_post() {
   printf '%s\n' "$body"
 }
 
+cli_error() {
+  echo "$*" >&2
+  exit 2
+}
+
+message_json() {
+  local attempt="$1"
+  shift
+  [[ $# == 2 && $1 == --message && $2 =~ [^[:space:]] ]] || cli_error 'Нужен --message <текст>'
+  "$JQ" -nc --arg message "$2" --argjson attempt "$attempt" '
+    {message:$message} + (if $attempt == null then {} else {attempt:$attempt} end)'
+}
+
 cmd_team() {
   need_jq
   local sub="${1:-}"
@@ -203,7 +228,84 @@ cmd_team() {
       local id="${1:?agentport team start <id>}"
       teams_post "/api/teams/$id/start" "{}" | "$JQ" '.'
       ;;
-    *) echo "team: используй list|show|create|lead|start" >&2; exit 2 ;;
+    members|events)
+      [[ $# == 1 && -n $1 ]] || cli_error "agentport team $sub <team>"
+      teams_get "/api/teams/$1" | "$JQ" --arg key "$sub" '.[$key]'
+      ;;
+    member)
+      local id="${1:?agentport team member <team>}" member_id="" json
+      local -a fields=()
+      shift
+      while [ "$#" -gt 0 ]; do
+        [[ $# -ge 2 ]] || cli_error "team member: нужен аргумент $1"
+        case "$1" in
+          --id) member_id="${2:?}" ;;
+          --name|--tool|--role|--model|--instructions) fields+=(--arg "${1#--}" "$2") ;;
+          --enabled)
+            [[ $2 == true || $2 == false ]] || cli_error 'team member: --enabled true|false'
+            fields+=(--argjson enabled "$2") ;;
+          *) cli_error "team member: неизвестный аргумент $1" ;;
+        esac
+        shift 2
+      done
+      (( ${#fields[@]} )) || cli_error 'team member: укажи параметры участника'
+      if [ -n "$member_id" ]; then
+        # API заменяет профиль целиком; сохраняем поля, не заданные при правке.
+        json="$(teams_get "/api/teams/$id" | "$JQ" -ec --arg member_id "$member_id" '
+          first(.members[] | select(.id == $member_id)) |
+          {id,name,tool,role,model,instructions,enabled:(.enabled == true or .enabled == 1)}')" || cli_error 'Не удалось получить участника'
+      else
+        json='{"enabled":true,"role":"","model":"","instructions":""}'
+      fi
+      json="$("$JQ" -c "${fields[@]}" '. + $ARGS.named' <<<"$json")"
+      "$JQ" -e '(.name // "" | test("\\S")) and (.tool // "" | test("\\S"))' <<<"$json" >/dev/null ||
+        cli_error 'team member: нужны --name и --tool'
+      teams_post "/api/teams/$id/member" "$json" | "$JQ" '.member'
+      ;;
+    remove-member)
+      [[ $# == 2 && -n $1 && -n $2 ]] || cli_error 'agentport team remove-member <team> <member>'
+      local json
+      json="$("$JQ" -nc --arg id "$2" '{id:$id}')"
+      teams_post "/api/teams/$1/remove-member" "$json" | "$JQ" '.'
+      ;;
+    settings)
+      local id="${1:?agentport team settings <team>}" json
+      local -a fields=()
+      shift
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --max-parallel)
+            [[ ${2:-} =~ ^([1-9]|1[0-6])$ ]] || cli_error 'team settings: --max-parallel 1..16'
+            fields+=(--argjson max_parallel "$2") ;;
+          --auto-integrate)
+            [[ ${2:-} == true || ${2:-} == false ]] || cli_error 'team settings: --auto-integrate true|false'
+            fields+=(--argjson auto_integrate "$2") ;;
+          --budget-seconds)
+            [[ ${2:-} =~ ^[0-9]+$ && ${2:-} -le 604800 ]] || cli_error 'team settings: --budget-seconds 0..604800'
+            fields+=(--argjson budget_seconds "$2") ;;
+          --require-review)
+            [[ ${2:-} == true || ${2:-} == false ]] || cli_error 'team settings: --require-review true|false'
+            fields+=(--argjson require_review "$2") ;;
+          *) cli_error "team settings: неизвестный аргумент $1" ;;
+        esac
+        shift 2
+      done
+      (( ${#fields[@]} )) || cli_error 'team settings: нужен --max-parallel, --auto-integrate, --budget-seconds или --require-review'
+      json="$("$JQ" -nc "${fields[@]}" '$ARGS.named')"
+      teams_post "/api/teams/$id/update" "$json" | "$JQ" '.team'
+      ;;
+    run|pause|resume)
+      [[ $# == 1 && -n $1 ]] || cli_error "agentport team $sub <team>"
+      teams_post "/api/teams/$1/$sub" '{}' | "$JQ" '.run'
+      ;;
+    message)
+      local id="${1:?agentport team message <team>}" json
+      shift
+      json="$(message_json null "$@")"
+      teams_post "/api/teams/$id/message" "$json" | "$JQ" '.event'
+      ;;
+    help|-h|--help) usage ;;
+    *) cli_error 'team: см. agentport team --help' ;;
   esac
 }
 
@@ -211,6 +313,18 @@ cmd_task() {
   need_jq
   local sub="${1:-}"
   shift || true
+  local attempt=null
+  case "$sub" in
+    review)
+      [[ ${AGENTPORT_TEAM_ROLE:-} != worker ]] || cli_error 'Review выполняет пользователь, не worker'
+      ;;
+    accept|assign|cancel|reopen|progress|ask|done|fail|enqueue)
+      if [[ $sub == accept || ${AGENTPORT_TEAM_ROLE:-} == worker || -n ${AGENTPORT_TASK_ID:-} || -n ${AGENTPORT_TASK_ATTEMPT:-} ]]; then
+        [[ -n ${1:-} && $1 == "${AGENTPORT_TASK_ID:-}" ]] || cli_error 'Не текущая задача воркера'
+        attempt="${AGENTPORT_TASK_ATTEMPT:-}"
+        [[ $attempt =~ ^[1-9][0-9]*$ ]] || cli_error 'Нужен номер попытки AGENTPORT_TASK_ATTEMPT'
+      fi ;;
+  esac
   case "$sub" in
     list)
       local team="" status="" q=""
@@ -232,13 +346,23 @@ cmd_task() {
       teams_get "/api/tasks/$id" | "$JQ" '.'
       ;;
     create)
-      local team="" title="" brief="" repos=""
+      local team="" title="" brief="" repos="" scopes="" depends="" role="" priority=2
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --team) team="${2:?}"; shift 2 ;;
           --title) title="${2:?}"; shift 2 ;;
           --brief) brief="${2:?}"; shift 2 ;;
           --repos) repos="${2:?}"; shift 2 ;;
+          --scopes) scopes="${2:?}"; shift 2 ;;
+          --depends-on)
+            depends="${2:-}"
+            [[ $depends =~ ^[[:space:]]*[^,[:space:]]+[[:space:]]*(,[[:space:]]*[^,[:space:]]+[[:space:]]*)*$ ]] ||
+              cli_error 'task create: --depends-on требует ID через запятую'
+            shift 2 ;;
+          --role) role="${2?}"; shift 2 ;;
+          --priority)
+            [[ ${2:-} =~ ^[0-3]$ ]] || cli_error 'task create: --priority 0..3'
+            priority="$2"; shift 2 ;;
           *) echo "task create: неизвестный аргумент $1" >&2; exit 2 ;;
         esac
       done
@@ -246,9 +370,12 @@ cmd_task() {
       [ -n "$title" ] || { echo "task create: нужен --title" >&2; exit 2; }
       local json
       json="$("$JQ" -nc --arg team "$team" --arg title "$title" \
-        --arg brief "$brief" --arg repos "$repos" '
-          {team_id:$team, title:$title, brief:$brief}
-          + (if $repos != "" then {repos: ($repos | split(","))} else {} end)')"
+        --arg brief "$brief" --arg repos "$repos" --arg scopes "$scopes" \
+        --arg depends "$depends" --arg role "$role" --argjson priority "$priority" '
+          {team_id:$team, title:$title, brief:$brief, role:$role, priority:$priority,
+           depends_on:($depends | split(",") | map(gsub("^\\s+|\\s+$"; "")))}
+          + (if $repos != "" then {repos: ($repos | split(","))} else {} end)
+          + (if $scopes != "" then {write_scopes: ($scopes | split(","))} else {} end)')"
       teams_post "/api/tasks" "$json" | "$JQ" '.task'
       ;;
     assign)
@@ -265,8 +392,36 @@ cmd_task() {
       done
       local json
       json="$("$JQ" -nc --arg session "$session" --arg tool "$tool_name" --arg model "$model" \
-        '{session:$session, tool:$tool, model:$model}')"
+        --argjson attempt "$attempt" '{session:$session, tool:$tool, model:$model, attempt:$attempt}')"
       teams_post "/api/tasks/$id/assign" "$json" | "$JQ" '.'
+      ;;
+    accept|cancel|reopen|enqueue)
+      [[ $# == 1 && -n $1 ]] || cli_error "agentport task $sub <id>"
+      local json='{}' filter='.task'
+      if [ "$attempt" != null ]; then json="{\"attempt\":$attempt}"; fi
+      if [ "$sub" = enqueue ]; then filter='.'; fi
+      teams_post "/api/tasks/$1/$sub" "$json" | "$JQ" "$filter"
+      ;;
+    progress|ask)
+      local id="${1:?agentport task $sub <id>}" json
+      shift
+      json="$(message_json "$attempt" "$@")"
+      teams_post "/api/tasks/$id/$sub" "$json" | "$JQ" '.task'
+      ;;
+    review)
+      local id="${1:?agentport task review <id>}" decision="" summary=""
+      shift || true
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --decision) decision="${2:?}"; shift 2 ;;
+          --summary) summary="${2:?}"; shift 2 ;;
+          *) cli_error "task review: неизвестный аргумент $1" ;;
+        esac
+      done
+      [[ $decision == approved || $decision == rejected ]] || cli_error 'task review: --decision approved|rejected'
+      local json
+      json="$("$JQ" -nc --arg decision "$decision" --arg summary "$summary" '{decision:$decision,summary:$summary}')"
+      teams_post "/api/tasks/$id/review" "$json" | "$JQ" '.task'
       ;;
     done|fail)
       local id="${1:?agentport task $sub <id>}"
@@ -280,14 +435,12 @@ cmd_task() {
         esac
       done
       local json
-      json="$("$JQ" -nc --arg status "$status" --arg summary "$summary" '{status:$status, summary:$summary}')"
+      json="$("$JQ" -nc --arg status "$status" --arg summary "$summary" \
+        --argjson attempt "$attempt" '{status:$status, summary:$summary, attempt:$attempt}')"
       teams_post "/api/tasks/$id/complete" "$json" | "$JQ" '.task'
       ;;
-    enqueue)
-      local id="${1:?agentport task enqueue <id>}"
-      teams_post "/api/tasks/$id/enqueue" "{}" | "$JQ" '.'
-      ;;
-    *) echo "task: используй list|show|create|assign|done|fail|enqueue" >&2; exit 2 ;;
+    help|-h|--help) usage ;;
+    *) cli_error 'task: см. agentport task --help' ;;
   esac
 }
 

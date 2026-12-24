@@ -45,6 +45,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import orchestrator  # noqa: E402
+import team_runtime  # noqa: E402
 import tool_models  # noqa: E402
 
 BINARIES = {
@@ -440,8 +441,8 @@ def agent_capabilities():
             "agentport capabilities",
             "agentport skill",
             "agentport status|start|stop|wait|capture|send|watch",
-            "agentport team list|show|create|lead|start",
-            "agentport task list|show|create|assign|done|fail|enqueue",
+            "agentport team list|show|create|lead|start|members|member|remove-member|settings|run|pause|resume|events|message",
+            "agentport task list|show|create|assign|accept|progress|ask|done|fail|cancel|reopen|enqueue|review",
             "agentport models <tool>",
             "agentport workspace <task>",
             "agentport integration queue",
@@ -678,20 +679,24 @@ def _connector_env_prefix(base):
 def start_session(name, resume=False, project=None, user="-", team=None, task=None,
                   workspace=None, role=None, env=None, model=None):
     if name in running_sessions():
+        if role:
+            raise RuntimeError("session busy")
         return
     # Осталась мёртвая сессия (remain-on-exit) — освобождаем имя и стартуем заново.
-    has = tmux("has-session", "-t", name)
+    has = tmux("has-session", "-t", "=" + name)
     if has is not None and has.returncode == 0:
+        if role and name in running_sessions():
+            raise RuntimeError("session busy")
         tmux("kill-session", "-t", name)
     clear_status(name)
     base = session_base(name) or name
     tool = RESUME.get(base) if resume else None
     if not tool:
         tool = BINARIES.get(base, base)
-    cmd = "bash -lc '" + _connector_env_prefix(base) + tool
+    invocation = _connector_env_prefix(base) + tool
     for arg in tool_models.model_arguments(base, model):
-        cmd += " " + shlex.quote(arg)
-    cmd += "'"
+        invocation += " " + shlex.quote(arg)
+    cmd = "bash -lc " + shlex.quote(invocation)
     env = dict(env or {})
     if model:
         env.setdefault("AGENTPORT_MODEL", model)
@@ -699,8 +704,11 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
     cwd = workspace or (os.path.join(PROJECTS_DIR, project) if project else None)
     if cwd:
         args += ["-c", cwd]
-    args.append(cmd)
-    tmux(*args)
+    for key, value in env.items():
+        args.extend(["-e", f"{key}={value}"])
+    result = tmux(*args, cmd)
+    if role and (result is None or result.returncode):
+        raise RuntimeError(f"cannot start {name}")
     opts = {}
     if project:
         opts["@project"] = project
@@ -708,6 +716,7 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
         opts["@team"] = team
     if task:
         opts["@task"] = task
+        opts["@attempt"] = str(env["AGENTPORT_TASK_ATTEMPT"])
     if workspace:
         opts["@workspace"] = workspace
     if role:
@@ -715,9 +724,10 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
     if model:
         opts["@model"] = model
     for key, value in opts.items():
-        tmux("set-option", "-t", name, key, value)
-    for key, value in env.items():
-        tmux("set-environment", "-t", name, key, str(value))
+        result = tmux("set-option", "-t", "=" + name + ":", key, value)
+        if role and (result is None or result.returncode):
+            tmux("kill-session", "-t", name)
+            raise RuntimeError(f"cannot set {key} for {name}")
     _audit("start", f"name={name} resume={1 if resume else 0}", user=user)
     emit("start", {"name": name, "resume": bool(resume)})
 
@@ -844,12 +854,61 @@ def lead_prompt(team):
     return (
         f"Ты — лид команды «{team.get('slug', '')}» (id {tid}). Цель: {goal}. "
         f"Проекты: {projects}. Доска: agentport team show {tid}. "
-        f"Создавай задачи: agentport task create --team {tid} --title ... --brief ...; "
-        "назначай исполнителей: agentport task assign <task-id> --tool <tool> --model <model>; "
-        "список моделей: agentport models <tool>. "
-        "Не выполняй задачи сам — планируй, назначай и проверяй. "
-        "Начни с плана и создай первые задачи."
+        f"Создавай задачи: agentport task create --team {tid} --title ... --brief ... "
+        "--repos project/repo --scopes 'project/repo:src/**' "
+        "--role <роль участника> --priority 0..3 --depends-on <id,id>. "
+        "При активном запуске оставь назначения планировщику. Вручную: agentport task assign <id> --tool <tool>. "
+        "Сначала прочитай доску и состав, при необходимости создай план для текущего запуска. "
+        "Не выполняй задачи сам. Проверяй результаты и вопросы через agentport team events "
+        f"{tid}. Не создавай дубликаты. При необходимости решения пользователя вызови agentport notify."
     )
+
+
+def _send_assignment(session, prompt):
+    # CLI в интерактивной панели не подтверждает приём через send-keys.
+    # Фактическое начало работы подтверждается отдельно через task accept.
+    time.sleep(1.2)
+    target = "=" + session + ":"
+    if session not in running_sessions():
+        raise RuntimeError(f"{session} exited before prompt delivery")
+    for args in (("-l", "-t", target, " ".join(prompt.splitlines())), ("-t", target, "Enter")):
+        result = tmux("send-keys", *args)
+        if result is None or result.returncode:
+            raise RuntimeError(f"cannot deliver prompt to {session}")
+
+
+def _stop_worker(task):
+    owner = task["owner_session"]
+    if not owner or owner not in running_sessions():
+        return
+    meta = (TeamRuntime.snapshot() or {}).get(owner)
+    if not meta:
+        raise RuntimeError("Не удалось подтвердить сессию исполнителя")
+    if (meta["task"] == task["id"] and meta["team"] == task["team_id"] and meta["role"] == "worker"
+            and meta["attempt"] in (0, task["attempt"])):
+        kill_session(owner)
+        if owner in running_sessions():
+            raise RuntimeError(f"cannot stop {owner}")
+
+
+def _launch_worker(task, workspace, env):
+    session = task["owner_session"]
+    start_session(session, project=task["project"], workspace=workspace,
+                  team=task["team_id"], task=task["id"], role="worker",
+                  env=env, model=task["model"])
+    try:
+        _send_assignment(session, (
+            f"Ты исполнитель. Сначала выполни agentport task accept {task['id']}. "
+            "Если команда отклонена, остановись. Иначе прочитай TASK.md в текущем каталоге, "
+            "выполни задачу в указанных worktree, проверь и закоммить изменения. "
+            f"Сообщай прогресс: agentport task progress {task['id']} --message 'текст', "
+            f"вопрос лиду: agentport task ask {task['id']} --message 'вопрос'. "
+            f"Запиши итог в RESULT.md и вызови agentport task done {task['id']} "
+            f"или при ошибке agentport task fail {task['id']} --summary с причиной."
+        ))
+    except RuntimeError:
+        _stop_worker(task)
+        raise
 
 
 def allocate_lead_session(tool, preferred, team_id):
@@ -876,6 +935,8 @@ def allocate_lead_session(tool, preferred, team_id):
 def allocate_worker_session(tool, preferred):
     """Свободная сессия воркера; занятую чужую не переиспользуем."""
     running = set(running_sessions())
+    if sum(session_base(name) == tool for name in running) >= MAX_INSTANCES:
+        raise RuntimeError("no free session slots")
     if preferred:
         if not session_ok(preferred):
             raise ValueError("bad session")
@@ -890,6 +951,125 @@ def allocate_worker_session(tool, preferred):
             return name
     raise RuntimeError("no free session slots")
 
+
+
+def _validate_agent(tool, model):
+    if tool == "shell" or tool not in available_tools():
+        raise ValueError("tool unavailable")
+    if model and not tool_models.valid_model(tool, model):
+        raise ValueError("unknown model")
+
+
+def _start_lead(team):
+    preferred = team["lead_session"]
+    tool = team["lead_tool"] or session_base(preferred)
+    model = team["lead_model"]
+    if preferred and session_base(preferred) != tool:
+        raise ValueError("session/tool mismatch")
+    _validate_agent(tool, model)
+    session = allocate_lead_session(tool, preferred, team["id"])
+    started = session not in running_sessions()
+    if started:
+        env = {
+            "AGENTPORT_TEAM_ID": team["id"], "AGENTPORT_TEAM_SLUG": team["slug"],
+            "AGENTPORT_TEAM_ROLE": "lead", "AGENTPORT_TEAM_GOAL": team["goal"],
+            "AGENTPORT_PROJECTS": json.dumps(team["projects"]),
+        }
+        start_session(session, project=team["project"], team=team["id"], role="lead", env=env, model=model)
+        try:
+            _send_assignment(session, lead_prompt(team))
+        except RuntimeError:
+            kill_session(session)
+            raise
+    if session != preferred or not team["lead_tool"]:
+        orchestrator.set_lead(team["id"], session, tool, model)
+    return {"started": started, "session": session, "tool": tool, "model": model}
+
+
+class TeamRuntime:
+    launch = staticmethod(_launch_worker)
+    start_lead = staticmethod(_start_lead)
+
+    @staticmethod
+    def snapshot():
+        result = tmux("list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}\t#{@team}\t#{@task}\t#{@role}"
+                      "\t#{window_activity}\t#{@attempt}\t#{pane_current_command}\t#{session_attached}\t#{window_active}\t#{pane_active}")
+        if result is None:
+            return None
+        if result.returncode:
+            return {} if "no server running" in result.stderr or "No such file" in result.stderr else None
+        states = statuses_snapshot()
+        candidates = {}
+        for line in result.stdout.splitlines():
+            name, dead, team, task, role, activity, attempt, command, attached, window, pane = line.split("\t", 10)
+            if dead != "0":
+                continue
+            candidates.setdefault(name, []).append({
+                "team": team, "task": task, "role": role, "activity": int(activity or 0),
+                "state": states.get(name, {}).get("state"), "attempt": int(attempt or 0),
+                "command": command, "attached": attached != "0",
+                "managed": bool(team and task and role in ("worker", "lead")),
+                "active": window == "1" and pane == "1",
+            })
+        panes = {}
+        for name, items in candidates.items():
+            # A worker may legitimately work in a non-active tmux window. Prefer
+            # managed metadata over the currently visible pane, otherwise the
+            # scheduler would mistake a live worker for an exited session.
+            panes[name] = max(items, key=lambda item: (item["managed"], item["active"], item["activity"]))
+            panes[name].pop("managed", None)
+            panes[name].pop("active", None)
+        return panes
+
+    @staticmethod
+    def available(member):
+        return member["tool"] != "shell" and member["tool"] in available_tools() and member["tool"] not in missing_credentials()
+
+    @staticmethod
+    def stop_worker(task):
+        _stop_worker(task)
+
+    @staticmethod
+    def allocate(tool):
+        try:
+            return allocate_worker_session(tool, "")
+        except RuntimeError:
+            # Освобождаем только закончившуюся управляемую сессию. Пользовательские панели не трогаем.
+            for name, pane in (TeamRuntime.snapshot() or {}).items():
+                if session_base(name) != tool or pane["role"] != "worker" or pane["attached"]:
+                    continue
+                task = orchestrator.get_task(pane["task"])
+                if (task and task["member_id"] and task["owner_session"] == name and task["attempt"] == pane["attempt"]
+                        and task["status"] not in team_runtime.ACTIVE and time.time() - task["updated_at"] > 5):
+                    _stop_worker(task)
+                    return allocate_worker_session(tool, "")
+            raise
+
+    @staticmethod
+    def notify_lead(team, pending):
+        session = team["lead_session"]
+        pane = (TeamRuntime.snapshot() or {}).get(session)
+        if not pane or pane["team"] != team["id"] or pane["role"] != "lead" or pane["command"] in ("sh", "bash", "zsh", "fish", "dash"):
+            raise RuntimeError("Нет активной панели лида")
+        # В терминал идут только системные идентификаторы. Текст сообщений читается из журнала.
+        text = (f"Проверь события до №{pending[0]['id']}: agentport team events {team['id']}. "
+                f"Обнови план и проверь результаты через agentport team show {team['id']}. "
+                "При вопросе ответь исполнителю через agentport send <session> --text 'ответ'.")
+        _send_assignment(session, text)
+
+    @staticmethod
+    def publish(event):
+        team = event["team_id"]
+        emit("orchestration", {"team": team, "id": event["id"], "task": event["task_id"], "action": event["kind"]})
+        if event["kind"] in ("attention", "completed", "ask", "stalled"):
+            text = {"attention": "Команде требуется решение", "completed": "Все задачи запуска выполнены",
+                    "ask": "Исполнитель задал вопрос", "stalled": "Проверьте состояние исполнителя"}[event["kind"]]
+            payload = {"title": "AgentPort", "body": text, "url": "/team.html?team=" + team, "tag": team}
+            emit("notify", payload)
+            threading.Thread(target=push_custom, args=(payload,), daemon=True).start()
+
+
+scheduler = team_runtime.Scheduler(TeamRuntime())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1020,6 +1200,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({
                     "team": team,
                     "tasks": orchestrator.list_tasks(team_id=team["id"]),
+                    "members": orchestrator.members(team_id),
+                    "events": orchestrator.events(team_id),
+                    "run": orchestrator.latest_run(team_id),
                 })
                 return
             if path == "/api/tasks":
@@ -1035,6 +1218,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({
                     "task": task,
                     "worktrees": orchestrator.workspaces_for_task(task["id"]),
+                    "events": orchestrator.events(task["team_id"], task["id"]),
                 })
                 return
             if path.startswith("/api/workspaces/"):
@@ -1098,69 +1282,40 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "update":
                 team = orchestrator.update_team(
                     parts[3], body.get("slug"), body.get("projects"), body.get("goal"),
+                    body.get("max_parallel"), body.get("auto_integrate"), body.get("budget_seconds"),
+                    body.get("require_review"),
                 )
                 self._send({"team": team})
                 return
-            if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "start":
-                team = orchestrator.get_team(parts[3])
+            if len(parts) == 5 and parts[1:3] == ["api", "teams"]:
+                team_id, action = parts[3], parts[4]
+                team = orchestrator.get_team(team_id)
                 if not team:
-                    self._send({"error": "team not found"}, 404)
-                    return
-                tool = (team.get("lead_tool") or "").strip()
-                session = (team.get("lead_session") or "").strip()
-                if not tool and session:
-                    tool = session_base(session) or ""
-                if not tool:
-                    self._send({"error": "lead not set"}, 400)
-                    return
-                if tool not in available_tools():
-                    self._send({"error": "tool unavailable"}, 400)
-                    return
-                try:
-                    session = allocate_lead_session(tool, session, team["id"])
-                except RuntimeError as exc:
-                    self._send({"error": str(exc)}, 409)
-                    return
-                tool = session_base(session) or tool
-                lead_model = (team.get("lead_model") or "").strip()
-                if lead_model and not tool_models.valid_model(tool, lead_model):
-                    self._send({"error": "unknown model"}, 400)
-                    return
-                env = {
-                    "AGENTPORT_TEAM_ID": team["id"],
-                    "AGENTPORT_TEAM_SLUG": team.get("slug", ""),
-                    "AGENTPORT_TEAM_ROLE": "lead",
-                    "AGENTPORT_TEAM_GOAL": team.get("goal") or "",
-                    "AGENTPORT_PROJECTS": json.dumps(team.get("projects") or []),
-                }
-                if lead_model:
-                    env["AGENTPORT_MODEL"] = lead_model
-                started = session not in running_sessions()
-                if started:
-                    project = (team.get("projects") or [""])[0]
-                    start_session(
-                        session, project=project, team=team["id"], role="lead",
-                        env=env, model=lead_model or None,
-                    )
-                    time.sleep(1.2)
-                    prompt = lead_prompt(team)
-                    tmux("send-keys", "-l", "-t", session, prompt)
-                    tmux("send-keys", "-t", session, "Enter")
+                    raise KeyError("team not found")
+                if action == "start":
+                    result = _start_lead(team)
+                    emit("ui", {"action": "open", "tool": result["tool"], "session": result["session"]})
+                elif action == "member":
+                    if body.get("enabled", True):
+                        _validate_agent(body.get("tool"), body.get("model"))
+                    result = {"member": orchestrator.change_member(team_id, body)}
+                elif action == "remove-member":
+                    orchestrator.change_member(team_id, body, remove=True)
+                    result = {"removed": True}
+                elif action in ("run", "pause", "resume"):
+                    result = {"run": orchestrator.control_run(team_id, action)}
+                elif action == "message":
+                    result = {"event": orchestrator.message(team_id, body.get("message"))}
                 else:
-                    tmux("set-option", "-t", session, "@team", team["id"])
-                    tmux("set-option", "-t", session, "@role", "lead")
-                    for key, value in env.items():
-                        tmux("set-environment", "-t", session, key, str(value))
-                if (team.get("lead_session") != session or team.get("lead_tool") != tool
-                        or team.get("lead_model") != lead_model):
-                    orchestrator.set_lead(team["id"], session, tool, lead_model)
-                emit("ui", {"action": "open", "tool": tool, "session": session})
-                self._send({"started": started, "session": session, "tool": tool, "model": lead_model})
+                    self.send_error(404)
+                    return
+                self._send(result)
                 return
             if path == "/api/tasks":
                 task = orchestrator.create_task(
                     body.get("team_id", ""), body.get("title", ""),
                     body.get("brief", ""), body.get("repos"), body.get("write_scopes"),
+                    depends_on=body.get("depends_on"), role=body.get("role", ""), priority=body.get("priority", 2),
                 )
                 self._send({"task": task})
                 return
@@ -1183,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not tool:
                         self._send({"error": "tool required"}, 400)
                         return
-                    if tool not in available_tools():
+                    if tool == "shell" or tool not in available_tools():
                         self._send({"error": "tool unavailable"}, 400)
                         return
                     if model and not tool_models.valid_model(tool, model):
@@ -1194,30 +1349,41 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError as exc:
                         self._send({"error": str(exc)}, 400)
                         return
-                    task, workspace, env = orchestrator.assign_task(task_id, session, tool, model)
-                    started = session not in running_sessions()
-                    if started:
-                        start_session(
-                            session, project=task["project"], workspace=workspace,
-                            team=task["team_id"], task=task["id"], role="worker",
-                            env=env, model=model or None,
-                        )
-                    self._send({"task": task, "workspace": workspace, "env": env, "started": started})
+                    task, workspace, env = orchestrator.assign_task(task_id, session, tool, model, _launch_worker,
+                                                                    attempt=body.get("attempt"))
+                    self._send({"task": task, "workspace": workspace, "env": env, "started": True})
                     return
-                if action == "complete":
+                if action in ("progress", "ask"):
+                    task = orchestrator.get_task(task_id)
+                    if not task:
+                        raise KeyError("task not found")
+                    orchestrator.message(task["team_id"], body.get("message"), kind=action, task_id=task_id,
+                                         attempt=body.get("attempt"))
+                    self._send({"task": orchestrator.get_task(task_id)})
+                    return
+                if action == "accept":
+                    task = orchestrator.accept_task(task_id, body.get("attempt"))
+                elif action == "complete":
                     task = orchestrator.complete_task(
-                        task_id, body.get("status", "done"), body.get("summary", ""),
+                        task_id, body.get("status", "done"), body.get("summary", ""), body.get("attempt"),
                     )
+                elif action == "review":
+                    task = orchestrator.review_task(
+                        task_id, body.get("decision", ""), body.get("summary", ""), body.get("attempt"),
+                        self.headers.get("Remote-User") or "-",
+                    )
+                elif action == "reopen":
+                    task = orchestrator.reopen_task(task_id, _stop_worker, body.get("attempt"))
+                elif action == "cancel":
+                    task = orchestrator.cancel_task(task_id, _stop_worker, body.get("attempt"))
+                else:
+                    task = None
+                if task:
+                    emit("task", {"id": task_id, "team": task["team_id"], "status": task["status"]})
                     self._send({"task": task})
                     return
-                if action == "reopen":
-                    self._send({"task": orchestrator.reopen_task(task_id)})
-                    return
-                if action == "cancel":
-                    self._send({"task": orchestrator.cancel_task(task_id)})
-                    return
                 if action == "enqueue":
-                    orchestrator.enqueue(task_id)
+                    orchestrator.enqueue(task_id, body.get("attempt"))
                     self._send({"queued": True, "task": orchestrator.get_task(task_id)})
                     return
         except KeyError as exc:
@@ -1369,6 +1535,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith(("/api/teams", "/api/tasks", "/api/workspaces",
                             "/api/integration", "/api/repos")):
             self._orch_post(path, self._qs())
+            scheduler.wake.set()
             return
         if path == "/api/status":
             path = "/status"
@@ -1560,4 +1727,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     BIND = os.environ.get("BIND", "0.0.0.0")
     PORT = int(os.environ.get("PORT", "8092"))
-    ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
+    orchestrator.resume_integrations()
+    scheduler.start()
+    server.serve_forever()

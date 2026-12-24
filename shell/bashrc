@@ -52,7 +52,14 @@ alias gl='git log --oneline --graph --decorate -20'
 # ---------- prompt ----------
 _agentport_ps1() {
   local st="${1:-0}" cwd git="" mark
-  cwd='\[\e[38;5;149m\]\w\[\e[0m\]'
+  if [ "$PWD" = "$HOME" ]; then
+    cwd='\[\e[38;5;149m\]~\[\e[0m\]'
+  elif [ "$PWD" = / ]; then
+    cwd='\[\e[38;5;149m\]/\[\e[0m\]'
+  else
+    # только последний каталог: /workspace/projects/app → /app
+    cwd='\[\e[38;5;149m\]/\W\[\e[0m\]'
+  fi
   if declare -F __git_ps1 >/dev/null 2>&1; then
     git="$(__git_ps1 ' \[\e[38;5;80m\](%s)\[\e[0m\]')"
   fi

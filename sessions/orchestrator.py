@@ -16,6 +16,9 @@ import sqlite3
 import subprocess
 import threading
 import time
+from contextlib import closing, contextmanager
+
+from sessions.dependency_git import prepare_base
 
 PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 WORK_ROOT = os.environ.get("AGENTPORT_WORK_ROOT", "/workspace/work")
@@ -29,7 +32,15 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
 REPO_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SESSION_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
-TASK_ACTIVE = {"queued", "claimed", "working", "integrating"}
+TASK_TRANSITIONS = {
+    "queued": {"claimed", "cancelled"},
+    "claimed": {"working", "failed", "cancelled"},
+    "working": {"done", "failed", "cancelled"},
+    "done": {"integrating", "queued"},
+    "failed": {"queued"},
+    "conflict": {"queued"},
+    "cancelled": {"queued"},
+}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS teams (
@@ -42,7 +53,44 @@ CREATE TABLE IF NOT EXISTS teams (
   lead_tool TEXT DEFAULT '',
   lead_model TEXT DEFAULT '',
   auto_integrate INTEGER DEFAULT 0,
+  max_parallel INTEGER DEFAULT 4,
+  budget_seconds INTEGER DEFAULT 0,
+  require_review INTEGER DEFAULT 0,
   created_at INTEGER, updated_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS team_members (
+  id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT DEFAULT '',
+  tool TEXT DEFAULT '',
+  model TEXT DEFAULT '',
+  instructions TEXT DEFAULT '',
+  enabled INTEGER DEFAULT 1,
+  created_at INTEGER, updated_at INTEGER,
+  UNIQUE(team_id, name)
+);
+CREATE TABLE IF NOT EXISTS team_runs (
+  id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  goal TEXT DEFAULT '',
+  status TEXT DEFAULT 'running',
+  last_event INTEGER DEFAULT 0,
+  lead_starts INTEGER DEFAULT 0,
+  started_at INTEGER, updated_at INTEGER, finished_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS orchestration_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id TEXT NOT NULL,
+  task_id TEXT DEFAULT '',
+  kind TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS task_dependencies (
+  task_id TEXT NOT NULL,
+  depends_on TEXT NOT NULL,
+  PRIMARY KEY(task_id, depends_on)
 );
 CREATE TABLE IF NOT EXISTS tasks (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,9 +103,22 @@ CREATE TABLE IF NOT EXISTS tasks (
   write_scopes TEXT DEFAULT '[]',
   status TEXT DEFAULT 'queued',
   owner_session TEXT DEFAULT '',
+  role TEXT DEFAULT '',
+  priority INTEGER DEFAULT 2,
+  member_id TEXT DEFAULT '',
+  progress TEXT DEFAULT '',
+  run_id TEXT DEFAULT '',
+  retry_at INTEGER DEFAULT 0,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  started_at INTEGER DEFAULT 0,
+  review_status TEXT DEFAULT 'approved',
+  review_result TEXT DEFAULT '',
+  reviewed_at INTEGER DEFAULT 0,
+  reviewer TEXT DEFAULT '',
   tool TEXT DEFAULT '',
   model TEXT DEFAULT '',
   base_commits TEXT DEFAULT '{}',
+  result_commits TEXT DEFAULT '{}',
   result TEXT DEFAULT '',
   created_at INTEGER, updated_at INTEGER, finished_at INTEGER
 );
@@ -84,6 +145,26 @@ CREATE TABLE IF NOT EXISTS integration_queue (
 );
 """
 
+_INDEXES = """
+CREATE INDEX IF NOT EXISTS tasks_by_team ON tasks(team_id, status);
+CREATE INDEX IF NOT EXISTS events_by_team ON orchestration_events(team_id, id);
+CREATE INDEX IF NOT EXISTS dependencies_by_parent ON task_dependencies(depends_on);
+CREATE UNIQUE INDEX IF NOT EXISTS active_run ON team_runs(team_id) WHERE finished_at IS NULL;
+CREATE TRIGGER IF NOT EXISTS task_created AFTER INSERT ON tasks BEGIN
+  INSERT INTO orchestration_events(team_id, task_id, kind, message, created_at)
+  VALUES (NEW.team_id, NEW.id, 'created', NEW.title, NEW.created_at);
+END;
+CREATE TRIGGER IF NOT EXISTS task_status AFTER UPDATE OF status ON tasks WHEN NEW.status != OLD.status BEGIN
+  INSERT INTO orchestration_events(team_id, task_id, kind, message, created_at)
+  VALUES (NEW.team_id, NEW.id, NEW.status, NEW.title || ' → ' || NEW.status ||
+    CASE WHEN NEW.status='claimed' THEN ' · ' || NEW.owner_session
+         WHEN NEW.status IN ('done','failed') THEN ' · ' || substr(NEW.result,1,400) ELSE '' END, NEW.updated_at);
+END;
+"""
+_SCHEMA_LOCK = threading.Lock()
+_LAUNCHING = set()
+
+
 _LOCK = threading.Lock()
 _STOP = threading.Event()
 _WORKER = None
@@ -98,12 +179,26 @@ def _new_id(prefix):
 
 
 def db():
+    parent = os.path.dirname(DB_PATH)
+    if parent and not os.path.isdir(parent):
+        os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=10000")
-    conn.executescript(SCHEMA)
-    _migrate(conn)
+    if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+        with _SCHEMA_LOCK:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+                conn.executescript(SCHEMA)
+                _migrate(conn)
+                conn.executescript(_INDEXES + "PRAGMA user_version=1;")
     return conn
+
+
+@contextmanager
+def _transaction():
+    with closing(db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
 
 
 def _rows(conn, sql, args=()):
@@ -159,15 +254,43 @@ def _project_list(value):
 def _migrate(conn):
     """Доводит старую схему до мульти-проектной (idempotent)."""
     cols = {row[1] for row in conn.execute("PRAGMA table_info(teams)")}
+    if "max_parallel" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN max_parallel INTEGER DEFAULT 4")
     if "projects" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN projects TEXT DEFAULT '[]'")
+    if "budget_seconds" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN budget_seconds INTEGER DEFAULT 0")
+    if "require_review" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN require_review INTEGER DEFAULT 0")
     if "lead_model" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN lead_model TEXT DEFAULT ''")
+    run_cols = {row[1] for row in conn.execute("PRAGMA table_info(team_runs)")}
+    if "last_event" not in run_cols:
+        conn.execute("ALTER TABLE team_runs ADD COLUMN last_event INTEGER DEFAULT 0")
+    if "lead_starts" not in run_cols:
+        conn.execute("ALTER TABLE team_runs ADD COLUMN lead_starts INTEGER DEFAULT 0")
     task_cols = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
+    for name, spec in (("role", "TEXT DEFAULT ''"), ("priority", "INTEGER DEFAULT 2"),
+                       ("member_id", "TEXT DEFAULT ''"), ("progress", "TEXT DEFAULT ''"),
+                       ("run_id", "TEXT DEFAULT ''"), ("retry_at", "INTEGER DEFAULT 0")):
+        if name not in task_cols:
+            conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {spec}")
+    if "result_commits" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN result_commits TEXT DEFAULT '{}'")
+    if "attempt" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0")
     if "tool" not in task_cols:
         conn.execute("ALTER TABLE tasks ADD COLUMN tool TEXT DEFAULT ''")
     if "model" not in task_cols:
         conn.execute("ALTER TABLE tasks ADD COLUMN model TEXT DEFAULT ''")
+    if "started_at" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN started_at INTEGER DEFAULT 0")
+    for name, spec in (("review_status", "TEXT DEFAULT 'approved'"),
+                       ("review_result", "TEXT DEFAULT ''"),
+                       ("reviewed_at", "INTEGER DEFAULT 0"),
+                       ("reviewer", "TEXT DEFAULT ''")):
+        if name not in task_cols:
+            conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {spec}")
     for row in conn.execute("SELECT id, project, projects FROM teams").fetchall():
         try:
             projects = json.loads(row["projects"] or "[]")
@@ -322,13 +445,14 @@ def set_lead(team_id, session, tool="", model=""):
             "UPDATE teams SET lead_session=?, lead_tool=?, lead_model=?, updated_at=? WHERE id=?",
             (session, tool, model, _now(), team_id),
         )
+        _event(conn, team_id, "lead", "Лид: " + (session or tool or "пользователь"))
         conn.commit()
     finally:
         conn.close()
     return get_team(team_id)
 
 
-def update_team(team_id, slug=None, projects=None, goal=None):
+def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None):
     team = get_team(team_id)
     if not team:
         raise KeyError("team not found")
@@ -355,6 +479,26 @@ def update_team(team_id, slug=None, projects=None, goal=None):
     if goal is not None:
         sets.append("goal=?")
         args.append(str(goal))
+    if max_parallel is not None:
+        if type(max_parallel) is not int or not 1 <= max_parallel <= 16:
+            raise ValueError("max_parallel: 1..16")
+        sets.append("max_parallel=?")
+        args.append(max_parallel)
+    if auto_integrate is not None:
+        if not isinstance(auto_integrate, bool):
+            raise ValueError("auto_integrate must be boolean")
+        sets.append("auto_integrate=?")
+        args.append(int(auto_integrate))
+    if budget_seconds is not None:
+        if type(budget_seconds) is not int or not 0 <= budget_seconds <= 604800:
+            raise ValueError("budget_seconds: 0..604800")
+        sets.append("budget_seconds=?")
+        args.append(budget_seconds)
+    if require_review is not None:
+        if not isinstance(require_review, bool):
+            raise ValueError("require_review must be boolean")
+        sets.append("require_review=?")
+        args.append(int(require_review))
     if not sets:
         return team
     sets.append("updated_at=?")
@@ -363,6 +507,14 @@ def update_team(team_id, slug=None, projects=None, goal=None):
     conn = db()
     try:
         conn.execute("UPDATE teams SET " + ", ".join(sets) + " WHERE id=?", args)
+        if require_review is True:
+            now = _now()
+            conn.execute(
+                "UPDATE tasks SET review_status='pending',review_result='',reviewed_at=0,reviewer='',updated_at=? "
+                "WHERE team_id=? AND status='done'",
+                (now, team_id),
+            )
+        _event(conn, team_id, "settings", "Настройки команды изменены")
         conn.commit()
     finally:
         conn.close()
@@ -370,6 +522,149 @@ def update_team(team_id, slug=None, projects=None, goal=None):
         for project in new_projects:
             sync_repos(project)
     return get_team(team_id)
+
+
+def _event(conn, team_id, kind, message, task_id=""):
+    cur = conn.execute(
+        "INSERT INTO orchestration_events(team_id,task_id,kind,message,created_at) VALUES (?,?,?,?,?)",
+        (team_id, task_id, kind, message, _now()),
+    )
+    return cur.lastrowid
+
+
+def events(team_id, task_id=None, after=None):
+    sql = "SELECT * FROM orchestration_events WHERE team_id=?"
+    args = [team_id]
+    if task_id:
+        sql += " AND task_id=?"
+        args.append(task_id)
+    if after is not None:
+        sql += " AND id>?"
+        args.append(after)
+    with closing(db()) as conn:
+        return _rows(conn, sql + " ORDER BY id DESC LIMIT 100", args)
+
+
+def _text(value, label, maximum=2000, required=True):
+    if not isinstance(value, str) or len(value) > maximum or (required and not value.strip()):
+        raise ValueError(f"bad {label}")
+    return value.strip()
+
+
+def message(team_id, text, *, kind="message", task_id="", attempt=None):
+    text = _text(text, "message")
+    with _transaction() as conn:
+        if not _one(conn, "SELECT id FROM teams WHERE id=?", (team_id,)):
+            raise KeyError("team not found")
+        if task_id and kind in ("ask", "progress"):
+            task = _one(conn, "SELECT status,attempt FROM tasks WHERE id=? AND team_id=?", (task_id, team_id))
+            if not task or task["status"] != "working" or (attempt is not None and task["attempt"] != attempt):
+                raise ValueError("task is not working or attempt is stale")
+            conn.execute("UPDATE tasks SET progress=?,updated_at=? WHERE id=?", (text, _now(), task_id))
+        eid = _event(conn, team_id, kind, text, task_id)
+        return _one(conn, "SELECT * FROM orchestration_events WHERE id=?", (eid,))
+
+
+def members(team_id):
+    with closing(db()) as conn:
+        return _rows(conn, """
+            SELECT m.*, t.id AS task_id, t.owner_session AS session,
+                CASE WHEN t.id IS NOT NULL THEN 'busy' WHEN m.enabled THEN 'idle' ELSE 'disabled' END AS state
+            FROM team_members m LEFT JOIN tasks t ON t.member_id=m.id AND t.status IN ('claimed','working')
+            WHERE m.team_id=? ORDER BY m.rowid
+        """, (team_id,))
+
+
+def change_member(team_id, data, *, remove=False):
+    mid = data.get("id")
+    with _transaction() as conn:
+        if not _one(conn, "SELECT id FROM teams WHERE id=?", (team_id,)):
+            raise KeyError("team not found")
+        old = _one(conn, "SELECT * FROM team_members WHERE team_id=? AND id=?", (team_id, mid))
+        if (mid or remove) and not old:
+            raise KeyError("member not found")
+        if old and _one(conn, "SELECT id FROM tasks WHERE member_id=? AND status IN ('claimed','working')", (mid,)):
+            raise ValueError("Сначала завершите или отмените задачу участника")
+        if remove:
+            conn.execute("DELETE FROM team_members WHERE id=?", (mid,))
+            _event(conn, team_id, "member", "Участник удалён: " + old["name"])
+            return None
+        member = {**(old or {}), **data}
+        name = _text(member.get("name"), "name", 80)
+        role = _text(member.get("role", ""), "role", 80, False)
+        instructions = _text(member.get("instructions", ""), "instructions", 8000, False)
+        enabled = member.get("enabled", True)
+        if enabled not in (0, 1):
+            raise ValueError("bad enabled")
+        mid = mid or _new_id("mb-")
+        if _one(conn, "SELECT id FROM team_members WHERE team_id=? AND name=? AND id!=?", (team_id, name, mid)):
+            raise ValueError("member name exists")
+        conn.execute("""
+            INSERT INTO team_members(id,team_id,name,role,tool,model,instructions,enabled,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+            name=excluded.name,role=excluded.role,tool=excluded.tool,model=excluded.model,
+            instructions=excluded.instructions,enabled=excluded.enabled,updated_at=excluded.updated_at
+        """, (mid, team_id, name, role, _text(member.get("tool"), "tool", 64), member.get("model", ""),
+              instructions, int(enabled), _now(), _now()))
+        _event(conn, team_id, "member", ("Изменён: " if old else "Добавлен: ") + name)
+        return _one(conn, "SELECT * FROM team_members WHERE id=?", (mid,))
+
+
+def _run(conn, team_id):
+    return _one(conn, "SELECT * FROM team_runs WHERE team_id=? ORDER BY rowid DESC LIMIT 1", (team_id,))
+
+
+def latest_run(team_id):
+    with closing(db()) as conn:
+        return _run(conn, team_id)
+
+
+def control_run(team_id, action):
+    with _transaction() as conn:
+        team = _one(conn, "SELECT * FROM teams WHERE id=?", (team_id,))
+        if not team:
+            raise KeyError("team not found")
+        run = _run(conn, team_id)
+        if action == "run":
+            if run and run["finished_at"] is None:
+                raise ValueError("Запуск уже существует. Используйте возобновление.")
+            if not (team["lead_tool"] or team["lead_session"]) and not _one(
+                conn, "SELECT id FROM tasks WHERE team_id=? AND status IN ('queued','claimed','working','integrating')", (team_id,),
+            ):
+                raise ValueError("Добавьте задачу или назначьте лида")
+            rid = _new_id("run-")
+            last = conn.execute("SELECT COALESCE(MAX(id),0) FROM orchestration_events WHERE team_id=?", (team_id,)).fetchone()[0]
+            conn.execute("INSERT INTO team_runs(id,team_id,goal,started_at,updated_at,last_event) VALUES(?,?,?,?,?,?)",
+                         (rid, team_id, team["goal"], _now(), _now(), last))
+            conn.execute("UPDATE tasks SET run_id=? WHERE team_id=? AND status IN ('queued','claimed','working','integrating')",
+                         (rid, team_id))
+            status = "running"
+        else:
+            allowed = {"pause": ("running", "attention"), "resume": ("paused", "attention")}
+            if not run or run["status"] not in allowed.get(action, ()):
+                raise ValueError("invalid run transition")
+            status = "paused" if action == "pause" else "running"
+            conn.execute("UPDATE team_runs SET status=?,lead_starts=0,updated_at=? WHERE id=?", (status, _now(), run["id"]))
+        _event(conn, team_id, "run", {"run": "Команда запущена", "resume": "Назначения возобновлены",
+                                      "pause": "Новые назначения приостановлены"}[action])
+        return _run(conn, team_id)
+
+
+def _task_views(conn, rows):
+    if not rows:
+        return rows
+    for task in rows:
+        task.update(depends_on=[], blocked_by=[])
+    by_id = {task["id"]: task for task in rows}
+    for dep in conn.execute("""
+        SELECT d.task_id,d.depends_on,p.status FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on
+        WHERE d.task_id IN (SELECT value FROM json_each(?)) ORDER BY d.rowid
+    """, (json.dumps(list(by_id)),)):
+        task = by_id[dep["task_id"]]
+        task["depends_on"].append(dep["depends_on"])
+        if dep["status"] not in ("done", "integrated"):
+            task["blocked_by"].append(dep["depends_on"])
+    return rows
 
 
 # --- tasks -----------------------------------------------------------------
@@ -388,7 +683,7 @@ def list_tasks(team_id=None, status=None):
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY seq ASC"
-        return _rows(conn, sql, args)
+        return _task_views(conn, _rows(conn, sql, args))
     finally:
         conn.close()
 
@@ -396,7 +691,8 @@ def list_tasks(team_id=None, status=None):
 def get_task(task_id):
     conn = db()
     try:
-        return _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        rows = _task_views(conn, _rows(conn, "SELECT * FROM tasks WHERE id=?", (task_id,)))
+        return rows[0] if rows else None
     finally:
         conn.close()
 
@@ -425,12 +721,19 @@ def _normalize_scope(scope, project=""):
     return f"{repo_part}:{glob}"
 
 
-def create_task(team_id, title, brief="", repos=None, write_scopes=None):
+def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2):
+    role = _text(role, "role", 80, False)
+    if type(priority) is not int or not 0 <= priority <= 3:
+        raise ValueError("priority: 0..3")
+    if depends_on is not None and (not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on)):
+        raise ValueError("depends_on must be a list of task IDs")
+    dependencies = list(dict.fromkeys(depends_on or ()))
     team = get_team(team_id)
     if not team:
         raise KeyError("team not found")
-    if not title or len(title) > 200:
-        raise ValueError("bad title")
+    title = _text(title, "title", 200)
+    if not isinstance(brief, str) or (repos is not None and not isinstance(repos, list)):
+        raise ValueError("invalid task description or repositories")
     projects = team["projects"]
     all_repos = []
     for project in projects:
@@ -447,28 +750,33 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None):
                 return matches[0]
         raise ValueError(f"unknown repo {entry}")
 
-    selected = [resolve(r) for r in repos] if repos else list(by_id.keys())
+    selected = list(dict.fromkeys(resolve(r) for r in repos)) if repos else list(by_id)
+    if write_scopes is not None and not isinstance(write_scopes, list):
+        raise ValueError("write_scopes must be a list")
     raw_scopes = [str(s).strip() for s in (write_scopes or []) if str(s).strip()]
     scopes = []
     for raw in raw_scopes:
         repo_part, sep, glob = raw.partition(":")
         key = resolve(repo_part)
-        scopes.append(f"{key}:{glob if sep else '*'}")
+        if key not in selected or (sep and not glob.strip()):
+            raise ValueError(f"invalid write scope: {raw}")
+        scopes.append(f"{key}:{glob.strip() if sep else '*'}")
     now = _now()
     task_id = _new_id("tk-")
-    conn = db()
-    try:
+    with _transaction() as conn:
+        # Только существующие задачи этой команды: ребро всегда ведёт к меньшему seq.
+        for dep in dependencies:
+            if not _one(conn, "SELECT id FROM tasks WHERE team_id=? AND id=?", (team_id, dep)):
+                raise ValueError(f"unknown dependency: {dep}")
+        run = _run(conn, team_id)
+        rid = run["id"] if run and run["finished_at"] is None else ""
         conn.execute(
-            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,status,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (task_id, team_id, projects[0], title, brief, json.dumps(selected),
-             json.dumps(scopes), "queued", now, now),
+            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,run_id,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (task_id, team_id, projects[0], title, brief, json.dumps(selected), json.dumps(scopes), role, priority, rid, now, now),
         )
-        conn.commit()
-        task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
-    finally:
-        conn.close()
-    return task
+        conn.executemany("INSERT INTO task_dependencies(task_id,depends_on) VALUES(?,?)", ((task_id, dep) for dep in dependencies))
+    return get_task(task_id)
 
 
 def _workspace_dir(task):
@@ -481,6 +789,13 @@ def _task_env(task):
     return {
         "AGENTPORT_TASK_ID": task["id"],
         "AGENTPORT_TEAM_ID": task["team_id"],
+        "AGENTPORT_TEAM_ROLE": "worker",
+        "AGENTPORT_MEMBER_ID": task["member_id"],
+        "AGENTPORT_TASK_ROLE": task["role"],
+        "AGENTPORT_RUN_ID": task["run_id"],
+        "AGENTPORT_TASK_ATTEMPT": str(task["attempt"]),
+        "AGENTPORT_WORKSPACE": _workspace_dir(task),
+        "AGENTPORT_WRITE_SCOPES": task["write_scopes"],
         "AGENTPORT_PROJECT": task["project"],
         "AGENTPORT_TASK_TOOL": task.get("tool") or "",
         "AGENTPORT_TASK_MODEL": task.get("model") or "",
@@ -493,134 +808,300 @@ def _task_env(task):
     }
 
 
-def _create_worktrees(task):
+def _git_output(path, *args):
+    res = _git(path, *args)
+    if res.returncode:
+        raise RuntimeError((res.stderr or res.stdout or "git failed").strip()[-400:])
+    return res.stdout
+
+
+def _prerequisites(conn, task_id):
+    return _rows(conn, """
+        WITH RECURSIVE parents(id) AS (
+          SELECT depends_on FROM task_dependencies WHERE task_id=?
+          UNION SELECT d.depends_on FROM task_dependencies d JOIN parents p ON d.task_id=p.id
+        )
+        SELECT t.id,t.title,t.result,t.status,t.result_commits,t.repos FROM tasks t JOIN parents p ON p.id=t.id
+        ORDER BY t.seq
+    """, (task_id,))
+
+
+def _create_worktrees(task, parents, member):
     keys = _task_repo_keys(task)
-    projects = sorted({key.split("/", 1)[0] for key in keys})
-    repo_rows = []
-    for project in projects:
-        repo_rows.extend(sync_repos(project))
-    by_id = {r["id"]: r for r in repo_rows}
-    base_commits = json.loads(task["base_commits"] or "{}")
+    repos = {r["id"]: r for project in sorted({key.split("/", 1)[0] for key in keys})
+             for r in sync_repos(project)}
     workspace = _workspace_dir(task)
-    os.makedirs(workspace, exist_ok=True)
     os.makedirs(os.path.join(workspace, ".tmp"), exist_ok=True)
-    conn = db()
-    created = []
-    try:
-        for key in keys:
-            repo = by_id.get(key)
-            if not repo:
-                continue
-            project = key.split("/", 1)[0]
-            local = key.split("/", 1)[1]
-            branch = f"ap/{task['id']}/{project}/{local}"
-            target = os.path.join(workspace, project, local)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            base = base_commits.get(key) or repo["branch"]
-            res = _git(repo["path"], "worktree", "add", target, "-b", branch, base)
-            if res.returncode != 0:
-                raise RuntimeError((res.stderr or res.stdout or "worktree add failed").strip()[-400:])
-            head = _git(repo["path"], "rev-parse", base)
-            sha = head.stdout.strip() if head.returncode == 0 else ""
-            conn.execute(
-                "INSERT INTO worktrees (task_id, repo_id, path, branch, base_sha) VALUES (?,?,?,?,?)",
-                (task["id"], key, target, branch, sha),
-            )
-            created.append((key, target))
-        conn.commit()
-    finally:
-        conn.close()
-    # env.json + TASK.md + RESULT.md
+    bases = json.loads(task["base_commits"] or "{}")
+    inherited = {}
+    for parent in parents:
+        commits = json.loads(parent["result_commits"])
+        for key in set(keys).intersection(json.loads(parent["repos"])):
+            if key not in commits:
+                raise ValueError(f"Нет зафиксированного результата {parent['id']} для {key}")
+            inherited.setdefault(key, []).append(commits[key])
+    for key in keys:
+        if key not in repos:
+            raise ValueError(f"missing repo: {key}")
+        repo = repos[key]
+        branch = f"ap/{task['id']}/{key}"
+        target = os.path.join(workspace, key)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        # Сохраняем даже частично созданные worktree: при повторном назначении
+        # нельзя терять локальные изменения или пересоздавать существующую ветку.
+        if not os.path.exists(os.path.join(target, ".git")):
+            if _git(repo["path"], "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0:
+                _git_output(repo["path"], "worktree", "add", target, branch)
+            else:
+                base = bases.get(key) or repo["branch"]
+                if key in inherited:
+                    base = prepare_base(repo["path"], base, inherited[key])
+                _git_output(repo["path"], "worktree", "add", target, "-b", branch, base)
+        if _git_output(target, "branch", "--show-current").strip() != branch:
+            raise ValueError(f"unexpected branch in {key}")
+        conn = db()
+        try:
+            saved = _one(conn, "SELECT base_sha FROM worktrees WHERE task_id=? AND repo_id=?", (task["id"], key))
+            if saved:
+                bases[key] = saved["base_sha"]
+            else:
+                bases[key] = bases.get(key) or _git_output(target, "rev-parse", "HEAD").strip()
+                conn.execute(
+                    "INSERT INTO worktrees (task_id, repo_id, path, branch, base_sha) VALUES (?,?,?,?,?)",
+                    (task["id"], key, target, branch, bases[key]),
+                )
+                conn.execute("UPDATE tasks SET base_commits=? WHERE id=?", (json.dumps(bases), task["id"]))
+                conn.commit()
+        finally:
+            conn.close()
     with open(os.path.join(workspace, "env.json"), "w", encoding="utf-8") as fh:
         json.dump(_task_env(task), fh, indent=2)
     with open(os.path.join(workspace, "TASK.md"), "w", encoding="utf-8") as fh:
-        fh.write(f"# {task['title']}\n\n{task['brief']}\n")
-    with open(os.path.join(workspace, "RESULT.md"), "w", encoding="utf-8") as fh:
-        fh.write("# Результат\n\n")
-    return workspace, created
+        scopes = json.loads(task["write_scopes"])
+        repos_text = ", ".join(keys) or "не указаны"
+        scope_text = ", ".join(scopes) + " (остальное только для чтения)" if scopes else "все выбранные репозитории"
+        fh.write(
+            f"# {task['title']}\n\n{task['brief']}\n\n"
+            f"Репозитории: {repos_text}\nОбласти записи: {scope_text}\n\n"
+            "Проверь и закоммить изменения, запиши итог в RESULT.md и выполни "
+            f"`agentport task done {task['id']}`. При ошибке: `agentport task fail {task['id']} --summary 'причина'`.\n"
+        )
+        if member:
+            fh.write(f"\n## Исполнитель: {member['name']} · {member['role']}\n{member['instructions']}\n")
+        for parent in parents:
+            fh.write(f"\n## Результат {parent['id']}: {parent['title']}\n{parent['result']}\n")
+    result = os.path.join(workspace, "RESULT.md")
+    if not os.path.exists(result):
+        with open(result, "w", encoding="utf-8") as fh:
+            fh.write("# Результат\n\n")
+    return workspace
 
 
-def assign_task(task_id, session="", tool="", model=""):
+def _require_transition(task, status, attempt=None):
+    if not task:
+        raise KeyError("task not found")
+    if attempt is not None and task["attempt"] != attempt:
+        raise ValueError("stale task attempt")
+    if status not in TASK_TRANSITIONS.get(task["status"], ()):
+        raise ValueError(f"cannot move task from {task['status']} to {status}")
+
+
+@contextmanager
+def _exclusive_launch(task_id):
+    # Не держим транзакцию SQLite в течение git worktree add и запуска CLI.
+    with _LOCK:
+        if task_id in _LAUNCHING:
+            raise ValueError("Запуск уже выполняется")
+        _LAUNCHING.add(task_id)
+    try:
+        yield
+    finally:
+        with _LOCK:
+            _LAUNCHING.remove(task_id)
+
+
+def assign_task(task_id, session="", tool="", model="", launch=None, *, member_id="", run_id="", attempt=None):
+    with _exclusive_launch(task_id):
+        return _assign(task_id, session, tool, model, launch, member_id, run_id, attempt)
+
+
+def _assign(task_id, session, tool, model, launch, member_id, run_id, attempt):
     if session and not SESSION_RE.fullmatch(session):
         raise ValueError("bad session")
     conn = db()
     try:
+        # Бронируем сессию и области одной короткой транзакцией, до любых Git-операций.
+        conn.execute("BEGIN IMMEDIATE")
         task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
-        if not task:
-            raise KeyError("task not found")
-        if task["status"] not in ("queued", "claimed"):
-            raise ValueError(f"task is {task['status']}")
-        if _scope_conflict(task, exclude=None):
-            raise ValueError("scope conflict")
-        task["tool"] = tool
-        task["model"] = model
-        workspace, _created = _create_worktrees(task)
+        _require_transition(task, "claimed", attempt)
+        parents = _prerequisites(conn, task_id)
+        blocked = [p["id"] for p in parents if p["status"] not in ("done", "integrated")]
+        if blocked:
+            raise ValueError("blocked by: " + ", ".join(blocked))
+        team_id = task["team_id"]
+        run = _run(conn, team_id)
+        if run_id and (not run or run["id"] != run_id or run["status"] != "running" or task["run_id"] != run_id):
+            raise ValueError("run not active")
+        limit = conn.execute("SELECT max_parallel FROM teams WHERE id=?", (team_id,)).fetchone()[0]
+        active = conn.execute("SELECT count(*) FROM tasks WHERE team_id=? AND status IN ('claimed','working')", (team_id,)).fetchone()[0]
+        if active >= limit:
+            raise ValueError("team parallel limit")
+        member = None
+        if member_id:
+            member = _one(conn, "SELECT * FROM team_members WHERE id=? AND team_id=? AND enabled=1", (member_id, team_id))
+            if not member or (member["tool"], member["model"]) != (tool, model):
+                raise ValueError("member unavailable")
+            if task["role"] and task["role"].casefold() != member["role"].casefold():
+                raise ValueError("member role mismatch")
+            if _one(conn, "SELECT id FROM tasks WHERE member_id=? AND status IN ('claimed','working')", (member_id,)):
+                raise ValueError("member busy")
+        if session and _one(conn, "SELECT id FROM tasks WHERE owner_session=? AND status IN ('claimed','working')", (session,)):
+            raise ValueError("session busy")
+        conflicts = _scope_conflict(task, conn)
+        if conflicts:
+            raise ValueError("scope conflict: " + ", ".join(conflicts))
         conn.execute(
-            "UPDATE tasks SET status='working', owner_session=?, tool=?, model=?, updated_at=? WHERE id=?",
-            (session, tool, model, _now(), task_id),
+            "UPDATE tasks SET status='claimed', owner_session=?, tool=?, model=?, member_id=?, progress='', "
+            "attempt=attempt+1, started_at=0, retry_at=0, updated_at=? WHERE id=?",
+            (session, tool, model, member_id, _now(), task_id),
         )
-        conn.commit()
         task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        conn.commit()
     finally:
         conn.close()
-    return task, workspace, _task_env(task)
+    try:
+        workspace = _create_worktrees(task, parents, member)
+        env = _task_env(task)
+        if launch:
+            launch(task, workspace, env)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, sqlite3.Error) as exc:
+        _transition(task_id, "failed", attempt=task["attempt"], summary=str(exc))
+        raise
+    return get_task(task_id), workspace, env
 
 
-def complete_task(task_id, status="done", summary=""):
-    if status not in ("done", "failed"):
-        raise ValueError("bad status")
+def _validate_worktrees(task, *, integration=False):
+    keys = _task_repo_keys(task)
+    rows = workspaces_for_task(task["id"])
+    if {w["repo_id"] for w in rows} != set(keys) or (integration and not rows):
+        raise ValueError("missing task worktree")
+    scopes = [_normalize_scope(s, task["project"]).split(":", 1) for s in json.loads(task["write_scopes"])]
+    heads = {}
+    for wt in rows:
+        key, path = wt["repo_id"], wt["path"]
+        if _git_output(path, "branch", "--show-current").strip() != wt["branch"]:
+            raise ValueError(f"unexpected branch in {key}")
+        heads[key] = _git_output(path, "rev-parse", "HEAD").strip()
+        if scopes:
+            allowed = [glob for repo, glob in scopes if repo == key]
+            files = _git_output(path, "diff", "--no-renames", "--name-only", "-z", wt["base_sha"], heads[key], "--")
+            for name in files.split("\0"):
+                if name and not any(fnmatch.fnmatchcase(name, glob) for glob in allowed):
+                    raise ValueError(f"changes outside write scopes: {key}:{name}")
+        if _git_output(path, "status", "--porcelain", "--untracked-files=normal"):
+            raise ValueError(f"uncommitted changes: {key}")
+    return heads
+
+
+def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_at=0, expected_status=None):
+    task = get_task(task_id)
+    _require_transition(task, status, attempt)
+    heads = _validate_worktrees(task) if status == "done" else {}
+    if status in ("done", "failed") and not summary:
+        result = os.path.join(_workspace_dir(task), "RESULT.md")
+        if os.path.isfile(result):
+            with open(result, encoding="utf-8") as fh:
+                summary = fh.read().strip()
     conn = db()
     try:
-        task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
-        if not task:
-            raise KeyError("task not found")
-        workspace = _workspace_dir(task)
-        result_path = os.path.join(workspace, "RESULT.md")
-        if os.path.isfile(result_path) and not summary:
-            with open(result_path, encoding="utf-8") as fh:
-                summary = fh.read().strip()
+        conn.execute("BEGIN IMMEDIATE")
+        current = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        _require_transition(current, status, task["attempt"])
+        if expected_status and current["status"] != expected_status:
+            raise ValueError("task status changed")
+        rid = current["run_id"]
+        if status == "queued":
+            if _one(conn, """SELECT t.id FROM tasks t JOIN task_dependencies d ON t.id=d.task_id
+                             WHERE d.depends_on=? AND t.attempt>0""", (task_id,)):
+                raise ValueError("Зависимые задачи уже использовали результат")
+            run = _run(conn, current["team_id"])
+            rid = run["id"] if run and run["finished_at"] is None else ""
+        if stop:
+            stop(current)
+        now = _now()
+        started_at = now if status == "working" else (0 if status == "queued" else current["started_at"])
+        review_status = current["review_status"]
+        review_result = current["review_result"]
+        reviewed_at = current["reviewed_at"]
+        reviewer = current["reviewer"]
+        if status == "done":
+            team = _one(conn, "SELECT require_review FROM teams WHERE id=?", (current["team_id"],))
+            review_status = "pending" if team and team["require_review"] else "approved"
+            review_result, reviewed_at, reviewer = "", 0, ""
+        elif status == "queued":
+            review_status, review_result, reviewed_at, reviewer = "approved", "", 0, ""
         conn.execute(
-            "UPDATE tasks SET status=?, result=?, finished_at=?, updated_at=? WHERE id=?",
-            (status, summary, _now(), _now(), task_id),
+            "UPDATE tasks SET status=?, owner_session=?, result=?, result_commits=?, finished_at=?, updated_at=?, "
+            "member_id=?,progress=?,run_id=?,retry_at=?,started_at=?,review_status=?,review_result=?,reviewed_at=?,reviewer=? WHERE id=?",
+            (status, "" if status == "queued" else current["owner_session"], summary, json.dumps(heads),
+             now if status in ("done", "failed", "cancelled") else None, now,
+             "" if status == "queued" else current["member_id"], "" if status == "queued" else current["progress"],
+             rid, retry_at, started_at, review_status, review_result, reviewed_at, reviewer, task_id),
         )
         conn.commit()
+        return get_task(task_id)
     finally:
         conn.close()
+
+
+def accept_task(task_id, attempt):
+    if attempt is None:
+        raise ValueError("task attempt required")
+    return _transition(task_id, "working", attempt=attempt)
+
+
+def complete_task(task_id, status="done", summary="", attempt=None):
+    if status not in ("done", "failed") or not isinstance(summary, str):
+        raise ValueError("bad status or summary")
+    return _transition(task_id, status, attempt=attempt, summary=summary)
+
+
+def review_task(task_id, decision, summary="", attempt=None, reviewer=""):
+    if decision not in ("approved", "rejected"):
+        raise ValueError("review decision must be approved or rejected")
+    if not isinstance(summary, str) or len(summary) > 4000:
+        raise ValueError("bad review summary")
+    with _transaction() as conn:
+        task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        _require_transition(task, "integrating", attempt)
+        if task["status"] != "done":
+            raise ValueError("review requires a completed task")
+        now = _now()
+        conn.execute(
+            "UPDATE tasks SET review_status=?,review_result=?,reviewed_at=?,reviewer=?,updated_at=? WHERE id=?",
+            (decision, summary.strip(), now, str(reviewer or "")[:120], now, task_id),
+        )
+        _event(conn, task["team_id"], "review", f"Review: {decision}" + (f" · {summary.strip()}" if summary.strip() else ""), task_id)
     return get_task(task_id)
 
 
-def reopen_task(task_id):
-    return _set_task_status(task_id, "queued")
+def reopen_task(task_id, stop=None, attempt=None):
+    with _exclusive_launch(task_id):
+        return _transition(task_id, "queued", stop=stop, attempt=attempt)
 
 
-def cancel_task(task_id):
-    _remove_worktrees(task_id)
-    return _set_task_status(task_id, "cancelled")
-
-
-def _set_task_status(task_id, status):
-    conn = db()
-    try:
-        conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, _now(), task_id))
-        conn.commit()
-        return _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
-    finally:
-        conn.close()
+def cancel_task(task_id, stop=None, attempt=None):
+    with _exclusive_launch(task_id):
+        return _transition(task_id, "cancelled", stop=stop, attempt=attempt)
 
 
 # --- scopes / locks --------------------------------------------------------
 
-def _scope_conflict(task, exclude=None):
-    """Возвращает список id активных задач с пересекающимися write_scopes."""
-    conn = db()
-    try:
-        candidates = _rows(
-            conn,
-            "SELECT id, project, repos, write_scopes FROM tasks WHERE status IN (?,?,?) AND id != ?",
-            ("claimed", "working", "integrating", task["id"]),
-        )
-    finally:
-        conn.close()
+def _scope_conflict(task, conn):
+    candidates = _rows(
+        conn,
+        "SELECT id, project, repos, write_scopes FROM tasks WHERE status IN ('claimed','working','integrating')",
+    )
     my_repos = set(_task_repo_keys(task))
     my_scopes = [_normalize_scope(s, task.get("project", ""))
                  for s in json.loads(task["write_scopes"] or "[]") if s]
@@ -631,19 +1112,10 @@ def _scope_conflict(task, exclude=None):
             continue
         other_scopes = [_normalize_scope(s, other.get("project", ""))
                         for s in json.loads(other["write_scopes"] or "[]") if s]
-        # Пустые scope трактуем как «весь репозиторий».
-        if not my_scopes or not other_scopes:
-            if my_repos & other_repos:
-                conflicts.append(other["id"])
-                continue
-        for mine in my_scopes:
-            for theirs in other_scopes:
-                if _scope_overlap(mine, theirs):
-                    conflicts.append(other["id"])
-                    break
-            else:
-                continue
-            break
+        mine = my_scopes or [key + ":*" for key in my_repos]
+        theirs = other_scopes or [key + ":*" for key in other_repos]
+        if any(_scope_overlap(a, b) for a in mine for b in theirs):
+            conflicts.append(other["id"])
     return conflicts
 
 
@@ -653,25 +1125,47 @@ def _scope_overlap(a, b):
     if repo_a != repo_b:
         return False
     ga, gb = (glob_a or "*"), (glob_b or "*")
-    return fnmatch.fnmatchcase(ga, gb) or fnmatch.fnmatchcase(gb, ga)
+    # Для двух масок пересечение по фиксированному префиксу оцениваем консервативно.
+    pa, pb = re.split(r"[*?\[]", ga, 1)[0], re.split(r"[*?\[]", gb, 1)[0]
+    if pa == ga or pb == gb:
+        return fnmatch.fnmatchcase(ga, gb) or fnmatch.fnmatchcase(gb, ga)
+    return pa.startswith(pb) or pb.startswith(pa)
 
 
 # --- integration ------------------------------------------------------------
 
-def enqueue(task_id):
+def _integration_heads(task):
+    heads = _validate_worktrees(task, integration=True)
+    expected = json.loads(task["result_commits"] or "{}")
+    if expected and heads != expected:
+        raise ValueError("commits changed after completion; reopen task")
+    return heads
+
+
+
+def enqueue(task_id, attempt=None, *, run_id=""):
+    task = get_task(task_id)
+    _require_transition(task, "integrating", attempt)
+    team = get_team(task["team_id"])
+    if team and team["require_review"] and not (
+        task["review_status"] == "approved" and task["reviewed_at"] and task["reviewer"]
+    ):
+        raise ValueError("review approval required before integration")
+    heads = _integration_heads(task)
     conn = db()
     try:
-        task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
-        if not task:
-            raise KeyError("task not found")
-        if task["status"] != "done":
-            raise ValueError("task must be done before integration")
+        conn.execute("BEGIN IMMEDIATE")
+        current = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        _require_transition(current, "integrating", task["attempt"])
+        if run_id and not _one(conn, "SELECT id FROM team_runs WHERE id=? AND status='running'", (run_id,)):
+            raise ValueError("run paused")
         conn.execute(
             "INSERT INTO integration_queue (task_id, status, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(task_id) DO UPDATE SET status='queued', updated_at=excluded.updated_at",
+            "ON CONFLICT(task_id) DO UPDATE SET status='queued', log='', updated_at=excluded.updated_at",
             (task_id, "queued", _now()),
         )
-        conn.execute("UPDATE tasks SET status='integrating', updated_at=? WHERE id=?", (_now(), task_id))
+        conn.execute("UPDATE tasks SET status='integrating', result_commits=?, updated_at=? WHERE id=?",
+                     (json.dumps(heads), _now(), task_id))
         conn.commit()
     finally:
         conn.close()
@@ -691,7 +1185,7 @@ def _integration_worktree(repo):
     local = repo["id"].split("/", 1)[-1]
     path = os.path.join(WORK_ROOT, project, INTEGRATION_DIR, local)
     branch = f"agentport/integration/{project}/{local}"
-    if not os.path.isdir(os.path.join(path, ".git")):
+    if not os.path.exists(os.path.join(path, ".git")):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         res = _git(repo["path"], "worktree", "add", path, "-b", branch, repo["branch"])
         if res.returncode != 0:
@@ -699,33 +1193,38 @@ def _integration_worktree(repo):
             res = _git(repo["path"], "worktree", "add", path, branch)
             if res.returncode != 0:
                 raise RuntimeError((res.stderr or res.stdout or "integration worktree failed").strip()[-400:])
+    if _git_output(path, "branch", "--show-current").strip() != branch:
+        raise RuntimeError(f"unexpected integration branch: {path}")
     return path, branch
 
 
 def _run_integration(task_id):
     conn = db()
-    task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
-    conn.close()
-    if not task:
-        return
-    keys = _task_repo_keys(task)
-    projects = sorted({key.split("/", 1)[0] for key in keys})
-    all_repos, validators = [], {}
-    for project in projects:
-        all_repos.extend(sync_repos(project))
-        validators[project] = project_manifest(project)[1]
-    by_id = {r["id"]: r for r in all_repos}
-    prev_shas, merged = {}, []
-    log_lines = []
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        task = _one(conn, "SELECT * FROM tasks WHERE id=? AND status='integrating'", (task_id,))
+        if not task or not conn.execute(
+            "UPDATE integration_queue SET status='running', attempt=attempt+1, updated_at=? "
+            "WHERE task_id=? AND status='queued'", (_now(), task_id),
+        ).rowcount:
+            return
+        conn.commit()
+    finally:
+        conn.close()
+    by_id, validators, prev_shas = {}, {}, {}
+    merged, log_lines = [], []
+    try:
+        heads = _integration_heads(task)
+        keys = list(heads)
+        for project in sorted({key.split('/', 1)[0] for key in keys}):
+            by_id.update({r['id']: r for r in sync_repos(project)})
+            validators[project] = project_manifest(project)[1]
         for key in keys:
-            repo = by_id.get(key)
-            if not repo:
-                continue
-            it_path, _branch = _integration_worktree(repo)
-            prev = _git(it_path, "rev-parse", "HEAD")
-            prev_shas[key] = prev.stdout.strip() if prev.returncode == 0 else ""
-            src_branch = f"ap/{task_id}/{repo['project']}/{key.split('/', 1)[1]}"
+            it_path, _branch = _integration_worktree(by_id[key])
+            if _git_output(it_path, "status", "--porcelain"):
+                raise RuntimeError(f"dirty integration worktree: {key}")
+            prev_shas[key] = _git_output(it_path, "rev-parse", "HEAD").strip()
+            src_branch = heads[key]
             res = _git(it_path, "merge", "--no-ff", src_branch, "-m", f"integrate {task_id}")
             if res.returncode != 0:
                 _git(it_path, "merge", "--abort")
@@ -736,10 +1235,8 @@ def _run_integration(task_id):
             merged.append(key)
             log_lines.append(f"merged {key}: {src_branch}")
         for key in keys:
-            repo = by_id.get(key)
-            if not repo:
-                continue
-            validate = validators.get(repo["project"]) or ""
+            repo = by_id[key]
+            validate = validators[repo["project"]]
             if not validate:
                 continue
             it_path, _branch = _integration_worktree(repo)
@@ -776,17 +1273,39 @@ def _finish(task_id, status, log):
             "UPDATE integration_queue SET status=?, log=?, updated_at=? WHERE task_id=?",
             (status, log, _now(), task_id),
         )
+        task = _one(conn, "SELECT team_id FROM tasks WHERE id=?", (task_id,))
         conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, _now(), task_id))
+        _event(conn, task["team_id"], "integration", log[:1200], task_id)
         conn.commit()
     finally:
         conn.close()
+
+
+def resume_integrations():
+    """Вызывается один раз при старте единственного сервиса sessions."""
+    conn = db()
+    try:
+        # Прерванное слияние могло затронуть часть репозиториев. Не повторяем
+        # его вслепую: сохраняем worktree и указываем, что требуется проверка.
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE tasks SET status='failed', updated_at=? WHERE status='integrating' "
+                     "AND id IN (SELECT task_id FROM integration_queue WHERE status='running')", (_now(),))
+        conn.execute("UPDATE integration_queue SET status='failed', log=?, updated_at=? WHERE status='running'",
+                     ("Интеграция прервана. Проверьте ветки интеграции перед повтором.", _now()))
+        pending = _one(conn, "SELECT 1 FROM integration_queue WHERE status='queued'")
+        conn.commit()
+    finally:
+        conn.close()
+    if pending:
+        _ensure_worker()
 
 
 def _integration_loop():
     while not _STOP.is_set():
         conn = db()
         try:
-            item = _one(conn, "SELECT task_id FROM integration_queue WHERE status='queued' ORDER BY updated_at ASC LIMIT 1")
+            item = _one(conn, "SELECT q.task_id FROM integration_queue q JOIN tasks t ON t.id=q.task_id "
+                        "WHERE q.status='queued' AND t.status='integrating' ORDER BY q.updated_at, q.rowid LIMIT 1")
         finally:
             conn.close()
         if not item:
@@ -802,28 +1321,6 @@ def _ensure_worker():
             return
         _WORKER = threading.Thread(target=_integration_loop, name="integration-worker", daemon=True)
         _WORKER.start()
-
-
-def _remove_worktrees(task_id):
-    conn = db()
-    try:
-        rows = _rows(conn, "SELECT * FROM worktrees WHERE task_id=?", (task_id,))
-        repos = _rows(conn, "SELECT * FROM repos")
-    finally:
-        conn.close()
-    by_id = {r["id"]: r for r in repos}
-    for row in rows:
-        repo = by_id.get(row["repo_id"])
-        if repo:
-            repo_path = os.path.join(PROJECTS_DIR, repo["project"], repo["dir"])
-            if os.path.isdir(repo_path):
-                _git(repo_path, "worktree", "remove", "--force", row["path"])
-    conn = db()
-    try:
-        conn.execute("DELETE FROM worktrees WHERE task_id=?", (task_id,))
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def workspaces_for_task(task_id):

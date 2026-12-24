@@ -8,576 +8,188 @@
 <script src="/theme.js"></script>
 <script src="/i18n-en.js"></script>
 <script src="/i18n.js"></script>
-<title>Команда — agentport</title>
+<title>Команды — agentport</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="stylesheet" href="/app.css">
-<style>
-  .wrap{max-width:1020px;margin:0 auto;padding:0 24px;width:100%}
-  [hidden]{display:none !important}
-  header.wrap{padding:44px 24px 0}
-  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:32px;height:32px;image-rendering:pixelated}
-  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
-  .sub{color:var(--muted);margin:12px 0 0;font-size:.92rem}
-  .grass{height:16px;margin-top:20px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px)}
-  main.wrap{padding:18px 24px 90px}
-  .btn{font-family:var(--font);font-size:.74rem;letter-spacing:.4px;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);cursor:pointer;text-decoration:none;white-space:nowrap}
-  .btn:hover{background:var(--panel-hover)}
-  .btn--accent{background:var(--grass-dark)}
-  .btn--danger{background:#6e2f2f}
-  .btn[disabled]{opacity:.55;cursor:not-allowed}
-  .card{background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:14px;margin-bottom:14px}
-  h2.section{font-family:var(--font);font-size:1rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:26px 0 10px}
-  .form{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
-  .form[hidden]{display:none}
-  .form label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.78rem}
-  .form input,.form textarea,.form select{background:#1d1d22;color:var(--ink);border:2px solid var(--line);border-radius:3px;padding:8px 9px;font: .9rem var(--font-body)}
-  .form input:focus,.form textarea:focus,.form select:focus{outline:none;border-color:var(--accent)}
-  .form .agentport-select{display:block;width:100%}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  .row>*{flex:1 1 220px}
-  .task{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;margin-bottom:10px}
-  .task__main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
-  .task__id{font-family:var(--mono);font-size:.66rem;color:var(--muted)}
-  .task__title{font-family:var(--font);font-size:1rem}
-  .task__meta{color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis}
-  .pill{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:.66rem;padding:3px 7px;border:2px solid var(--line);border-radius:3px;background:#3a3a42;color:var(--muted)}
-  .pill[data-state="working"],.pill[data-state="integrating"]{background:#2f4a22;color:#a6e05a}
-  .pill[data-state="done"],.pill[data-state="integrated"]{background:#33333a;color:#b9c0cc}
-  .pill[data-state="failed"],.pill[data-state="conflict"]{background:#4a2424;color:#ff9c9c}
-  .actions{display:flex;gap:6px;flex-wrap:wrap}
-  .empty{color:var(--muted);font-size:.9rem;text-align:center;padding:28px 16px;border:3px dashed #45454e;border-radius:4px}
-  .team-list{display:flex;flex-direction:column;gap:10px}
-  .team-item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:12px 14px;color:var(--ink);text-decoration:none}
-  table{width:100%;border-collapse:collapse;font-size:.78rem}
-  th,td{text-align:left;padding:6px 8px;border-bottom:2px solid var(--line);vertical-align:top}
-  th{font-family:var(--font);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-  code{font-family:var(--mono);font-size:.7rem;color:#c7ccd6}
-  .hint{color:var(--muted);font-size:.78rem;line-height:1.45;margin:0 0 12px}
-  .status{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--panel);border:3px solid var(--line);border-radius:4px;padding:9px 13px;color:var(--ink);z-index:50;box-shadow:4px 4px 0 rgba(0,0,0,.35);font-size:.85rem;max-width:min(600px,90vw);overflow-wrap:anywhere}
-  .status.is-err{border-color:#8a3a3a;color:#ffb3b3}
-  .overlay{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:48px 18px 18px}
-  .overlay[hidden]{display:none !important}
-  .modal-box{width:min(560px,100%);background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:8px 8px 0 rgba(0,0,0,.35);padding:18px}
-  .modal-box h3{font-family:var(--font);font-size:1.05rem;margin:0}
-</style>
+<link rel="stylesheet" href="/team.css">
 </head>
 <body>
-<header class="wrap">
-  <div class="top">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#17171b"/><rect x="1" y="1" width="6" height="2" fill="#7fb238"/><rect x="1" y="1" width="2" height="1" fill="#93c84f"/><rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/></svg>
-      <h1 id="h1">Команда</h1>
+<div id="page">
+  <header class="wrap">
+    <div class="top">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#17171b"/><rect x="1" y="1" width="6" height="2" fill="#7fb238"/><rect x="1" y="1" width="2" height="1" fill="#93c84f"/><rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/></svg>
+        <h1 id="h1">Команды</h1>
+      </div>
+      <nav class="actions">
+        <span id="live" class="hint" role="status">Подключение…</span>
+        <a class="btn" id="back-teams" hidden href="/team.html">← Команды</a>
+        <button class="btn" id="goto-tasks">Все задачи</button>
+        <button class="btn btn--accent" id="new-team-toggle" hidden>＋ Новая команда</button>
+      </nav>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn" id="back-teams" hidden>← Команды</button>
-      <button class="btn" id="goto-tasks">Все задачи</button>
-      <button class="btn btn--accent" id="new-team-toggle" hidden>＋ Новая команда</button>
+    <p id="sub" class="sub">Лид планирует работу, исполнители решают задачи в своих сессиях. Следите за результатами на доске команды.</p>
+    <div class="grass"></div>
+  </header>
+  <main class="wrap" id="main">
+    <p class="hint" id="loading">Загружаем данные…</p>
+    <div class="notice" id="load-error" role="alert" hidden>
+      <span></span><button class="btn" id="retry">Обновить</button>
     </div>
-  </div>
-  <p class="sub" id="sub">Команда, задачи, worktree и интеграция в одном месте.</p>
-  <div class="grass"></div>
-</header>
-<main class="wrap" id="main"></main>
-
-<div class="overlay" id="assign-modal" hidden>
-  <div class="card form modal-box">
-    <h3>Назначить задачу</h3>
-    <div id="assign-title" class="hint"></div>
-    <label>Инструмент<select id="assign-tool"></select></label>
-    <label>Модель<select id="assign-model"></select></label>
-    <label>Сессия (опц.)<input id="assign-session" placeholder="= свободная сессия"></label>
-    <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button type="button" class="btn" id="assign-cancel">Отмена</button>
-      <button type="button" class="btn btn--accent" id="assign-submit">Назначить</button>
+    <div id="teams" class="team-list" hidden></div>
+    <div id="dashboard" hidden>
+      <section id="overview" class="card">
+        <div class="card__head">
+          <div class="actions"><span class="eyebrow">Команда</span><span id="run-state"></span></div>
+          <div class="actions">
+            <button class="btn" id="edit-toggle">Настройки команды</button>
+            <button class="btn btn--accent" id="start-run">Запустить команду</button>
+            <button class="btn" id="pause-run" title="Приостановить новые назначения" hidden>Пауза</button>
+            <button class="btn btn--accent" id="resume-run" hidden>Продолжить</button>
+          </div>
+        </div>
+        <p id="goal"></p>
+        <div id="run-info" class="hint"></div>
+        <div id="summary"></div>
+      </section>
+      <nav class="shortcuts" aria-label="Разделы команды">
+        <a href="#tasks">Задачи</a><a href="#lead">Лид</a><a href="#members">Участники</a>
+        <a href="#events">События</a><a href="#worktrees">Рабочие области</a><a href="#integration">Интеграция</a>
+      </nav>
+      <div class="dashboard-grid">
+        <div class="board-column">
+        <section id="tasks" class="card">
+          <div class="card__head">
+            <h2>Задачи</h2>
+            <div class="actions">
+              <button class="btn" id="graph-toggle" aria-pressed="false" aria-controls="graph">Граф зависимостей</button>
+              <button class="btn btn--accent" id="task-toggle">＋ Задача</button>
+            </div>
+          </div>
+          <div id="graph" hidden></div>
+          <div id="task-list"></div>
+        </section>
+        <section id="members" class="card">
+          <div class="card__head"><h2>Участники</h2><button class="btn" id="member-add">＋ Добавить</button></div>
+          <div id="member-list"></div>
+        </section>
+        </div>
+        <aside class="board-column">
+        <section id="lead" class="card">
+          <div class="card__head"><h2>Лид</h2><button class="btn" id="lead-toggle">Сменить лида</button></div>
+          <div id="lead-info"></div>
+          <div class="actions">
+            <button class="btn" id="start-team">Запустить лида</button>
+            <button class="btn" id="lead-open">Открыть сессию</button>
+          </div>
+          <form id="message-form">
+            <label>Сообщение лиду<textarea id="message-text" rows="2" required placeholder="Что нужно уточнить?"></textarea></label>
+            <button class="btn" id="message-send">Отправить</button>
+          </form>
+        </section>
+        <section id="events" class="card">
+          <div class="card__head"><h2>Лента событий</h2><span class="hint">Сначала новые</span></div>
+          <div id="event-list" tabindex="0"></div>
+        </section>
+        </aside>
+      </div>
+      <section id="worktrees" class="card">
+        <h2>Рабочие области</h2><div class="table-scroll" id="worktree-table"></div>
+      </section>
+      <section id="integration" class="card">
+        <h2>Интеграция</h2><div class="table-scroll" id="integration-table"></div>
+      </section>
     </div>
-  </div>
+  </main>
 </div>
 
+<div class="overlay" id="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title" hidden>
+  <div class="card modal-box">
+    <div class="card__head"><h2 id="editor-title"></h2><button class="btn" type="button" data-close aria-label="Закрыть">×</button></div>
+    <form id="create-team-form" hidden>
+      <label>Что должна сделать команда?<textarea id="ct-goal" rows="3" placeholder="Подготовить релиз 1.4 и проверить миграции"></textarea></label>
+      <div class="row">
+        <label>Код команды (slug)<input id="ct-slug" maxlength="40" required placeholder="release-1.4"></label>
+        <label>Проекты через запятую<input id="ct-project" required placeholder="agentport, web"></label>
+      </div>
+      <div class="row">
+        <label>Лид<select id="ct-lead-tool" aria-label="Лид"></select></label>
+        <label>Модель<select id="ct-lead-model" aria-label="Модель лида"></select></label>
+      </div>
+      <label>Сессия лида<input id="ct-lead-session" placeholder="По имени инструмента"></label>
+      <p class="hint">Можно создать команду без лида: добавьте участников и задачи вручную, затем запустите команду.</p>
+      <div class="actions"><button class="btn" type="button" data-close id="ct-cancel">Отмена</button><button class="btn btn--accent" id="ct-submit">Создать команду</button></div>
+    </form>
+    <form id="team-edit" hidden>
+      <div class="row">
+        <label>Код команды (slug)<input id="ed-slug" maxlength="40" required></label>
+        <label>Проекты через запятую<input id="ed-projects" required></label>
+      </div>
+      <label>Цель команды<textarea id="ed-goal" rows="3"></textarea></label>
+      <label>Параллельных задач (1–16)<input id="ed-parallel" type="number" min="1" max="16" required></label>
+      <label>Лимит задачи, секунд (0 — без лимита)<input id="ed-budget" type="number" min="0" max="604800" required></label>
+      <label class="check"><input type="checkbox" id="ed-review">Требовать review перед интеграцией</label>
+      <label class="check"><input type="checkbox" id="ed-auto">Автоматически отправлять готовые задачи в интеграцию</label>
+      <div class="actions"><button type="button" class="btn" data-close id="ed-cancel">Отмена</button><button class="btn btn--accent" id="ed-submit">Сохранить</button></div>
+    </form>
+    <form id="lead-edit" hidden>
+      <p class="hint">Доска, участники и история сохранятся. Для запуска сессии нового лида нажмите «Запустить лида».</p>
+      <div class="row">
+        <label>Инструмент<select id="lead-tool" aria-label="Инструмент лида"></select></label>
+        <label>Модель<select id="lead-model" aria-label="Модель лида"></select></label>
+      </div>
+      <label>Сессия<input id="lead-session" placeholder="По имени инструмента"></label>
+      <div class="actions"><button type="button" class="btn" data-close id="lead-cancel">Отмена</button><button class="btn btn--accent" id="lead-submit">Назначить лида</button></div>
+    </form>
+    <form id="member-form" hidden>
+      <div class="row">
+        <label>Имя<input id="member-name" required maxlength="80" placeholder="Анна"></label>
+        <label>Роль<input id="member-role" maxlength="80" list="roles" placeholder="Разработка"></label>
+      </div>
+      <div class="row">
+        <label>Инструмент<select id="member-tool" aria-label="Инструмент участника"></select></label>
+        <label>Модель<select id="member-model" aria-label="Модель участника"></select></label>
+      </div>
+      <label>Инструкции<textarea id="member-instructions" rows="4" maxlength="8000" placeholder="Что учитывать при выполнении задач"></textarea></label>
+      <label class="check"><input type="checkbox" id="member-enabled" checked>Получает задачи при запуске команды</label>
+      <div class="actions"><button type="button" class="btn" data-close>Отмена</button><button class="btn btn--accent" id="member-save">Сохранить</button></div>
+    </form>
+    <form id="task-form" hidden>
+      <label>Заголовок<input id="f-title" required placeholder="Проверить миграцию API"></label>
+      <label>Описание<textarea id="f-brief" rows="3" placeholder="Что сделать и как проверить результат"></textarea></label>
+      <div class="row">
+        <label>Роль исполнителя<input id="f-role" maxlength="80" list="roles" placeholder="Любая"></label>
+        <label>Приоритет<select id="f-priority" aria-label="Приоритет">
+          <option value="0">P0 · Срочный</option><option value="1">P1 · Высокий</option>
+          <option value="2" selected>P2 · Обычный</option><option value="3">P3 · Низкий</option>
+        </select></label>
+      </div>
+      <div class="row">
+        <label>Репозитории через запятую<input id="f-repos" placeholder="project/repo · пусто = все"></label>
+        <label>Области записи через запятую<input id="f-scopes" placeholder="project/repo:src/**"></label>
+      </div>
+      <fieldset><legend>После выполнения задач</legend><div id="f-deps"></div></fieldset>
+      <div class="actions"><button type="button" class="btn" data-close id="f-cancel">Отмена</button><button class="btn btn--accent" id="f-submit">Создать задачу</button></div>
+    </form>
+    <form id="assign-modal" hidden>
+      <p class="hint" id="assign-title"></p>
+      <div class="row">
+        <label>Инструмент<select id="assign-tool" aria-label="Инструмент исполнителя"></select></label>
+        <label>Модель<select id="assign-model" aria-label="Модель исполнителя"></select></label>
+      </div>
+      <label>Сессия<input id="assign-session" placeholder="Свободная сессия"></label>
+      <div class="actions"><button type="button" class="btn" data-close id="assign-cancel">Отмена</button><button class="btn btn--accent" id="assign-submit">Назначить</button></div>
+    </form>
+    <form id="task-note" hidden>
+      <p class="hint" id="note-task"></p>
+      <label><span id="note-label"></span><textarea rows="4" id="note-text"></textarea></label>
+      <div class="actions"><button type="button" class="btn" data-close>Отмена</button><button class="btn btn--accent" id="note-submit"></button></div>
+    </form>
+    <datalist id="roles"></datalist>
+    <p id="editor-error" role="alert" hidden></p>
+  </div>
+</div>
 <script src="/ui.js"></script>
-<script>
-(function () {
-  const $ = (id) => document.getElementById(id);
-  const teamId = new URLSearchParams(location.search).get("team");
-  const TOOL_LABELS = {
-    claude: "Claude Code", codex: "Codex", qwen: "Qwen Code",
-    "cursor-agent": "Cursor Agent", kimi: "Kimi Code", devin: "Devin CLI",
-    agy: "Antigravity CLI", glm: "GLM", gigachat: "GigaChat",
-    opencode: "OpenCode", omp: "oh-my-pi", hermes: "Hermes", dsh: "DeepSeek Harness"
-  };
-  let availableTools = [];
-  const CLI_TOOLS = ["claude", "codex", "qwen", "cursor-agent", "kimi",
-    "devin", "agy", "glm", "gigachat", "opencode", "omp", "hermes"];
-  const toolsPromise = fetch("/api/sessions")
-    .then((r) => r.ok ? r.json() : {})
-    .then((d) => { availableTools = (d.available || []).filter((t) => CLI_TOOLS.includes(t)); })
-    .catch(() => {});
-  let statusTimer;
-
-  function toast(msg, isErr) {
-    let el = document.querySelector(".status");
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "status";
-      document.body.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.toggle("is-err", !!isErr);
-    el.hidden = false;
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { el.hidden = true; }, 5000);
-  }
-
-  async function api(path, init) {
-    let res;
-    try {
-      res = await fetch(path, init);
-    } catch (e) {
-      toast("API недоступен", true);
-      throw e;
-    }
-    if (!res.ok) {
-      let msg = "HTTP " + res.status;
-      try { msg = (await res.json()).error || msg; } catch (e) {}
-      toast(msg, true);
-      throw new Error(msg);
-    }
-    return res.json();
-  }
-  function escapeHtml(s) {
-    return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  }
-  function post(path, body) {
-    return api(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Agentport": "1" },
-      body: JSON.stringify(body || {}),
-    });
-  }
-  function openPage(path) {
-    return post("/api/agent/ui", { action: "page", path }).catch(() => {});
-  }
-  const modelCache = new Map();
-  async function loadModels(tool) {
-    if (!tool) return [{ id: "", label: "По умолчанию" }];
-    if (modelCache.has(tool)) return modelCache.get(tool);
-    let models = [{ id: "", label: "По умолчанию" }];
-    try {
-      const data = await api("/api/models?tool=" + encodeURIComponent(tool));
-      if (Array.isArray(data.models) && data.models.length) models = data.models;
-    } catch (e) {}
-    modelCache.set(tool, models);
-    return models;
-  }
-  function fillModelSelect(sel, models, selected) {
-    const list = models.slice();
-    if (selected && !list.some((m) => m.id === selected)) {
-      list.push({ id: selected, label: selected });
-    }
-    sel.innerHTML = list.map((m) =>
-      `<option value="${escapeHtml(m.id)}"${m.id === selected ? " selected" : ""}>${escapeHtml(m.label)}</option>`
-    ).join("");
-  }
-  function wireToolModel(toolSel, modelSel, initialModel) {
-    const refresh = async (selected) => {
-      const tool = toolSel.value;
-      const models = await loadModels(tool);
-      fillModelSelect(modelSel, models, selected || "");
-    };
-    toolSel.addEventListener("change", () => { refresh(""); });
-    refresh(initialModel || "");
-  }
-  function toolOptions(selected, emptyLabel) {
-    const label = emptyLabel === undefined ? "— не назначен —" : emptyLabel;
-    const head = label ? `<option value="">${escapeHtml(label)}</option>` : "";
-    return head + availableTools.map((t) =>
-      `<option value="${t}"${t === selected ? " selected" : ""}>${escapeHtml(TOOL_LABELS[t] || t)}</option>`
-    ).join("");
-  }
-  function projectList(team) {
-    return (team.projects && team.projects.length ? team.projects : (team.project ? [team.project] : []));
-  }
-  function projectsText(team) {
-    return projectList(team).join(", ");
-  }
-
-  function teamList() {
-    $("back-teams").hidden = true;
-    $("new-team-toggle").hidden = false;
-    $("new-team-toggle").onclick = () => {
-      const form = document.getElementById("create-team-form");
-      form.hidden = !form.hidden;
-    };
-    Promise.all([api("/api/teams"), toolsPromise]).then(([data]) => {
-      const main = $("main");
-      main.innerHTML = "";
-      const form = document.createElement("div");
-      form.className = "card form";
-      form.id = "create-team-form";
-      form.hidden = true;
-      form.innerHTML = `
-        <div class="row">
-          <label>Slug<input id="ct-slug" placeholder="release"></label>
-          <label>Проекты (через запятую)<input id="ct-project" placeholder="agentport, web"></label>
-        </div>
-        <label>Цель<input id="ct-goal" placeholder="Релиз 1.4"></label>
-        <div class="row">
-          <label>Лид
-            <select id="ct-lead-tool">${toolOptions("")}</select>
-          </label>
-          <label>Модель
-            <select id="ct-lead-model"><option value="">По умолчанию</option></select>
-          </label>
-          <label>Сессия-лид (опц.)
-            <input id="ct-lead-session" placeholder="= выбранный инструмент">
-          </label>
-        </div>
-        <div style="display:flex;gap:8px;justify-content:flex-end">
-          <button type="button" class="btn" id="ct-cancel">Отмена</button>
-          <button type="button" class="btn btn--accent" id="ct-submit">Создать</button>
-        </div>`;
-      main.appendChild(form);
-      wireToolModel($("ct-lead-tool"), $("ct-lead-model"), "");
-      $("ct-lead-tool").addEventListener("change", (e) => {
-        $("ct-lead-session").value = e.target.value;
-      });
-      $("ct-cancel").onclick = () => { form.hidden = true; };
-      $("ct-submit").onclick = async () => {
-        const slug = $("ct-slug").value.trim();
-        const projects = $("ct-project").value.split(",").map((s) => s.trim()).filter(Boolean);
-        const goal = $("ct-goal").value.trim();
-        const tool = $("ct-lead-tool").value;
-        const model = $("ct-lead-model").value;
-        const session = $("ct-lead-session").value.trim() || tool;
-        if (!slug || !projects.length) return;
-        const body = { slug, projects, goal };
-        if (tool) {
-          body.lead_tool = tool;
-          body.lead_model = model;
-          body.lead_session = session;
-        }
-        try {
-          const r = await post("/api/teams", body);
-          location.href = "/team.html?team=" + encodeURIComponent(r.team.id);
-        } catch (e) {}
-      };
-
-      const teams = data.teams || [];
-      if (!teams.length) {
-        const e = document.createElement("div");
-        e.className = "empty";
-        e.textContent = "Команд нет. Создай первую через «＋ Новая команда» или CLI: agentport team create";
-        main.appendChild(e);
-        return;
-      }
-      const hint = document.createElement("p");
-      hint.className = "hint";
-      hint.textContent = "Откройте команду, назначьте лида и нажмите «Запустить лида» — он начнёт работу в своей панели.";
-      main.appendChild(hint);
-      const list = document.createElement("div");
-      list.className = "team-list";
-      teams.forEach((t) => {
-        const a = document.createElement("a");
-        a.className = "team-item";
-        a.href = "/team.html?team=" + encodeURIComponent(t.id);
-        a.innerHTML = `<span style="font-family:var(--font)">${escapeHtml(t.slug)}</span>
-          <span style="color:var(--muted);font-size:.78rem">${escapeHtml(projectsText(t))} · лид ${escapeHtml(t.lead_tool || "—")}${t.lead_model ? " · " + escapeHtml(t.lead_model) : ""}</span>`;
-        list.appendChild(a);
-      });
-      main.appendChild(list);
-    });
-  }
-
-  function teamDetail() {
-    $("back-teams").hidden = false;
-    $("new-team-toggle").hidden = true;
-    $("h1").textContent = "Команда";
-    $("sub").textContent = "Задачи, worktree и очередь интеграции.";
-    $("back-teams").onclick = () => openPage("/team.html");
-    Promise.all([
-      api("/api/teams/" + encodeURIComponent(teamId)),
-      api("/api/teams/" + encodeURIComponent(teamId) + "/worktrees"),
-      api("/api/teams/" + encodeURIComponent(teamId) + "/integration"),
-      toolsPromise,
-    ]).then(([teamData, wtData, intData]) => {
-      render(teamData.team, teamData.tasks || [], wtData.worktrees || [], intData.queue || []);
-    }).catch(() => {});
-  }
-
-  function render(team, tasks, worktrees, queue) {
-    const main = $("main");
-    main.innerHTML = "";
-    const ptext = projectsText(team);
-    $("sub").textContent = `${ptext} · ${team.goal || "без цели"}`;
-
-    const head = document.createElement("div");
-    head.className = "card";
-    const leadName = team.lead_tool ? (TOOL_LABELS[team.lead_tool] || team.lead_tool) : "";
-    head.innerHTML = `
-      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
-        <div style="min-width:0">
-          <div style="font-family:var(--font);font-size:1.15rem">${escapeHtml(team.slug)}</div>
-          <div style="color:var(--muted);font-size:.78rem">Проекты: ${escapeHtml(ptext)} · Цель: ${escapeHtml(team.goal || "не задана")}</div>
-          <div style="color:var(--muted);font-size:.78rem">Лид: ${escapeHtml(leadName || "не назначен")} (${escapeHtml(team.lead_session || "—")})${team.lead_model ? " · модель " + escapeHtml(team.lead_model) : ""}</div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" id="edit-toggle">Редактировать</button>
-          <button class="btn" id="lead-toggle">Сменить лида</button>
-          <button class="btn btn--accent" id="start-team">▶ Запустить лида</button>
-          <button class="btn" id="task-toggle">＋ Задача</button>
-        </div>
-      </div>`;
-    main.appendChild(head);
-
-    const hint = document.createElement("p");
-    hint.className = "hint";
-    hint.textContent = "Лид управляет: создаёт задачи и назначает исполнителей. «Запустить лида» стартует его сессию и открывает её в workspace. Задачи без лида можно вести вручную: назначить воркера, отметить готовность и отправить в интеграцию.";
-    main.appendChild(hint);
-
-    // edit form
-    const editForm = document.createElement("div");
-    editForm.className = "card form";
-    editForm.hidden = true;
-    editForm.innerHTML = `
-      <div class="row">
-        <label>Slug<input id="ed-slug" value="${escapeHtml(team.slug)}"></label>
-        <label>Проекты (через запятую)<input id="ed-projects" value="${escapeHtml(ptext)}"></label>
-      </div>
-      <label>Цель<input id="ed-goal" value="${escapeHtml(team.goal || "")}"></label>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button type="button" class="btn" id="ed-cancel">Отмена</button>
-        <button type="button" class="btn btn--accent" id="ed-submit">Сохранить</button>
-      </div>`;
-    main.appendChild(editForm);
-    $("edit-toggle").onclick = () => { editForm.hidden = false; };
-    $("ed-cancel").onclick = () => { editForm.hidden = true; };
-    $("ed-submit").onclick = async () => {
-      const slug = $("ed-slug").value.trim();
-      const projects = $("ed-projects").value.split(",").map((s) => s.trim()).filter(Boolean);
-      const goal = $("ed-goal").value.trim();
-      if (!slug || !projects.length) return;
-      try {
-        await post("/api/teams/" + encodeURIComponent(team.id) + "/update", { slug, projects, goal });
-        location.reload();
-      } catch (e) {}
-    };
-
-    // lead form
-    const leadForm = document.createElement("div");
-    leadForm.className = "card form";
-    leadForm.hidden = true;
-    leadForm.innerHTML = `
-      <div class="row">
-        <label>Инструмент
-          <select id="lead-tool">${toolOptions(team.lead_tool || "")}</select>
-        </label>
-        <label>Модель
-          <select id="lead-model"><option value="">По умолчанию</option></select>
-        </label>
-        <label>Сессия (опц.)
-          <input id="lead-session" placeholder="= выбранный инструмент" value="${escapeHtml(team.lead_session || "")}">
-        </label>
-      </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button type="button" class="btn" id="lead-cancel">Отмена</button>
-        <button type="button" class="btn btn--accent" id="lead-submit">Сменить</button>
-      </div>`;
-    main.appendChild(leadForm);
-    wireToolModel($("lead-tool"), $("lead-model"), team.lead_model || "");
-    $("lead-tool").addEventListener("change", (e) => { $("lead-session").value = e.target.value; });
-    $("lead-toggle").onclick = () => { leadForm.hidden = false; };
-    $("lead-cancel").onclick = () => { leadForm.hidden = true; };
-    $("lead-submit").onclick = async () => {
-      const tool = $("lead-tool").value;
-      const model = $("lead-model").value;
-      const session = $("lead-session").value.trim() || tool;
-      if (!tool) { toast("Выберите инструмент", true); return; }
-      try {
-        await post("/api/teams/" + encodeURIComponent(team.id) + "/lead", { session, tool, model });
-        location.reload();
-      } catch (e) {}
-    };
-
-    // start lead
-    const startBtn = $("start-team");
-    if (!team.lead_tool && !team.lead_session) {
-      startBtn.disabled = true;
-      startBtn.title = "Сначала назначьте лида";
-    }
-    startBtn.onclick = async () => {
-      try {
-        const r = await post("/api/teams/" + encodeURIComponent(team.id) + "/start", {});
-        toast("Лид запущен: " + r.session + " (" + r.tool + (r.model ? " / " + r.model : "") + ")");
-      } catch (e) {}
-    };
-
-    // task form
-    const taskForm = document.createElement("div");
-    taskForm.className = "card form";
-    taskForm.hidden = true;
-    taskForm.innerHTML = `
-      <div class="row">
-        <label>Заголовок<input id="f-title" placeholder="Миграция API"></label>
-        <label>Репозитории (project/repo, через запятую)<input id="f-repos" placeholder="пусто = все"></label>
-      </div>
-      <label>Описание<textarea id="f-brief" rows="2"></textarea></label>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button type="button" class="btn" id="f-cancel">Отмена</button>
-        <button type="button" class="btn btn--accent" id="f-submit">Создать</button>
-      </div>`;
-    main.appendChild(taskForm);
-    $("task-toggle").onclick = () => { taskForm.hidden = false; };
-    $("f-cancel").onclick = () => { taskForm.hidden = true; };
-    $("f-submit").onclick = async () => {
-      const title = $("f-title").value.trim();
-      const brief = $("f-brief").value.trim();
-      const repos = $("f-repos").value.trim();
-      if (!title) return;
-      const body = { team_id: team.id, title, brief };
-      if (repos) body.repos = repos.split(",").map((s) => s.trim()).filter(Boolean);
-      try {
-        await post("/api/tasks", body);
-        location.reload();
-      } catch (e) {}
-    };
-
-    // tasks
-    const th = document.createElement("h2");
-    th.className = "section";
-    th.textContent = "Задачи";
-    main.appendChild(th);
-    const list = document.createElement("div");
-    main.appendChild(list);
-    tasks.forEach((t) => list.appendChild(taskRow(t)));
-    if (!tasks.length) {
-      const e = document.createElement("div");
-      e.className = "empty";
-      e.textContent = "Задач нет.";
-      list.appendChild(e);
-    }
-
-    const wh = document.createElement("h2");
-    wh.className = "section";
-    wh.textContent = "Рабочие области";
-    main.appendChild(wh);
-    main.appendChild(worktreeTable(worktrees));
-
-    const ih = document.createElement("h2");
-    ih.className = "section";
-    ih.textContent = "Интеграция";
-    main.appendChild(ih);
-    main.appendChild(integrationTable(queue));
-  }
-
-  function taskRow(t) {
-    const row = document.createElement("div");
-    row.className = "task";
-    row.innerHTML = `
-      <div class="task__main">
-        <span class="task__id">${t.id}</span>
-        <span class="task__title">${escapeHtml(t.title)}</span>
-        <span class="task__meta">${escapeHtml([t.owner_session, t.tool, t.model].filter(Boolean).join(" · ") || "не назначена")}${t.repos ? " · " + escapeHtml(t.repos) : ""}</span>
-      </div>
-      <span class="pill" data-state="${t.status}">${t.status}</span>`;
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const mk = (label, fn, danger) => {
-      const b = document.createElement("button");
-      b.className = "btn" + (danger ? " btn--danger" : "");
-      b.textContent = label;
-      b.addEventListener("click", fn);
-      actions.appendChild(b);
-    };
-    mk("Назначить", () => openAssign(t));
-    mk("Готово", () => {
-      const summary = prompt("Итог (пусто = прочитать RESULT.md):", "");
-      post("/api/tasks/" + encodeURIComponent(t.id) + "/complete", { status: "done", summary: summary || "" }).then(() => location.reload());
-    });
-    mk("Провал", () => {
-      const summary = prompt("Причина:", "");
-      post("/api/tasks/" + encodeURIComponent(t.id) + "/complete", { status: "failed", summary: summary || "" }).then(() => location.reload());
-    }, true);
-    mk("В интеграцию", () => {
-      post("/api/tasks/" + encodeURIComponent(t.id) + "/enqueue", {}).then(() => location.reload());
-    });
-    row.appendChild(actions);
-    return row;
-  }
-
-  function worktreeTable(rows) {
-    if (!rows.length) {
-      const e = document.createElement("div");
-      e.className = "empty";
-      e.textContent = "Worktree пока нет — назначь задачу воркеру.";
-      return e;
-    }
-    const tbl = document.createElement("table");
-    tbl.innerHTML = `<thead><tr><th>Репозиторий</th><th>Задача</th><th>Ветка</th><th>Статус</th><th>Путь</th></tr></thead>`;
-    const tbody = document.createElement("tbody");
-    rows.forEach((w) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${escapeHtml(w.repo_id)}</td><td>${escapeHtml(w.task_title)}</td><td><code>${escapeHtml(w.branch)}</code></td><td>${escapeHtml(w.task_status)}</td><td><code>${escapeHtml(w.path)}</code></td>`;
-      tbody.appendChild(tr);
-    });
-    tbl.appendChild(tbody);
-    return tbl;
-  }
-
-  function integrationTable(rows) {
-    if (!rows.length) {
-      const e = document.createElement("div");
-      e.className = "empty";
-      e.textContent = "Очередь пуста. Отметь задачу готовой и нажми «В интеграцию».";
-      return e;
-    }
-    const tbl = document.createElement("table");
-    tbl.innerHTML = `<thead><tr><th>Задача</th><th>Статус</th><th>Попыток</th><th>Лог</th></tr></thead>`;
-    const tbody = document.createElement("tbody");
-    rows.forEach((q) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${escapeHtml(q.task_title)}</td><td>${escapeHtml(q.status)}</td><td>${q.attempt}</td><td><code style="white-space:pre-wrap">${escapeHtml((q.log || "").slice(0, 800))}</code></td>`;
-      tbody.appendChild(tr);
-    });
-    tbl.appendChild(tbody);
-    return tbl;
-  }
-
-  let assignTask = null;
-  async function refreshAssignModels(selected) {
-    const tool = $("assign-tool").value;
-    const models = await loadModels(tool);
-    fillModelSelect($("assign-model"), models, selected || "");
-  }
-  function openAssign(task) {
-    assignTask = task;
-    $("assign-title").textContent = task.title || task.id;
-    $("assign-tool").innerHTML = toolOptions(task.tool || "", "— выберите —");
-    $("assign-session").value = "";
-    $("assign-model").innerHTML = '<option value="">По умолчанию</option>';
-    refreshAssignModels(task.model || "");
-    $("assign-modal").hidden = false;
-  }
-  $("assign-cancel").onclick = () => { $("assign-modal").hidden = true; };
-  $("assign-tool").addEventListener("change", () => { refreshAssignModels(""); });
-  $("assign-submit").onclick = async () => {
-    if (!assignTask) return;
-    const tool = $("assign-tool").value;
-    const model = $("assign-model").value;
-    const session = $("assign-session").value.trim();
-    if (!tool) { toast("Выберите инструмент", true); return; }
-    try {
-      await post("/api/tasks/" + encodeURIComponent(assignTask.id) + "/assign", {
-        tool, model, session,
-      });
-      $("assign-modal").hidden = true;
-      location.reload();
-    } catch (e) {}
-  };
-
-  $("goto-tasks").onclick = () => openPage("/tasks.html");
-  if (teamId) teamDetail(); else teamList();
-})();
-</script>
+<script src="/team-dashboard.js"></script>
 </body>
 </html>
