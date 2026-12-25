@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Micro: в базовом `settings.json` `truecolor` теперь строка `"on"` вместо
+  bool — micro 2.0.15 ожидает `auto|on|off` и печатал ошибку типа при старте.
 - Neovim: конфиг переведён на актуальный API nvim-lspconfig 2.x
   (`vim.lsp.config`/`vim.lsp.enable` вместо удалённого `require("lspconfig").<server>.setup`),
   `tsserver` заменён на `ts_ls` — убрано падение и deprecation-вывод при старте.

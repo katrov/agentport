@@ -11,5 +11,5 @@
     "tabmovement": true,
     "tabstospaces": true,
     "tabsize": 4,
-    "truecolor": true
+    "truecolor": "on"
 }
