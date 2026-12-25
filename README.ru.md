@@ -935,6 +935,7 @@ hermes=0     # тяжёлый: ~2.8 ГБ и ~15 минут сборки
 | `CODE_MEM` | RAM контейнера VS Code (по умолчанию 2g) |
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | RAM/CPU рабочего стола (5g / 2) |
 | `DESKTOP_WIDTH`, `DESKTOP_HEIGHT` | разрешение рабочего стола (1280 / 800) |
+| `BROWSER_MEM`, `BROWSER_CPUS` | RAM/CPU браузера Selkies+Chromium (4g / 2) |
 | `DESKTOP_LANG` | язык рабочего стола: `ru_RU.UTF-8` или `en_US.UTF-8` |
 | `SLEEP_AT`, `SLEEP_SERVICES` | автосон тяжёлых сервисов |
 

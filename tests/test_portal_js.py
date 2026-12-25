@@ -210,6 +210,19 @@ class PortalJsTest(unittest.TestCase):
         self.assertNotIn("wsBuildPanes", block)
         self.assertIn("keepSlots", block)
 
+    def test_tool_switch_reuses_parked_iframes(self):
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("WS_FRAME_CACHE_MAX", index)
+        self.assertIn("function wsParkFrame(", index)
+        self.assertIn("function wsTakeFrame(", index)
+        # Смена ключа паркует iframe, а не удаляет; обратный переход берёт его из кэша.
+        self.assertIn("wsParkFrame(el);", index)
+        self.assertIn("if (!el.iframe && !wsTakeFrame(el, slot.key))", index)
+        # Явный закрытие/reload по-прежнему удаляет iframe, а не паркует.
+        start = index.index("function wsClosePane(")
+        block = index[start:start + 1600]
+        self.assertIn("pane.remove()", block)
+
     def test_command_palette_and_theme(self):
         ui = (ROOT / "portal" / "ui.js").read_text(encoding="utf-8")
         self.assertIn("agentportCommandPalette", ui)

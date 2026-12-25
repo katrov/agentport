@@ -910,6 +910,7 @@ The default list includes Playwright and its MCP server; an existing
 | `CODE_MEM` | VS Code container RAM (default 2g) |
 | `DESKTOP_MEM`, `DESKTOP_CPUS` | Desktop RAM/CPU (5g/2) |
 | `DESKTOP_WIDTH`, `DESKTOP_HEIGHT` | desktop resolution (1280 / 800) |
+| `BROWSER_MEM`, `BROWSER_CPUS` | Selkies+Chromium browser RAM/CPU (4g/2) |
 | `DESKTOP_LANG` | desktop language: `ru_RU.UTF-8` or `en_US.UTF-8` |
 | `SLEEP_AT`, `SLEEP_SERVICES` | Auto-sleep heavy services |
 

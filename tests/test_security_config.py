@@ -89,6 +89,17 @@ class SecurityConfigTest(unittest.TestCase):
         launcher = (ROOT / "desktop" / "app-launcher.py").read_text(encoding="utf-8")
         self.assertIn("--enable-smooth-scrolling", launcher)
 
+    def test_browser_performance_settings(self):
+        browser = self.service("browser")
+        self.assertIn('mem_limit: "${BROWSER_MEM:-4g}"', browser)
+        self.assertIn('cpus: "${BROWSER_CPUS:-2}"', browser)
+        self.assertIn('SELKIES_USE_CSS_SCALING: "true"', browser)
+        self.assertIn('NO_WEBCAM: "true"', browser)
+        self.assertIn('NO_GAMEPAD: "true"', browser)
+        template = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("BROWSER_MEM=4g", template)
+        self.assertIn("BROWSER_CPUS=2", template)
+
     def test_files_ui_opens_files_in_same_pane(self):
         block = self.service("files")
         self.assertIn('--assets", "/opt/dufs-assets', block)

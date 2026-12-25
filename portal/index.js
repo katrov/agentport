@@ -12,12 +12,25 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       files: origin("files"),
       hermes: origin("hermes"),
       code: origin("code"),
+      editors: ["code", "nvim", "helix", "micro"],
+      defaultEditor: "code",
       auth: origin("auth")
     };
   })();
 
   const guiEnabled = HOSTS.guiEnabled !== 0;
   const hermesEnabled = HOSTS.hermesEnabled !== 0;
+
+  // Редакторы: включённые (EDITORS) и редактор по умолчанию (DEFAULT_EDITOR).
+  const editorKeys = ["code", "nvim", "helix", "micro"];
+  const enabledEditors = new Set(
+    (Array.isArray(HOSTS.editors) ? HOSTS.editors : ["code", "nvim", "helix", "micro"])
+      .map((s) => String(s).toLowerCase())
+      .filter((s) => editorKeys.includes(s))
+  );
+  const defaultEditor = enabledEditors.has(String(HOSTS.defaultEditor || "").toLowerCase())
+    ? String(HOSTS.defaultEditor).toLowerCase()
+    : "code";
 
   const url = (name) => {
     const base = HOSTS[name];
@@ -576,8 +589,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     ["opencode", "OpenCode", "агент sst"],
     ["omp", "oh-my-pi", "агент oh-my-pi"],
     ["hermes", "Hermes", "агент Nous Research"],
-    ["shell", "Чистый shell", "без агента"]
-  ];
+    ["shell", "Чистый shell", "без агента"],
+    ["nvim", "Neovim", "модальный редактор (git + LSP)"],
+    ["helix", "Helix", "быстрый редактор (LSP из коробки)"],
+    ["micro", "Micro", "простой редактор (Ctrl+S)"]
+  ].filter((t) => !["nvim", "helix", "micro"].includes(t[0]) || enabledEditors.has(t[0]));
 
   const guiAppsAll = [
     ["dsh", "DeepSeek Harness", "веб-интерфейс агента", dshBase + "go", "dsh"],
@@ -588,6 +604,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     ["desktop", "Рабочий стол", "XFCE, файлы, браузер", guiBase, "desktop"]
   ];
   const guiApps = guiAppsAll.filter((a) =>
+    (a[0] === "code" ? enabledEditors.has("code") : true) &&
     (guiEnabled || !["desktop", "browser"].includes(a[4])) &&
     (hermesEnabled || a[0] !== "hermes"));
 
@@ -676,6 +693,12 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   let wsSessionPopTool = null;
   let wsSessionPopHideTimer = null;
   let wsPendingSessions = new Set();
+  // Кэш живых iframe по slot.key: при переключении инструмента мы не удаляем
+  // iframe, а «паркуем» его, чтобы вернуть без перезагрузки. Хранит не больше
+  // WS_FRAME_CACHE_MAX кадров (в сетке максимум 4 видимых + запас на переключения).
+  const WS_FRAME_CACHE_MAX = 8;
+  let wsFrameCache = new Map();
+  let wsFramePark = null;
 
   function wsIsOn(tool) {
     if (!tool) return false;
@@ -1107,6 +1130,52 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (el.body) el.body.setAttribute("aria-busy", on ? "true" : "false");
   }
 
+  // Скрытый контейнер для «припаркованных» iframe. Перемещение iframe внутри
+  // документа не перезагружает его: документ и WebSocket остаются живыми.
+  function wsFrameParkEl() {
+    if (!wsFramePark) {
+      wsFramePark = document.createElement("div");
+      wsFramePark.id = "ws-frame-park";
+      wsFramePark.hidden = true;
+      document.body.appendChild(wsFramePark);
+    }
+    return wsFramePark;
+  }
+
+  function wsParkFrame(el) {
+    const frame = el && el.iframe;
+    if (!frame) {
+      if (el) el.iframe = null;
+      return;
+    }
+    const key = frame.dataset.key;
+    if (key) {
+      const prev = wsFrameCache.get(key);
+      if (prev && prev !== frame) prev.remove();
+      wsFrameCache.set(key, frame);
+      wsFrameParkEl().appendChild(frame);
+    } else {
+      frame.remove();
+    }
+    el.iframe = null;
+    while (wsFrameCache.size > WS_FRAME_CACHE_MAX) {
+      const oldest = wsFrameCache.keys().next().value;
+      const victim = wsFrameCache.get(oldest);
+      wsFrameCache.delete(oldest);
+      if (victim) victim.remove();
+    }
+  }
+
+  function wsTakeFrame(el, key) {
+    const frame = wsFrameCache.get(key);
+    if (!frame) return false;
+    wsFrameCache.delete(key);
+    frame.dataset.key = key;
+    el.body.appendChild(frame);
+    el.iframe = frame;
+    return true;
+  }
+
   function wsCreatePane(i) {
     const box = document.getElementById("ws-panes");
     const pane = document.createElement("div");
@@ -1369,11 +1438,11 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       el.empty.hidden = true;
       const href = wsToolHref(tool, slot.session, slot.project, slot.page);
       if (el.iframe && el.iframe.dataset.key !== slot.key) {
-        el.iframe.remove();
-        el.iframe = null;
+        // Смена инструмента/сессии: паркуем старый iframe, а не удаляем —
+        // при возврате он встанет на место без перезагрузки.
+        wsParkFrame(el);
       }
-      const hadIframe = !!el.iframe;
-      if (!el.iframe) {
+      if (!el.iframe && !wsTakeFrame(el, slot.key)) {
         const iframe = document.createElement("iframe");
         iframe.className = "ws-pane__frame";
         iframe.dataset.key = slot.key;
@@ -1412,8 +1481,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         el.iframe = iframe;
         wsSetPaneLoading(el, true, "Загрузка " + tool.name + "…");
         iframe.src = href;
+      } else {
+        wsSetPaneLoading(el, false);
       }
-      if (hadIframe) wsSetPaneLoading(el, false);
     }
     wsRenderPaneTabs();
   }

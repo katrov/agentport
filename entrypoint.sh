@@ -305,7 +305,9 @@ fi
 exec ttyd -W -p 7681 -a \
   -t scrollback=10000 \
   -t fontSize=15 \
-  -t fontFamily='JetBrains Mono,Menlo,Monaco,DejaVu Sans Mono,monospace' \
+  -t fontFamily='JetBrains Mono, "DejaVu Sans Mono", Menlo, Monaco, Consolas, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", monospace' \
+  -t lineHeight=1.1 \
+  -t cursorBlink=true \
   -t 'theme={"background":"#1d1d22","foreground":"#f6f7f9","cursor":"#93c84f","cursorAccent":"#1d1d22","selectionBackground":"#3d3d45"}' \
   -t rendererType=webgl \
   /usr/local/bin/agent-launcher
