@@ -702,6 +702,10 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
     invocation = _connector_env_prefix(base) + tool
     for arg in tool_models.model_arguments(base, model):
         invocation += " " + shlex.quote(arg)
+    if base == "cursor-agent" and role in ("lead", "worker", "reviewer"):
+        # Управляемые сессии Cursor должны работать без интерактивных
+        # подтверждений доверия к workspace и каждого shell-вызова.
+        invocation += " --trust --force"
     cmd = "bash -lc " + shlex.quote(invocation)
     env = dict(env or {})
     if model:
@@ -722,7 +726,8 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
         opts["@team"] = team
     if task:
         opts["@task"] = task
-        opts["@attempt"] = str(env["AGENTPORT_TASK_ATTEMPT"])
+        if env.get("AGENTPORT_TASK_ATTEMPT"):
+            opts["@attempt"] = str(env["AGENTPORT_TASK_ATTEMPT"])
     if workspace:
         opts["@workspace"] = workspace
     if role:
@@ -877,10 +882,15 @@ def _send_assignment(session, prompt):
     target = "=" + session + ":"
     if session not in running_sessions():
         raise RuntimeError(f"{session} exited before prompt delivery")
-    for args in (("-l", "-t", target, " ".join(prompt.splitlines())), ("-t", target, "Enter")):
-        result = tmux("send-keys", *args)
-        if result is None or result.returncode:
-            raise RuntimeError(f"cannot deliver prompt to {session}")
+    result = tmux("send-keys", "-l", "-t", target, " ".join(prompt.splitlines()))
+    if result is None or result.returncode:
+        raise RuntimeError(f"cannot deliver prompt to {session}")
+    # Cursor Agent вставляет длинный текст в строку ввода асинхронно; Enter,
+    # отправленный сразу следом, теряется и задача остаётся в claimed.
+    time.sleep(1.0)
+    result = tmux("send-keys", "-t", target, "Enter")
+    if result is None or result.returncode:
+        raise RuntimeError(f"cannot deliver prompt to {session}")
 
 
 def _stop_worker(task):
@@ -925,6 +935,7 @@ def _launch_reviewer(task_id, session, tool, model, team):
     env = {
         "AGENTPORT_TEAM_ID": team["id"], "AGENTPORT_TEAM_ROLE": "reviewer",
         "AGENTPORT_TASK_ID": task_id, "AGENTPORT_REVIEWER_SESSION": session,
+        "AGENTPORT_TASK_ATTEMPT": str(task["attempt"]),
     }
     start_session(session, project=team["project"], team=team["id"], task=task_id, role="reviewer", env=env, model=model)
     try:
@@ -1052,7 +1063,11 @@ class TeamRuntime:
 
     @staticmethod
     def available(member):
-        return member["tool"] != "shell" and member["tool"] in available_tools() and member["tool"] not in missing_credentials()
+        tool = member["tool"]
+        if tool == "shell" or tool not in available_tools():
+            return False
+        requirement = missing_credentials().get(tool)
+        return not (requirement and requirement.get("hard"))
 
     @staticmethod
     def stop_worker(task):

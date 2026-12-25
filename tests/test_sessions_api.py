@@ -244,6 +244,85 @@ class SessionsApiTest(unittest.TestCase):
             ("new-session", "-d", "-s", "claude-2", "-e", "AGENTPORT_MODEL=opus", command), calls)
         self.assertIn(("set-option", "-t", "=claude-2:", "@model", "opus"), calls)
 
+    def test_start_session_with_task_without_attempt_env(self):
+        calls = []
+        with mock.patch.object(self.api, "tmux", side_effect=lambda *a: calls.append(a)), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("reviewer-1", task="tk-1", env={})
+        self.assertIn(("set-option", "-t", "=reviewer-1:", "@task", "tk-1"), calls)
+        self.assertFalse(any(
+            call[:2] == ("set-option", "-t") and len(call) > 3 and call[3] == "@attempt"
+            for call in calls
+        ))
+
+    def test_launch_reviewer_includes_attempt_env(self):
+        task = {"id": "tk-1", "attempt": 3, "reviewer_session": "rev-1"}
+        team = {"id": "tm-1", "project": "agentport", "slug": "demo"}
+        with mock.patch.object(self.api.orchestrator, "get_task", return_value=task), \
+             mock.patch.object(self.api, "start_session") as start_session, \
+             mock.patch.object(self.api, "_send_assignment"):
+            self.api._launch_reviewer("tk-1", "rev-1", "codex", "", team)
+        self.assertEqual(
+            start_session.call_args.kwargs["env"]["AGENTPORT_TASK_ATTEMPT"], "3",
+        )
+        self.assertEqual(start_session.call_args.kwargs["role"], "reviewer")
+
+    def test_cursor_managed_session_auto_approves(self):
+        calls = []
+
+        def fake_tmux(*args):
+            calls.append(args)
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("cursor-agent", role="worker", model="auto")
+        command = "bash -lc " + self.api.shlex.quote(
+            self.api._connector_env_prefix("cursor-agent")
+            + "cursor-agent --model auto --trust --force"
+        )
+        self.assertIn(
+            ("new-session", "-d", "-s", "cursor-agent", "-e",
+             "AGENTPORT_MODEL=auto", command), calls,
+        )
+
+    def test_team_runtime_allows_soft_missing_credentials(self):
+        with mock.patch.dict(
+                self.api.os.environ,
+                {"GIGACHAT_CREDENTIALS": "", "ANTHROPIC_API_KEY": "",
+                 "CURSOR_API_KEY": ""},
+        ), mock.patch.object(
+            self.api, "available_tools",
+            return_value=["claude", "cursor-agent", "gigachat", "shell", "omp"],
+        ):
+            runtime = self.api.TeamRuntime
+            self.assertTrue(runtime.available({"tool": "claude"}))
+            self.assertTrue(runtime.available({"tool": "cursor-agent"}))
+            self.assertTrue(runtime.available({"tool": "omp"}))
+            self.assertFalse(runtime.available({"tool": "gigachat"}))
+            self.assertFalse(runtime.available({"tool": "shell"}))
+
+    def test_send_assignment_waits_before_enter(self):
+        calls = []
+
+        def fake_tmux(*args):
+            calls.append(("tmux", args))
+            return mock.Mock(returncode=0)
+
+        def fake_sleep(seconds):
+            calls.append(("sleep", seconds))
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
+             mock.patch.object(self.api, "running_sessions", return_value=["claude"]), \
+             mock.patch.object(self.api.time, "sleep", side_effect=fake_sleep):
+            self.api._send_assignment("claude", "hello")
+        self.assertEqual(calls, [
+            ("sleep", 1.2),
+            ("tmux", ("send-keys", "-l", "-t", "=claude:", "hello")),
+            ("sleep", 1.0),
+            ("tmux", ("send-keys", "-t", "=claude:", "Enter")),
+        ])
+
     def test_instance_count_and_limit(self):
         with mock.patch.object(
                 self.api, "running_sessions",
