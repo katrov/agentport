@@ -40,6 +40,12 @@ class ToolModelsTest(unittest.TestCase):
             models = self.tm._codex_models()
         self.assertEqual(models, [{"id": "shown", "label": "Shown"}])
 
+    def test_tool_without_catalog_returns_default_only(self):
+        data = self.tm.models_for("shell")
+        self.assertEqual(data["source"], "default")
+        self.assertEqual(data["models"], [{"id": "", "label": "По умолчанию"}])
+        self.assertEqual(self.tm.model_arguments("shell", "anything"), [])
+
     def test_claude_static_models_include_default(self):
         data = self.tm.models_for("claude")
         self.assertEqual(data["source"], "static")
