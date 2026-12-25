@@ -63,12 +63,17 @@ case "$tool" in
     ;;
   nvim|helix|micro)
     session="${session:-$tool}"
-    if ! command -v "$tool" >/dev/null 2>&1; then
+    # Helix ставится как hx, но сессия/плитка называются helix.
+    case "$tool" in
+      helix) editor_cmd=hx ;;
+      *)     editor_cmd="$tool" ;;
+    esac
+    if ! command -v "$editor_cmd" >/dev/null 2>&1; then
       printf '\nРедактор %s не установлен в образе.\n' "$tool"
       sleep 3
       exit 1
     fi
-    start "$tool"
+    start "$editor_cmd"
     ;;
   claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|gigachat|opencode|omp)
     session="${session:-$tool}"
