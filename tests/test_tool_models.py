@@ -57,6 +57,10 @@ class ToolModelsTest(unittest.TestCase):
         self.assertTrue(self.tm.valid_model("claude", ""))
         self.assertFalse(self.tm.valid_model("shell", "opus"))
 
+    def test_model_arguments_for_capable_tool(self):
+        self.assertEqual(self.tm.model_arguments("omp", "x"), ["--model", "x"])
+        self.assertEqual(self.tm.model_arguments("claude", ""), [])
+
 
 if __name__ == "__main__":
     unittest.main()
