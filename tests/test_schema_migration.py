@@ -46,6 +46,19 @@ class SchemaMigrationTest(unittest.TestCase):
         self.assertIn("task_attempts", tables)
         self.assertEqual(version, 4)
 
+    def test_new_db_has_v4_and_task_attempts_table(self):
+        path = os.path.join(self.tmp.name, "fresh.db")
+        with mock.patch.object(self.api, "DB_PATH", path):
+            conn = self.api.db()
+            try:
+                tables = {row[0] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'")}
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
+            finally:
+                conn.close()
+        self.assertIn("task_attempts", tables)
+        self.assertEqual(version, 4)
+
 
 if __name__ == "__main__":
     unittest.main()
