@@ -1225,7 +1225,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     close.setAttribute("aria-label", "Закрыть панель");
     close.addEventListener("click", (event) => {
       event.stopPropagation();
-      wsClosePane(Number(pane.dataset.pane));
+      wsClosePaneAction(Number(pane.dataset.pane));
     });
     const reload = document.createElement("button");
     reload.type = "button";
@@ -1880,6 +1880,20 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     updateActiveChrome();
     wsSavePanes();
     wsToast("Панель закрыта");
+  }
+
+  // Закрытие панели крестиком: для CLI-инструмента это то же, что «×» у
+  // экземпляра в сайдбаре — завершить tmux-сессию (с подтверждением),
+  // чтобы её индикатор активности пропал. GUI/сервисные панели просто
+  // закрываются: их сервис останавливается отдельно.
+  function wsClosePaneAction(i) {
+    if (i < 0 || i >= wsLayout) return;
+    const slot = wsPanes[i];
+    if (slot && slot.tool && slot.tool.kind === "cli" && slot.session) {
+      wsKillSession(slot.session);
+      return;
+    }
+    wsClosePane(i);
   }
 
   function wsCloseSessionPanes(session) {
@@ -2714,13 +2728,13 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   document.querySelectorAll("#ws-layout [data-layout]").forEach((btn) => {
     btn.addEventListener("click", () => wsSetLayout(Number(btn.dataset.layout)));
   });
-  document.getElementById("ws-close").addEventListener("click", () => wsClosePane(wsActivePane));
+  document.getElementById("ws-close").addEventListener("click", () => wsClosePaneAction(wsActivePane));
   document.addEventListener("keydown", (event) => {
     if (!event.ctrlKey || event.altKey || event.metaKey) return;
     const target = event.target;
     if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
     const key = event.key.toLowerCase();
-    if (key === "w") { event.preventDefault(); wsClosePane(wsActivePane); return; }
+    if (key === "w") { event.preventDefault(); wsClosePaneAction(wsActivePane); return; }
     if (key >= "1" && key <= "4") { event.preventDefault(); wsSetLayout(Number(key)); }
   });
 
