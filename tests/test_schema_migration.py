@@ -59,6 +59,20 @@ class SchemaMigrationTest(unittest.TestCase):
         self.assertIn("task_attempts", tables)
         self.assertEqual(version, 4)
 
+    def test_schema_has_task_attempts_columns(self):
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.executescript(self.api.SCHEMA)
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            columns = {row[1] for row in conn.execute(
+                "PRAGMA table_info(task_attempts)")}
+        finally:
+            conn.close()
+        self.assertIn("task_attempts", tables)
+        self.assertIn("attempt", columns)
+        self.assertIn("status", columns)
+
 
 if __name__ == "__main__":
     unittest.main()
