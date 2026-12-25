@@ -882,10 +882,15 @@ def _send_assignment(session, prompt):
     target = "=" + session + ":"
     if session not in running_sessions():
         raise RuntimeError(f"{session} exited before prompt delivery")
-    for args in (("-l", "-t", target, " ".join(prompt.splitlines())), ("-t", target, "Enter")):
-        result = tmux("send-keys", *args)
-        if result is None or result.returncode:
-            raise RuntimeError(f"cannot deliver prompt to {session}")
+    result = tmux("send-keys", "-l", "-t", target, " ".join(prompt.splitlines()))
+    if result is None or result.returncode:
+        raise RuntimeError(f"cannot deliver prompt to {session}")
+    # Cursor Agent вставляет длинный текст в строку ввода асинхронно; Enter,
+    # отправленный сразу следом, теряется и задача остаётся в claimed.
+    time.sleep(1.0)
+    result = tmux("send-keys", "-t", target, "Enter")
+    if result is None or result.returncode:
+        raise RuntimeError(f"cannot deliver prompt to {session}")
 
 
 def _stop_worker(task):

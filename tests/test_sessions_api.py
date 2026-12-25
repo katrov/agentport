@@ -302,6 +302,27 @@ class SessionsApiTest(unittest.TestCase):
             self.assertFalse(runtime.available({"tool": "gigachat"}))
             self.assertFalse(runtime.available({"tool": "shell"}))
 
+    def test_send_assignment_waits_before_enter(self):
+        calls = []
+
+        def fake_tmux(*args):
+            calls.append(("tmux", args))
+            return mock.Mock(returncode=0)
+
+        def fake_sleep(seconds):
+            calls.append(("sleep", seconds))
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
+             mock.patch.object(self.api, "running_sessions", return_value=["claude"]), \
+             mock.patch.object(self.api.time, "sleep", side_effect=fake_sleep):
+            self.api._send_assignment("claude", "hello")
+        self.assertEqual(calls, [
+            ("sleep", 1.2),
+            ("tmux", ("send-keys", "-l", "-t", "=claude:", "hello")),
+            ("sleep", 1.0),
+            ("tmux", ("send-keys", "-t", "=claude:", "Enter")),
+        ])
+
     def test_instance_count_and_limit(self):
         with mock.patch.object(
                 self.api, "running_sessions",
