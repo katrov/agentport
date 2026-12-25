@@ -1188,7 +1188,7 @@ def _reset_dependents(conn, task_id, team_id, now):
             "reviewer_id='', reviewer_session='', updated_at=? WHERE id=?",
             (now, child_id),
         )
-        _event(conn, team_id, "dependent-reset", f"Родитель изменился; задача возвращена в очередь", child_id)
+        _event(conn, team_id, "dependent-reset", "Родитель изменился; задача возвращена в очередь", child_id)
 
 
 def accept_task(task_id, attempt):
@@ -1545,7 +1545,6 @@ def _remove_worktrees(conn, task_id, now):
     conn.execute("UPDATE worktrees SET finished_at=? WHERE task_id=?", (now, task_id))
     for wt in rows:
         repo_key = wt["repo_id"]
-        project = repo_key.split("/", 1)[0]
         repo = _one(conn, "SELECT * FROM repos WHERE id=?", (repo_key,))
         if repo:
             repo_path = os.path.join(PROJECTS_DIR, repo["project"], repo["dir"])

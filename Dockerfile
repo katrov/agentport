@@ -214,7 +214,7 @@ RUN --mount=type=cache,target=/root/.npm \
       pyright typescript-language-server bash-language-server yaml-language-server \
       vscode-langservers-extracted dockerfile-language-server-nodejs prettier
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip3 install --no-cache-dir ruff yamllint
+    pip3 install --no-cache-dir --break-system-packages ruff yamllint
 
 # tmux-resurrect + tmux-continuum — автосейв и восстановление сессий/скроллбека
 RUN set -eux; \
