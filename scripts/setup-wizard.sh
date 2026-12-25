@@ -43,7 +43,7 @@ _warn() { printf '%s!%s %s\n' "$_Y" "$_R" "$*" >&2; }
 _err()  { printf '%s✗%s %s\n' "$_E" "$_R" "$*" >&2; }
 
 _STEP=0
-_STEPS=8
+_STEPS=9
 _section() {
   _STEP=$((_STEP + 1))
   printf '\n  %s▸ %d/%d%s  %s%s%s\n' "$_A" "$_STEP" "$_STEPS" "$_R" "$_C$_B" "$1" "$_R"
@@ -345,7 +345,31 @@ run_wizard() {
     *)          _set_agents_std ;;
   esac
 
-  # 8. глобальные npm-пакеты (доступны приложениям и терминалу)
+  # 8. редакторы
+  _section "Редакторы"
+  local editors_preset
+  editors_preset=$(_ask_choice "Какие редакторы включить в портале?" 1 \
+    "Все: code (веб) + nvim, helix, micro (терминал)" \
+    "Только code (веб-VS Code)" \
+    "Только терминальные (nvim, helix, micro)" \
+    "Выбрать вручную")
+  case "$editors_preset" in
+    *Все*)          EDITORS="code,nvim,helix,micro" ;;
+    *Только\ code*) EDITORS="code" ;;
+    *терминальные*) EDITORS="nvim,helix,micro" ;;
+    *Выбрать*)
+      EDITORS=""
+      _ask_yn "code — веб-VS Code (openvscode-server)?" y && EDITORS="code"
+      _ask_yn "nvim — Neovim (git + LSP)?" y && EDITORS="${EDITORS:+$EDITORS,}nvim"
+      _ask_yn "helix — Helix (LSP из коробки)?" y && EDITORS="${EDITORS:+$EDITORS,}helix"
+      _ask_yn "micro — Micro (Ctrl+S/Q/F)?" y && EDITORS="${EDITORS:+$EDITORS,}micro"
+      ;;
+    *)              EDITORS="code,nvim,helix,micro" ;;
+  esac
+  [ -n "$EDITORS" ] || EDITORS="code"
+  DEFAULT_EDITOR=$(_ask "Редактор по умолчанию" "${DEFAULT_EDITOR:-code}")
+
+  # 9. глобальные npm-пакеты (доступны приложениям и терминалу)
   _section "Глобальные npm-пакеты"
   NPM_PACKAGES="${NPM_PACKAGES:-revdeck @alibaba-group/open-code-review playwright@1.66.1 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16}"
   if _ask_yn "Установить npm-пакеты (revdeck, open-code-review, playwright/MCP, typescript, tsx) глобально?" y; then
@@ -399,6 +423,7 @@ wizard_summary() {
     _say "    ${_D}GUI${_R}        ${_V}нет${_R}"
   fi
   _say "    ${_D}Агенты${_R}     ${_P}$(_agents_label)${_R}"
+  _say "    ${_D}Редакторы${_R}  ${_P}${EDITORS:-code,nvim,helix,micro}${_R} (по умолчанию ${DEFAULT_EDITOR:-code})${_R}"
   _say "    ${_D}npm${_R}        ${_P}${NPM_PACKAGES:-нет}${_R}"
   _say "    ${_D}Ресурсы${_R}    ${_O}shell ${SHELL_MEM:-—}/${SHELL_CPUS:-—} CPU, стол ${DESKTOP_MEM:-—}/${DESKTOP_CPUS:-—} CPU${_R}"
   _say "    ${_D}SSH${_R}        ${_L}${SSH_PORT:-2222}${_R}"
@@ -424,6 +449,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export DOMAIN="" ACME_EMAIL="" TZ="" ADMIN_PASSWORD="" SSH_PORT="2222"
   export SHELL_MEM="6g" SHELL_CPUS="4" DESKTOP_MEM="5g" DESKTOP_CPUS="2" TWO_FACTOR="1"
   export NPM_PACKAGES="revdeck @alibaba-group/open-code-review playwright@1.66.1 @playwright/mcp@0.0.88 typescript@7.1.2 tsx@4.23.16"
+  export EDITORS="code,nvim,helix,micro" DEFAULT_EDITOR="code"
   run_wizard
   wizard_summary
   _say ""

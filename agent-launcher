@@ -61,6 +61,15 @@ case "$tool" in
     session="${session:-shell}"
     start "bash"
     ;;
+  nvim|helix|micro)
+    session="${session:-$tool}"
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      printf '\nРедактор %s не установлен в образе.\n' "$tool"
+      sleep 3
+      exit 1
+    fi
+    start "$tool"
+    ;;
   claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|gigachat|opencode|omp)
     session="${session:-$tool}"
     if ! tmux has-session -t "$session" 2>/dev/null; then
@@ -120,7 +129,7 @@ case "$tool" in
     ;;
   *)
     echo "Неизвестный инструмент: $tool"
-    echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm gigachat opencode omp hermes shell"
+    echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm gigachat opencode omp hermes shell nvim helix micro"
     sleep 3
     session="${session:-shell}"
     start "bash"

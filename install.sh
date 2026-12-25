@@ -31,6 +31,9 @@ DRY_RUN=0
 ASSUME_YES=0
 BUILD=0
 HERMES="${HERMES:-0}"
+# Редакторы: включённые (code — веб-VS Code; nvim/helix/micro — терминал).
+EDITORS="${EDITORS:-code,nvim,helix,micro}"
+DEFAULT_EDITOR="${DEFAULT_EDITOR:-code}"
 if [ -n "${APP_PORT:-}" ] || [ -n "${CLI_PORT:-}" ] || [ -n "${GUI_PORT:-}" ] \
    || [ -n "${DSH_PORT:-}" ] || [ -n "${FILES_PORT:-}" ] || [ -n "${CODE_PORT:-}" ] \
    || [ -n "${HERMES_PORT:-}" ]; then
@@ -418,6 +421,8 @@ GUI=$GUI
 SSH_PORT=$SSH_PORT
 TWO_FACTOR=$TWO_FACTOR
 HERMES=$HERMES
+EDITORS=$EDITORS
+DEFAULT_EDITOR=$DEFAULT_EDITOR
 SHELL_IMAGE=$SHELL_IMAGE
 SHELL_TARGET=$SHELL_TARGET
 AGENTPORT_REPO_PATH=$PWD
@@ -520,6 +525,26 @@ if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
   chown -R "$SUDO_UID:$SUDO_GID" authelia 2>/dev/null || true
 fi
 
+# Редакторы: JSON-список включённых для портала + редактор по умолчанию.
+EDITORS_JSON=""
+IFS=',' read -ra _editor_list <<< "$EDITORS"
+for _e in "${_editor_list[@]}"; do
+  _e="${_e//[[:space:]]/}"
+  case "$_e" in
+    code|nvim|helix|micro)
+      [ -n "$EDITORS_JSON" ] && EDITORS_JSON="$EDITORS_JSON, "
+      EDITORS_JSON="$EDITORS_JSON\"$_e\""
+      ;;
+  esac
+done
+[ -n "$EDITORS_JSON" ] || EDITORS_JSON='"code"'
+
+DEFAULT_EDITOR_CLEAN="$DEFAULT_EDITOR"
+case ",${EDITORS}," in
+  *",${DEFAULT_EDITOR},"*) ;;
+  *) DEFAULT_EDITOR_CLEAN="code" ;;
+esac
+
 cat > portal/hosts.js <<EOF
 window.AGENTPORT_HOSTS = {
   app: "$APP_URL",
@@ -531,6 +556,8 @@ window.AGENTPORT_HOSTS = {
   files: "$FILES_URL",
   hermes: "$HERMES_URL",
   code: "$CODE_URL",
+  editors: [$EDITORS_JSON],
+  defaultEditor: "$DEFAULT_EDITOR_CLEAN",
   auth: "$AUTH_URL"
 };
 EOF

@@ -1,0 +1,27 @@
+# AgentPort: базовая настройка Helix.
+# Переопределить: ~/.config/helix/config.toml имеет приоритет, агентпорт
+# не затирает пользовательские файлы.
+
+theme = "tokyonight"
+
+[editor]
+line-number = "relative"
+mouse = true
+true-color = true
+scrolloff = 8
+completion-trigger-len = 2
+auto-format = true
+bufferline = "multiple"
+color-modes = true
+cursorline = true
+rulers = [100]
+indent-guides.render = true
+
+[editor.statusline]
+left = ["mode", "spinner", "file-name", "diagnostics"]
+right = ["selections", "position", "file-encoding", "file-type"]
+
+[editor.cursor-shape]
+insert = "bar"
+normal = "block"
+select = "underline"

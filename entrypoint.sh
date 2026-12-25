@@ -53,6 +53,24 @@ setup_agent_skill() {
 }
 setup_agent_skill
 
+# ---- редакторы: базовые конфиги nvim/helix/micro в /root/.config ----
+# Один источник — /etc/agentport/shell/editors; копируем только если у
+# пользователя ещё нет своего конфига (не затираем его правки).
+setup_editors() {
+  _src=/etc/agentport/shell/editors
+  [ -d "$_src" ] || return 0
+  mkdir -p /root/.config
+  for _editor in nvim helix micro; do
+    [ -d "$_src/$_editor" ] || continue
+    _dst="/root/.config/$_editor"
+    if [ -e "$_dst" ]; then
+      continue
+    fi
+    cp -a "$_src/$_editor" "$_dst"
+  done
+}
+setup_editors
+
 # Глобальные MCP-настройки CLI-агентов (figma-developer-mcp). Ждём, пока
 # доверенный сервис прочитал FIGMA_API_KEY (/figma-images/.ready) и брокер
 # зарегистрировал коннектор figma-developer-mcp; до этого конфиги не трогаем.

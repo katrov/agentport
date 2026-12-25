@@ -107,6 +107,8 @@ if [ -z "$HERMES" ] && [ -f tools.conf ]; then
   HERMES="$(sed -n 's/^[[:space:]]*hermes[[:space:]]*=[[:space:]]*\([01]\)[[:space:]]*$/\1/p' tools.conf | tail -1)"
 fi
 HERMES="${HERMES:-0}"
+EDITORS="$(get EDITORS)"; EDITORS="${EDITORS:-code,nvim,helix,micro}"
+DEFAULT_EDITOR="$(get DEFAULT_EDITOR)"; DEFAULT_EDITOR="${DEFAULT_EDITOR:-code}"
 SHELL_IMAGE="$(get SHELL_IMAGE)"
 SHELL_TARGET="$(get SHELL_TARGET)"
 case "$SHELL_IMAGE" in
@@ -262,6 +264,8 @@ set_key GUI "$GUI"
 set_key SSH_PORT "$SSH_PORT"
 set_key TWO_FACTOR "$TWO_FACTOR"
 set_key HERMES "$HERMES"
+set_key EDITORS "$EDITORS"
+set_key DEFAULT_EDITOR "$DEFAULT_EDITOR"
 set_key SHELL_IMAGE "$SHELL_IMAGE"
 set_key SHELL_TARGET "$SHELL_TARGET"
 set_key AGENTPORT_REPO_PATH "$PWD"
@@ -304,6 +308,25 @@ if [ -f authelia/db.sqlite3 ]; then
   fi
 fi
 
+EDITORS_JSON=""
+IFS=',' read -ra _editor_list <<< "$EDITORS"
+for _e in "${_editor_list[@]}"; do
+  _e="${_e//[[:space:]]/}"
+  case "$_e" in
+    code|nvim|helix|micro)
+      [ -n "$EDITORS_JSON" ] && EDITORS_JSON="$EDITORS_JSON, "
+      EDITORS_JSON="$EDITORS_JSON\"$_e\""
+      ;;
+  esac
+done
+[ -n "$EDITORS_JSON" ] || EDITORS_JSON='"code"'
+
+DEFAULT_EDITOR_CLEAN="$DEFAULT_EDITOR"
+case ",${EDITORS}," in
+  *",${DEFAULT_EDITOR},"*) ;;
+  *) DEFAULT_EDITOR_CLEAN="code" ;;
+esac
+
 cat > portal/hosts.js <<HOSTS
 window.AGENTPORT_HOSTS = {
   app: "$APP_URL",
@@ -315,6 +338,8 @@ window.AGENTPORT_HOSTS = {
   files: "$FILES_URL",
   hermes: "$HERMES_URL",
   code: "$CODE_URL",
+  editors: [$EDITORS_JSON],
+  defaultEditor: "$DEFAULT_EDITOR_CLEAN",
   auth: "$AUTH_URL"
 };
 HOSTS

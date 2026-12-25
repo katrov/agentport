@@ -1,0 +1,84 @@
+# AgentPort: LSP-серверы и форматеры для Helix.
+# Серверы и форматеры ставятся в образ и берутся из PATH.
+# Переопределить: ~/.config/helix/languages.toml имеет приоритет.
+
+# ---- LSP-серверы ----
+[language-server.bash-language-server]
+command = "bash-language-server"
+args = ["start"]
+
+[language-server.pyright]
+command = "pyright-langserver"
+args = ["--stdio"]
+
+[language-server.typescript-language-server]
+command = "typescript-language-server"
+args = ["--stdio"]
+
+[language-server.yaml-language-server]
+command = "yaml-language-server"
+args = ["--stdio"]
+
+[language-server.json-languageserver]
+command = "vscode-json-languageserver"
+args = ["--stdio"]
+
+[language-server.dockerfile-language-server]
+command = "docker-langserver"
+args = ["--stdio"]
+
+# ---- языки: LSP + форматер + автоформат ----
+[[language]]
+name = "bash"
+language-servers = ["bash-language-server"]
+
+[[language]]
+name = "python"
+language-servers = ["pyright"]
+formatter = { command = "ruff", args = ["format", "-"] }
+auto-format = true
+
+[[language]]
+name = "typescript"
+language-servers = ["typescript-language-server"]
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.ts"] }
+auto-format = true
+
+[[language]]
+name = "tsx"
+language-servers = ["typescript-language-server"]
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.tsx"] }
+auto-format = true
+
+[[language]]
+name = "javascript"
+language-servers = ["typescript-language-server"]
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.js"] }
+auto-format = true
+
+[[language]]
+name = "jsx"
+language-servers = ["typescript-language-server"]
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.jsx"] }
+auto-format = true
+
+[[language]]
+name = "yaml"
+language-servers = ["yaml-language-server"]
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.yaml"] }
+auto-format = true
+
+[[language]]
+name = "json"
+language-servers = ["json-languageserver"]
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.json"] }
+auto-format = true
+
+[[language]]
+name = "dockerfile"
+language-servers = ["dockerfile-language-server"]
+
+[[language]]
+name = "markdown"
+formatter = { command = "prettier", args = ["--stdin-filepath", "dummy.md"] }
+auto-format = true

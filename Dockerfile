@@ -141,6 +141,81 @@ RUN --mount=type=cache,target=/root/.cache/agentport \
     printf '%s  %s\n' "$SHA" "$f" | sha256sum -c -; \
     install -m 0755 "$f" /usr/local/bin/yq
 
+# Редакторы для терминала: neovim, helix, micro — лёгкая альтернатива
+# VS Code прямо в общем терминале. Версии закреплены, скачивание кешируется.
+ARG NVIM_VERSION=v0.13.0
+ARG NVIM_SHA256_AMD64=c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+ARG NVIM_SHA256_ARM64=2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) A=arm64; SHA="$NVIM_SHA256_ARM64" ;; \
+      *)     A=x86_64; SHA="$NVIM_SHA256_AMD64" ;; \
+    esac; \
+    f="/root/.cache/agentport/nvim-${NVIM_VERSION}-linux-${A}.tar.gz"; \
+    [ -f "$f" ] || curl -fsSL \
+      "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-linux-${A}.tar.gz" \
+      -o "$f"; \
+    printf '%s  %s\n' "$SHA" "$f" | sha256sum -c -; \
+    mkdir -p /opt/nvim; \
+    tar xzf "$f" -C /opt/nvim --strip-components=1; \
+    test -x /opt/nvim/bin/nvim; \
+    ln -sf /opt/nvim/bin/nvim /usr/local/bin/nvim
+
+# Helix: LSP/DAP встроены, конфиг в TOML. Runtime нужен для грамматик/тем.
+ARG HELIX_VERSION=25.07.1
+ARG HELIX_SHA256_AMD64=3f08e63ecd388fff657ad39722f88bb03dcf326f1f2da2700d99e1dc40ab2e8b
+ARG HELIX_SHA256_ARM64=ce23fa8d395e633e3e54c052012f11965d91d8d5c2bfa659685f50430b4f8175
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) A=aarch64; SHA="$HELIX_SHA256_ARM64" ;; \
+      *)     A=x86_64; SHA="$HELIX_SHA256_AMD64" ;; \
+    esac; \
+    f="/root/.cache/agentport/helix-${HELIX_VERSION}-${A}-linux.tar.xz"; \
+    [ -f "$f" ] || curl -fsSL \
+      "https://github.com/helix-editor/helix/releases/download/${HELIX_VERSION}/helix-${HELIX_VERSION}-${A}-linux.tar.xz" \
+      -o "$f"; \
+    printf '%s  %s\n' "$SHA" "$f" | sha256sum -c -; \
+    mkdir -p /opt/helix; \
+    tar xJf "$f" -C /opt/helix --strip-components=1; \
+    test -x /opt/helix/hx; \
+    test -d /opt/helix/runtime; \
+    ln -sf /opt/helix/hx /usr/local/bin/hx
+ENV HELIX_RUNTIME=/opt/helix/runtime
+
+# Micro: простой редактор с привычными Ctrl-хоткеями, один Go-бинарник.
+ARG MICRO_VERSION=2.0.15
+ARG MICRO_SHA256_AMD64=267d238eac1e26ed053d13d4d48bd421b87f9eb538b604f0b2f74a85598b6cc2
+ARG MICRO_SHA256_ARM64=5ca127857bf5500be3879f1a70b27556e737a49da04a1be5334de9e8e8781ad9
+RUN --mount=type=cache,target=/root/.cache/agentport \
+    set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      arm64) fname="linux-arm64"; SHA="$MICRO_SHA256_ARM64" ;; \
+      *)     fname="linux64-static"; SHA="$MICRO_SHA256_AMD64" ;; \
+    esac; \
+    f="/root/.cache/agentport/micro-${MICRO_VERSION}-${fname}.tar.gz"; \
+    [ -f "$f" ] || curl -fsSL \
+      "https://github.com/micro-editor/micro/releases/download/v${MICRO_VERSION}/micro-${MICRO_VERSION}-${fname}.tar.gz" \
+      -o "$f"; \
+    printf '%s  %s\n' "$SHA" "$f" | sha256sum -c -; \
+    mkdir -p /tmp/micro-extract; \
+    tar xzf "$f" -C /tmp/micro-extract --strip-components=1; \
+    install -m 0755 /tmp/micro-extract/micro /usr/local/bin/micro; \
+    rm -rf /tmp/micro-extract
+
+# LSP-серверы и форматеры/линтеры для nvim/helix/micro (код и стили).
+# Серверы ищутся в PATH; версии обновляются вместе с пересборкой образа.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends shellcheck
+RUN --mount=type=cache,target=/root/.npm \
+    npm install -g --no-fund --no-audit \
+      pyright typescript-language-server bash-language-server yaml-language-server \
+      vscode-langservers-extracted dockerfile-language-server-nodejs prettier
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip3 install --no-cache-dir ruff yamllint
+
 # tmux-resurrect + tmux-continuum — автосейв и восстановление сессий/скроллбека
 RUN set -eux; \
     mkdir -p /opt/tmux-plugins; \

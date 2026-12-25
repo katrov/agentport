@@ -1,0 +1,15 @@
+{
+    "colorscheme": "simple",
+    "diffgutter": true,
+    "fastdirty": true,
+    "matchbrace": true,
+    "ruler": true,
+    "scrollbar": true,
+    "softwrap": true,
+    "splitbottom": true,
+    "statusline": true,
+    "tabmovement": true,
+    "tabstospaces": true,
+    "tabsize": 4,
+    "truecolor": true
+}
