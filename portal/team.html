@@ -52,51 +52,49 @@
         <div id="run-info" class="hint"></div>
         <div id="summary"></div>
       </section>
-      <nav class="shortcuts" aria-label="Разделы команды">
-        <a href="#tasks">Задачи</a><a href="#lead">Лид</a><a href="#members">Участники</a>
-        <a href="#events">События</a><a href="#worktrees">Рабочие области</a><a href="#integration">Интеграция</a>
+      <nav class="dash-tabs" role="tablist" aria-label="Разделы команды">
+        <button type="button" class="dash-tab is-active" role="tab" id="tab-tasks" aria-controls="tasks" aria-selected="true">Задачи</button>
+        <button type="button" class="dash-tab" role="tab" id="tab-members" aria-controls="members" aria-selected="false" tabindex="-1">Участники</button>
+        <button type="button" class="dash-tab" role="tab" id="tab-lead" aria-controls="lead" aria-selected="false" tabindex="-1">Лид</button>
+        <button type="button" class="dash-tab" role="tab" id="tab-events" aria-controls="events" aria-selected="false" tabindex="-1">События</button>
+        <button type="button" class="dash-tab" role="tab" id="tab-worktrees" aria-controls="worktrees" aria-selected="false" tabindex="-1">Рабочие области</button>
+        <button type="button" class="dash-tab" role="tab" id="tab-integration" aria-controls="integration" aria-selected="false" tabindex="-1">Интеграция</button>
       </nav>
-      <div class="dashboard-grid">
-        <div class="board-column">
-        <section id="tasks" class="card">
-          <div class="card__head">
-            <h2>Задачи</h2>
-            <div class="actions">
-              <button class="btn" id="graph-toggle" aria-pressed="false" aria-controls="graph">Граф зависимостей</button>
-              <button class="btn btn--accent" id="task-toggle">＋ Задача</button>
-            </div>
-          </div>
-          <div id="graph" hidden></div>
-          <div id="task-list"></div>
-        </section>
-        <section id="members" class="card">
-          <div class="card__head"><h2>Участники</h2><button class="btn" id="member-add">＋ Добавить</button></div>
-          <div id="member-list"></div>
-        </section>
-        </div>
-        <aside class="board-column">
-        <section id="lead" class="card">
-          <div class="card__head"><h2>Лид</h2><button class="btn" id="lead-toggle">Сменить лида</button></div>
-          <div id="lead-info"></div>
+      <section id="tasks" class="card dash-pane is-active">
+        <div class="card__head">
+          <h2>Задачи</h2>
           <div class="actions">
-            <button class="btn" id="start-team">Запустить лида</button>
-            <button class="btn" id="lead-open">Открыть сессию</button>
+            <button class="btn" id="graph-toggle" aria-pressed="false" aria-controls="graph">Граф зависимостей</button>
+            <button class="btn btn--accent" id="task-toggle">＋ Задача</button>
           </div>
-          <form id="message-form">
-            <label>Сообщение лиду<textarea id="message-text" rows="2" required placeholder="Что нужно уточнить?"></textarea></label>
-            <button class="btn" id="message-send">Отправить</button>
-          </form>
-        </section>
-        <section id="events" class="card">
-          <div class="card__head"><h2>Лента событий</h2><span class="hint">Сначала новые</span></div>
-          <div id="event-list" tabindex="0"></div>
-        </section>
-        </aside>
-      </div>
-      <section id="worktrees" class="card">
+        </div>
+        <div id="graph" hidden></div>
+        <div id="task-list"></div>
+      </section>
+      <section id="members" class="card dash-pane" hidden>
+        <div class="card__head"><h2>Участники</h2><button class="btn" id="member-add">＋ Добавить</button></div>
+        <div id="member-list"></div>
+      </section>
+      <section id="lead" class="card dash-pane" hidden>
+        <div class="card__head"><h2>Лид</h2><button class="btn" id="lead-toggle">Сменить лида</button></div>
+        <div id="lead-info"></div>
+        <div class="actions">
+          <button class="btn" id="start-team">Запустить лида</button>
+          <button class="btn" id="lead-open">Открыть сессию</button>
+        </div>
+        <form id="message-form">
+          <label>Сообщение лиду<textarea id="message-text" rows="2" required placeholder="Что нужно уточнить?"></textarea></label>
+          <button class="btn" id="message-send">Отправить</button>
+        </form>
+      </section>
+      <section id="events" class="card dash-pane" hidden>
+        <div class="card__head"><h2>Лента событий</h2><span class="hint">Сначала новые</span></div>
+        <div id="event-list" tabindex="0"></div>
+      </section>
+      <section id="worktrees" class="card dash-pane" hidden>
         <h2>Рабочие области</h2><div class="table-scroll" id="worktree-table"></div>
       </section>
-      <section id="integration" class="card">
+      <section id="integration" class="card dash-pane" hidden>
         <h2>Интеграция</h2><div class="table-scroll" id="integration-table"></div>
       </section>
     </div>

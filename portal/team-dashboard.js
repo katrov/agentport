@@ -63,6 +63,44 @@
   }
   $("goto-tasks").onclick = () => workspace({action:"page", path:"/tasks.html"});
 
+  // Переключение разделов доски: виден один блок, остальные появляются по табам.
+  const dashTabs = Array.from(document.querySelectorAll(".dash-tabs [role=tab]"));
+  const panes = new Map(dashTabs.map(tab => [tab.getAttribute("aria-controls"), $(tab.getAttribute("aria-controls"))]));
+  function activateDashTab(name, focus = false) {
+    const tab = $(`tab-${name}`);
+    const pane = panes.get(name);
+    if (!tab || !pane) return;
+    for (const [id, el] of panes) {
+      el.hidden = id !== name;
+      el.classList.toggle("is-active", id === name);
+    }
+    for (const t of dashTabs) {
+      const active = t === tab;
+      t.classList.toggle("is-active", active);
+      t.setAttribute("aria-selected", String(active));
+      t.tabIndex = active ? 0 : -1;
+    }
+    if (focus) tab.focus();
+  }
+  document.querySelector(".dash-tabs").addEventListener("click", event => {
+    const tab = event.target.closest("[role=tab]");
+    if (!tab) return;
+    activateDashTab(tab.getAttribute("aria-controls"));
+  });
+  document.querySelector(".dash-tabs").addEventListener("keydown", event => {
+    const tab = event.target.closest("[role=tab]");
+    if (!tab) return;
+    const index = dashTabs.indexOf(tab);
+    let next = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = dashTabs[(index + 1) % dashTabs.length];
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = dashTabs[(index - 1 + dashTabs.length) % dashTabs.length];
+    else if (event.key === "Home") next = dashTabs[0];
+    else if (event.key === "End") next = dashTabs[dashTabs.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    activateDashTab(next.getAttribute("aria-controls"), true);
+  });
+
   // Editors live outside the rendered data so SSE never replaces a draft or resets focus.
   let editor, returnFocus;
   function showEditor(id, title, submit) {
