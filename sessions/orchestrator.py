@@ -218,7 +218,7 @@ def db():
             if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
                 conn.executescript(SCHEMA)
                 conn.executescript(_INDEXES)
-                conn.execute("PRAGMA user_version=3")
+                conn.execute("PRAGMA user_version=4")
                 return conn
     if version < 2:
         with _SCHEMA_LOCK:
@@ -231,6 +231,15 @@ def db():
             if conn.execute("PRAGMA user_version").fetchone()[0] < 3:
                 _migrate(conn)
                 conn.execute("PRAGMA user_version=3")
+    if version < 4:
+        with _SCHEMA_LOCK:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 4:
+                # Новые таблицы (например, task_attempts) появляются в SCHEMA,
+                # поэтому перед миграцией добираем отсутствующие таблицы.
+                _migrate(conn)
+                conn.executescript(SCHEMA)
+                conn.executescript(_INDEXES)
+                conn.execute("PRAGMA user_version=4")
     return conn
 
 
