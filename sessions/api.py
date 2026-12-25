@@ -54,12 +54,18 @@ BINARIES = {
     "agy": "agy", "glm": "glm", "gigachat": "gigachat", "opencode": "opencode", "omp": "omp",
     "hermes": "hermes",
     "shell": "bash",
+    # Лёгкие редакторы терминала (не агенты): доступны как CLI-сессии.
+    "nvim": "nvim", "helix": "hx", "micro": "micro",
 }
 
 ALLOWED = {
     "claude", "codex", "qwen", "dsh", "cursor-agent", "kimi",
     "devin", "agy", "glm", "opencode", "omp", "hermes", "shell",
+    "nvim", "helix", "micro",
 }
+
+# Редакторы — не агенты: их нельзя назначать лидом, воркером или исполнителем задачи.
+EDITOR_TOOLS = {"nvim", "helix", "micro"}
 
 
 def session_base(name):
@@ -976,7 +982,7 @@ def allocate_worker_session(tool, preferred):
 
 
 def _validate_agent(tool, model):
-    if tool == "shell" or tool not in available_tools():
+    if tool == "shell" or tool in EDITOR_TOOLS or tool not in available_tools():
         raise ValueError("tool unavailable")
     if model and not tool_models.valid_model(tool, model):
         raise ValueError("unknown model")
@@ -1382,7 +1388,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not tool:
                         self._send({"error": "tool required"}, 400)
                         return
-                    if tool == "shell" or tool not in available_tools():
+                    if tool == "shell" or tool in EDITOR_TOOLS or tool not in available_tools():
                         self._send({"error": "tool unavailable"}, 400)
                         return
                     if model and not tool_models.valid_model(tool, model):

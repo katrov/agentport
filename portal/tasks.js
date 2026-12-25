@@ -432,7 +432,7 @@
     try {
       const { available } = await api("/api/sessions");
       if (selected?.id !== task.id || selected.attempt !== task.attempt) return;
-      const tools = available.filter(name => name !== "shell");
+      const tools = available.filter(name => name !== "shell" && !["nvim", "helix", "micro"].includes(name));
       select.replaceChildren(new Option(tools.length ? "Выберите инструмент" : "Нет доступных инструментов", ""));
       for (const tool of tools) select.add(new Option(toolName(tool), tool));
       select.disabled = !tools.length;
