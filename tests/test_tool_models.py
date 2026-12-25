@@ -61,6 +61,10 @@ class ToolModelsTest(unittest.TestCase):
         self.assertEqual(self.tm.model_arguments("omp", "x"), ["--model", "x"])
         self.assertEqual(self.tm.model_arguments("claude", ""), [])
 
+    def test_model_arguments_without_model_are_empty(self):
+        self.assertEqual(self.tm.model_arguments("omp", ""), [])
+        self.assertEqual(self.tm.model_arguments("unknown", "x"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
