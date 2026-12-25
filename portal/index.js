@@ -1398,6 +1398,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;
     wsActiveProject = slot ? slot.project : null;
+    wsSyncActiveItem();
     renderInstances();
     wsSyncPanes();
     updateActiveChrome();
@@ -1549,6 +1550,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     });
   }
 
+  // Подсветка активного инструмента в сайдбаре: сбрасывается вместе с
+  // активной панелью (закрытие, смена раскладки, переключение панели).
+  function wsSyncActiveItem() {
+    document.querySelectorAll(".ws-item").forEach((el) => {
+      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
+    });
+  }
+
   function wsActivatePane(i) {
     if (i < 0 || i >= wsLayout) return;
     wsActivePane = i;
@@ -1556,9 +1565,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;
     wsActiveProject = slot ? slot.project : null;
-    document.querySelectorAll(".ws-item").forEach((el) => {
-      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
-    });
+    wsSyncActiveItem();
     renderInstances();
     wsSyncPanes();
     updateActiveChrome();
@@ -1656,9 +1663,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsActiveSession = sess;
     wsActiveProject = proj;
     localStorage.setItem(WS_LAST_KEY, key);
-    document.querySelectorAll(".ws-item").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.key === toolKey);
-    });
+    wsSyncActiveItem();
     renderInstances();
     wsSyncPanes();
     updateActiveChrome();
@@ -1839,6 +1844,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       wsActive = null;
       wsActiveSession = null;
       wsActiveProject = null;
+      wsSyncActiveItem();
       renderInstances();
       wsSyncPanes();
       updateActiveChrome();
@@ -1868,9 +1874,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     wsActive = slot ? slot.tool : null;
     wsActiveSession = slot ? slot.session : null;
     wsActiveProject = slot ? slot.project : null;
-    document.querySelectorAll(".ws-item").forEach((el) => {
-      el.classList.toggle("is-active", !!wsActive && el.dataset.key === wsActive.key);
-    });
+    wsSyncActiveItem();
     renderInstances();
     wsSyncPanes();
     updateActiveChrome();
@@ -2411,6 +2415,8 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       const slot = wsPanes[wsActivePane];
       wsActive = slot ? slot.tool : null;
       wsActiveSession = slot ? slot.session : null;
+      wsActiveProject = slot ? slot.project : null;
+      wsSyncActiveItem();
       document.getElementById("ws-empty").hidden = true;
       document.getElementById("ws-panes").hidden = false;
       renderInstances();

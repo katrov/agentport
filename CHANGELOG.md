@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Workspace: подсветка активного инструмента в сайдбаре сбрасывается при
+  закрытии последней панели крестиком, смене раскладки и после восстановления
+  панелей; раньше в однопанельной раскладке она оставалась до перезагрузки.
 - Редакторы: в общий терминал добавлены лёгкие Neovim, Helix и Micro с базовой
   настройкой (git — fugitive/gitsigns, LSP — pyright/tsserver/bashls/yamlls/jsonls/dockerls,
   форматирование — conform/prettier/ruff, линтинг — nvim-lint/shellcheck/ruff/yamllint).
