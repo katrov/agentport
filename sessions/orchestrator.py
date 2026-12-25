@@ -905,6 +905,20 @@ def _prerequisites(conn, task_id):
     """, (task_id,))
 
 
+def _integration_branch_name(repo):
+    project = repo["project"]
+    local = repo["id"].split("/", 1)[-1]
+    return f"agentport/integration/{project}/{local}"
+
+
+def _integration_branch(repo):
+    """Существующая интеграционная ветка репозитория, иначе пустая строка."""
+    branch = _integration_branch_name(repo)
+    if _git(repo["path"], "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0:
+        return branch
+    return ""
+
+
 def _create_worktrees(task, parents, member):
     keys = _task_repo_keys(task)
     repos = {r["id"]: r for project in sorted({key.split("/", 1)[0] for key in keys})
@@ -932,7 +946,7 @@ def _create_worktrees(task, parents, member):
             if _git(repo["path"], "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0:
                 _git_output(repo["path"], "worktree", "add", target, branch)
             else:
-                base = bases.get(key) or task.get("base_branch") or repo["branch"]
+                base = bases.get(key) or task.get("base_branch") or _integration_branch(repo) or repo["branch"]
                 if key in inherited:
                     base = prepare_base(repo["path"], base, inherited[key])
                 _git_output(repo["path"], "worktree", "add", target, "-b", branch, base)
@@ -1341,7 +1355,7 @@ def _integration_worktree(repo):
     project = repo["project"]
     local = repo["id"].split("/", 1)[-1]
     path = os.path.join(WORK_ROOT, project, INTEGRATION_DIR, local)
-    branch = f"agentport/integration/{project}/{local}"
+    branch = _integration_branch_name(repo)
     if not os.path.exists(os.path.join(path, ".git")):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         res = _git(repo["path"], "worktree", "add", path, "-b", branch, repo["branch"])

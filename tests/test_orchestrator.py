@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import pathlib
 import subprocess
@@ -295,7 +296,8 @@ class OrchestratorTest(unittest.TestCase):
 
     def test_integration_conflict_records_files_and_reopen_flow(self):
         team = self.api.create_team("merge-clash", "app")
-        # Задача A меняет README.md и интегрируется первой.
+        # Задачи A и B создаются до интеграции A: обе отталкиваются от main,
+        # поэтому слияние B поверх уже интегрированной A даёт конфликт.
         a = self.api.create_task(team["id"], "Change A")["id"]
         task, root, _ = self.api.assign_task(a, "codex")
         self.api.accept_task(a, task["attempt"])
@@ -304,12 +306,7 @@ class OrchestratorTest(unittest.TestCase):
         git(repo_a, "add", "README.md")
         git(repo_a, "commit", "-m", "A")
         self.api.complete_task(a)
-        with mock.patch.object(self.api, "_ensure_worker"):
-            self.api.enqueue(a)
-        self.api._run_integration(a)
-        self.assertEqual(self.api.get_task(a)["status"], "integrated")
 
-        # Задача B меняет ту же строку от старой базы — merge даёт конфликт.
         b = self.api.create_task(team["id"], "Change B")["id"]
         task, root, _ = self.api.assign_task(b, "codex-2")
         self.api.accept_task(b, task["attempt"])
@@ -318,6 +315,13 @@ class OrchestratorTest(unittest.TestCase):
         git(repo_b, "add", "README.md")
         git(repo_b, "commit", "-m", "B")
         self.api.complete_task(b)
+
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(a)
+        self.api._run_integration(a)
+        self.assertEqual(self.api.get_task(a)["status"], "integrated")
+
+        # Слияние B поверх A конфликтует по README.md.
         with mock.patch.object(self.api, "_ensure_worker"):
             self.api.enqueue(b)
         self.api._run_integration(b)
@@ -343,6 +347,62 @@ class OrchestratorTest(unittest.TestCase):
         wt = pathlib.Path(root, "app/app")
         # Worktree создан от ветки feature, а не от main.
         self.assertTrue((wt / "FEAT.md").exists())
+
+    def _integration_branch_commit(self, slug):
+        repo_path = self.api.sync_repos(slug)[0]["path"]
+        branch = f"agentport/integration/{slug}/{slug}"
+        git(repo_path, "checkout", "-b", branch)
+        (pathlib.Path(repo_path) / "INTEGRATED.md").write_text("integrated\n")
+        git(repo_path, "add", "INTEGRATED.md")
+        git(repo_path, "commit", "-m", "integrated")
+        git(repo_path, "checkout", "main")
+        return repo_path
+
+    def test_integration_branch_is_base(self):
+        make_repo(self.projects, "intbase")
+        self._integration_branch_commit("intbase")
+        team = self.api.create_team("integ-base", "intbase")
+        tid = self.api.create_task(team["id"], "From integration")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        wt = pathlib.Path(root, "intbase", "intbase")
+        # Новая задача видит изменения, уже смерженные в интеграционную ветку.
+        self.assertTrue((wt / "INTEGRATED.md").exists())
+
+    def test_repo_branch_used_without_integration(self):
+        make_repo(self.projects, "repobranch")
+        project = pathlib.Path(self.projects, "repobranch")
+        (project / "agentport.json").write_text(
+            json.dumps({"repos": [{"id": "repobranch", "branch": "feature"}]}),
+            encoding="utf-8",
+        )
+        git(str(project), "checkout", "-b", "feature")
+        (project / "FEATURE.md").write_text("feature-branch\n")
+        git(str(project), "add", "FEATURE.md")
+        git(str(project), "commit", "-m", "feature")
+        git(str(project), "checkout", "main")
+        team = self.api.create_team("repo-branch", "repobranch")
+        tid = self.api.create_task(team["id"], "From repo branch")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        wt = pathlib.Path(root, "repobranch", "repobranch")
+        # Без интеграционной ветки базой служит ветка репозитория из манифеста.
+        self.assertTrue((wt / "FEATURE.md").exists())
+
+    def test_base_branch_overrides_integration(self):
+        make_repo(self.projects, "overbase")
+        self._integration_branch_commit("overbase")
+        repo_path = self.api.sync_repos("overbase")[0]["path"]
+        git(repo_path, "checkout", "-b", "feature")
+        (pathlib.Path(repo_path) / "FEAT.md").write_text("feat\n")
+        git(repo_path, "add", "FEAT.md")
+        git(repo_path, "commit", "-m", "feat")
+        git(repo_path, "checkout", "main")
+        team = self.api.create_team("integ-override", "overbase")
+        tid = self.api.create_task(team["id"], "Override base", base_branch="feature")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        wt = pathlib.Path(root, "overbase", "overbase")
+        # Явный base_branch перекрывает интеграционную ветку.
+        self.assertTrue((wt / "FEAT.md").exists())
+        self.assertFalse((wt / "INTEGRATED.md").exists())
 
     def test_reopen_resets_dependents(self):
         team = self.api.create_team("cascade", "app")
