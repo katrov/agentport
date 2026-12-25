@@ -125,6 +125,37 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(updated["goal"], "new goal")
         self.assertEqual(updated["budget_seconds"], 60)
 
+    def test_delete_team_removes_tasks_worktrees_and_dependencies(self):
+        team = self.api.create_team("delete-me", "app")
+        parent = self.api.create_task(team["id"], "Parent")["id"]
+        child = self.api.create_task(
+            team["id"], "Child", depends_on=[parent],
+        )["id"]
+        task, root, _ = self.api.assign_task(parent, "codex")
+        stopped = []
+        result = self.api.delete_team(
+            team["id"], stop_sessions=lambda team_id: stopped.append(team_id),
+        )
+        self.assertEqual(result["tasks"], 2)
+        self.assertEqual(stopped, [team["id"]])
+        self.assertIsNone(self.api.get_team(team["id"]))
+        self.assertEqual(self.api.list_tasks(team_id=team["id"]), [])
+        self.assertFalse(os.path.exists(root))
+        branch = f"ap/{parent}/app/app"
+        self.assertNotIn(
+            branch, git(self.api.sync_repos("app")[0]["path"], "branch").stdout,
+        )
+        conn = self.api.db()
+        try:
+            self.assertFalse(conn.execute(
+                "SELECT 1 FROM tasks WHERE team_id=?", (team["id"],),
+            ).fetchone())
+            self.assertFalse(conn.execute(
+                "SELECT 1 FROM team_members WHERE team_id=?", (team["id"],),
+            ).fetchone())
+        finally:
+            conn.close()
+
     def test_scope_conflict_blocks_assign(self):
         team = self.api.create_team("conflict", "app")
         a = self.api.create_task(team["id"], "Task A", write_scopes=["app:src/**"])

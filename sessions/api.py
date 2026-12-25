@@ -1120,6 +1120,13 @@ class TeamRuntime:
             threading.Thread(target=push_custom, args=(payload,), daemon=True).start()
 
 
+def _stop_team_sessions(team_id):
+    """Останавливает все управляемые tmux-сессии удаляемой команды."""
+    for name, info in (TeamRuntime.snapshot() or {}).items():
+        if info.get("team") == team_id:
+            kill_session(name)
+
+
 scheduler = team_runtime.Scheduler(TeamRuntime())
 
 
@@ -1370,6 +1377,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = {"run": orchestrator.control_run(team_id, action)}
                 elif action == "message":
                     result = {"event": orchestrator.message(team_id, body.get("message"))}
+                elif action == "delete":
+                    result = orchestrator.delete_team(team_id, stop_sessions=_stop_team_sessions)
                 else:
                     self.send_error(404)
                     return

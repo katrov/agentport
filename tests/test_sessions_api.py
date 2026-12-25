@@ -302,6 +302,16 @@ class SessionsApiTest(unittest.TestCase):
             self.assertFalse(runtime.available({"tool": "gigachat"}))
             self.assertFalse(runtime.available({"tool": "shell"}))
 
+    def test_stop_team_sessions_kills_only_team_sessions(self):
+        snapshot = {
+            "claude": {"team": "tm-1"},
+            "codex": {"team": "tm-2"},
+        }
+        with mock.patch.object(self.api.TeamRuntime, "snapshot", return_value=snapshot), \
+             mock.patch.object(self.api, "kill_session") as kill_session:
+            self.api._stop_team_sessions("tm-1")
+        kill_session.assert_called_once_with("claude")
+
     def test_send_assignment_waits_before_enter(self):
         calls = []
 

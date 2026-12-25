@@ -604,6 +604,57 @@ def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None,
     return get_team(team_id)
 
 
+def delete_team(team_id, stop_sessions=None):
+    """Удаляет команду, её задачи, участников, запуски и task-worktree.
+
+    Уже влитые в общую integration-ветку коммиты не откатываются. Пока идёт
+    слияние задачи, удаление запрещено, чтобы не испортить worktree интеграции.
+    """
+    team = get_team(team_id)
+    if not team:
+        raise KeyError("team not found")
+    conn = db()
+    try:
+        if conn.execute(
+            "SELECT 1 FROM integration_queue q JOIN tasks t ON t.id=q.task_id "
+            "WHERE t.team_id=? AND q.status IN ('queued','running') LIMIT 1",
+            (team_id,),
+        ).fetchone():
+            raise ValueError("интеграция ещё выполняется; повторите позже")
+        tasks = _rows(conn, "SELECT id, project FROM tasks WHERE team_id=?", (team_id,))
+        task_ids = [task["id"] for task in tasks]
+        projects = {task["project"] for task in tasks} | set(team.get("projects") or [])
+        if stop_sessions:
+            stop_sessions(team_id)
+        now = _now()
+        for task_id in task_ids:
+            _remove_worktrees(conn, task_id, now)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        if task_ids:
+            marks = ",".join("?" * len(task_ids))
+            conn.execute(
+                f"DELETE FROM task_dependencies WHERE task_id IN ({marks}) "
+                f"OR depends_on IN ({marks})",
+                task_ids + task_ids,
+            )
+            conn.execute(f"DELETE FROM task_attempts WHERE task_id IN ({marks})", task_ids)
+            conn.execute(f"DELETE FROM integration_queue WHERE task_id IN ({marks})", task_ids)
+            conn.execute(f"DELETE FROM worktrees WHERE task_id IN ({marks})", task_ids)
+        conn.execute("DELETE FROM tasks WHERE team_id=?", (team_id,))
+        conn.execute("DELETE FROM team_runs WHERE team_id=?", (team_id,))
+        conn.execute("DELETE FROM team_members WHERE team_id=?", (team_id,))
+        conn.execute("DELETE FROM orchestration_events WHERE team_id=?", (team_id,))
+        conn.execute("DELETE FROM teams WHERE id=?", (team_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    for project in projects:
+        team_dir = os.path.join(WORK_ROOT, project, team_id)
+        shutil.rmtree(team_dir, ignore_errors=True)
+    return {"deleted": team_id, "tasks": len(task_ids)}
+
+
 def _event(conn, team_id, kind, message, task_id=""):
     cur = conn.execute(
         "INSERT INTO orchestration_events(team_id,task_id,kind,message,created_at) VALUES (?,?,?,?,?)",

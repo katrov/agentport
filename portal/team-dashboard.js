@@ -275,6 +275,23 @@
   $("start-run").onclick = () => change(teamPath + "/run", {});
   $("pause-run").onclick = () => change(teamPath + "/pause", {});
   $("resume-run").onclick = () => change(teamPath + "/resume", {});
+  $("delete-team").onclick = async () => {
+    const {team} = board;
+    const ok = await agentportConfirm(
+      `Удалить команду «${team.slug}» и все её задачи (${tasks.size})? Активные сессии будут остановлены, worktree и ветки задач удалены. Уже влитые изменения останутся в интеграционной ветке.`,
+      {danger:true, confirmLabel:"Удалить команду"}
+    );
+    if (!ok) return;
+    const btn = $("delete-team");
+    btn.disabled = true;
+    try {
+      await api(teamPath + "/delete", {});
+      location.assign("/team.html");
+    } catch (error) {
+      agentportSnackbar(error.message, true);
+      btn.disabled = false;
+    }
+  };
 
   function memberForm(member) {
     showEditor("member-form", member ? "Изменить участника" : "Новый участник", () => {
