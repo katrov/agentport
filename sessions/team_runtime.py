@@ -36,6 +36,10 @@ class Scheduler:
                 self.tick()
             except (OSError, sqlite3.Error, subprocess.SubprocessError, RuntimeError, ValueError):
                 LOG.exception('team scheduler tick failed')
+            except Exception:  # noqa: BLE001
+                # Фоновый планировщик не должен навсегда останавливаться из-за
+                # неожиданной ошибки в одной команде/задаче.
+                LOG.exception('team scheduler tick failed unexpectedly')
             self.wake.wait(2)
 
     def _publish(self):
