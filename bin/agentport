@@ -135,6 +135,14 @@ need_jq() {
   [ -n "$JQ" ] || { echo "agentport: нужен jq" >&2; exit 1; }
 }
 
+table() {
+  if command -v column >/dev/null 2>&1; then
+    column -t -s$'\t'
+  else
+    sed 's/\t/  /g'
+  fi
+}
+
 teams_get() {
   curl -fsS -m 15 "$TEAMS_API$1" || { echo "API недоступен: $TEAMS_API" >&2; exit 1; }
 }
@@ -175,7 +183,7 @@ cmd_team() {
     list)
       teams_get "/api/teams" | "$JQ" -r '
         (.teams // [])[] | [.id, .slug, ((.projects // [.project]) | join(",")), (.lead_tool // "-")] | @tsv' \
-        | { echo "ID	SLUG	PROJECTS	LEAD"; cat; } | column -t -s$'\t'
+        | { echo "ID	SLUG	PROJECTS	LEAD"; cat; } | table
       ;;
     show)
       local id="${1:?agentport team show <id>}"
@@ -348,7 +356,7 @@ cmd_task() {
       [ -n "$status" ] && q="${q}status=$(urlencode "$status")&"
       teams_get "/api/tasks?${q}" | "$JQ" -r '
         (.tasks // [])[] | [.id, .status, .team_id, .title] | @tsv' \
-        | { echo "ID	STATUS	TEAM	TITLE"; cat; } | column -t -s$'\t'
+        | { echo "ID	STATUS	TEAM	TITLE"; cat; } | table
       ;;
     show)
       local id="${1:?agentport task show <id>}"
@@ -459,7 +467,7 @@ cmd_task() {
       local id="${1:?agentport task attempts <id>}"
       teams_get "/api/tasks/$id/attempts" | "$JQ" -r '
         (.attempts // [])[] | [.attempt, .status, .stop_reason, .started_at, .finished_at, .summary] | @tsv' \
-        | { echo "ATTEMPT	STATUS	REASON	STARTED	FINISHED	SUMMARY"; cat; } | column -t -s$'\t'
+        | { echo "ATTEMPT	STATUS	REASON	STARTED	FINISHED	SUMMARY"; cat; } | table
       ;;
     help|-h|--help) usage ;;
     *) cli_error 'task: см. agentport task --help' ;;
@@ -471,7 +479,7 @@ cmd_workspace() {
   local id="${1:?agentport workspace <task>}"
   teams_get "/api/workspaces/$id" | "$JQ" -r '
     (.worktrees // [])[] | [.repo_id, .branch, .path] | @tsv' \
-    | { echo "REPO	BRANCH	PATH"; cat; } | column -t -s$'\t'
+    | { echo "REPO	BRANCH	PATH"; cat; } | table
 }
 
 cmd_integration() {
@@ -480,7 +488,7 @@ cmd_integration() {
   [ "$sub" = "queue" ] || { echo "integration: используй queue" >&2; exit 2; }
   teams_get "/api/integration/queue" | "$JQ" -r '
     (.queue // [])[] | [.task_id, .status, .attempt, .updated_at] | @tsv' \
-    | { echo "TASK	STATUS	ATTEMPT	UPDATED"; cat; } | column -t -s$'\t'
+    | { echo "TASK	STATUS	ATTEMPT	UPDATED"; cat; } | table
 }
 
 cmd_models() {
@@ -488,7 +496,7 @@ cmd_models() {
   local tool="${1:?agentport models <tool>}"
   teams_get "/api/models?tool=$(urlencode "$tool")" | "$JQ" -r '
     (.models // [])[] | [(if .id == "" then "default" else .id end), .label] | @tsv' \
-    | { echo "MODEL	LABEL"; cat; } | column -t -s$'\t'
+    | { echo "MODEL	LABEL"; cat; } | table
 }
 
 cmd_status() {

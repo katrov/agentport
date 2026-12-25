@@ -151,6 +151,21 @@ class TeamRuntimeTest(unittest.TestCase):
         self.assertIn('лимит времени', failed['result'])
         self.host.stop_worker.assert_called_once_with(mock.ANY)
 
+    def test_run_budget_marks_attempt_failed_and_stops_worker(self):
+        tid = self.task('run-budget')
+        store.update_team(self.team, run_budget_seconds=1)
+        store.control_run(self.team, 'run')
+        task = store.assign_task(tid, 'codex')[0]
+        run = store.latest_run(self.team)
+        self.scheduler._expire_run(run)
+        task = store.get_task(tid)
+        self.assertEqual(task['status'], 'failed')
+        self.assertEqual(task['result'], 'Превышен лимит времени запуска')
+        rows = store.task_attempts(tid)
+        self.assertEqual(rows[-1]['status'], 'failed')
+        self.assertEqual(rows[-1]['stop_reason'], 'Превышен лимит времени запуска')
+        self.host.stop_worker.assert_called_once_with(mock.ANY)
+
     def test_lost_worker_retries_once_and_ignores_stale_attempt(self):
         tid = self.task('lost')
         store.control_run(self.team, 'run')

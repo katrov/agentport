@@ -11,6 +11,7 @@ import orchestrator as store
 LOG = logging.getLogger(__name__)
 ACTIVE = ('claimed', 'working')
 ACK_TIMEOUT = 180
+LEAD_PLAN_ACK_TIMEOUT = 300
 IDLE_WARNING = 1200
 EXIT_GRACE = 15
 RELEVANT = {'run', 'done', 'failed', 'conflict', 'cancelled', 'ask', 'message', 'integrated', 'review', 'stalled', 'attention', 'dependent-reset'}
@@ -141,10 +142,25 @@ class Scheduler:
     def _expire_run(self, run):
         """Останавливает запуск по run_budget_seconds, активные задачи помечает failed."""
         now = store._now()
+        with closing(store.db()) as conn:
+            active = store._rows(
+                conn, "SELECT * FROM tasks WHERE run_id=? AND status IN ('claimed','working')",
+                (run['id'],),
+            )
+        stopper = getattr(self.runtime, 'stop_worker', None)
+        for task in active:
+            if stopper:
+                try:
+                    stopper(task)
+                except (RuntimeError, ValueError, sqlite3.Error):
+                    pass
         with store._transaction() as conn:
             conn.execute("UPDATE team_runs SET status='attention',updated_at=? WHERE id=?", (now, run['id']))
-            active = store._rows(conn, "SELECT * FROM tasks WHERE run_id=? AND status IN ('claimed','working')", (run['id'],))
             for task in active:
+                store._record_attempt(
+                    conn, task, 'failed', 'Превышен лимит времени запуска',
+                    task.get('started_at') or now, now, 'Превышен лимит времени запуска',
+                )
                 conn.execute(
                     "UPDATE tasks SET status='failed', result='Превышен лимит времени запуска', updated_at=? WHERE id=?",
                     (now, task['id']),
@@ -210,7 +226,7 @@ class Scheduler:
             return
         tasks = [t for t in store.list_tasks(team['id']) if t['run_id'] == run['id']]
         if not tasks:
-            if now - run['updated_at'] >= ACK_TIMEOUT:
+            if now - run['updated_at'] >= LEAD_PLAN_ACK_TIMEOUT:
                 self._attention(run, 'Лид не создал план. Проверьте сессию или добавьте задачи вручную.')
             return
         run_budget = int(team.get('run_budget_seconds') or 0)
