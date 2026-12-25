@@ -84,15 +84,15 @@ vim.keymap.set("n", "<leader>gb", "<cmd>Gblame<CR>", { desc = "git blame" })
 
 -- ---------------------------------------------------------------------------
 -- LSP-серверы: ставятся в образ (npm/pip) и берутся из PATH.
--- Имена — модули nvim-lspconfig (pyright, tsserver, bashls, yamlls, jsonls, dockerls).
+-- Имена — конфиги nvim-lspconfig (pyright, ts_ls, bashls, yamlls, jsonls, dockerls).
 -- ---------------------------------------------------------------------------
 local lsp_servers = {
-  bashls = {},
-  pyright = {},
-  tsserver = {},
-  yamlls = {},
-  jsonls = {},
-  dockerls = {},
+  "bashls",
+  "pyright",
+  "ts_ls",
+  "yamlls",
+  "jsonls",
+  "dockerls",
 }
 
 -- ---------------------------------------------------------------------------
@@ -109,11 +109,10 @@ if ok then
     {
       "neovim/nvim-lspconfig",
       config = function()
-        local lspconfig = require("lspconfig")
-        for name, cfg in pairs(lsp_servers) do
-          if lspconfig[name] then
-            lspconfig[name].setup(cfg)
-          end
+        -- nvim-lspconfig 2.x: серверы включаются через vim.lsp.enable();
+        -- старый require("lspconfig").<server>.setup() удалён.
+        for _, name in ipairs(lsp_servers) do
+          vim.lsp.enable(name)
         end
       end,
     },
