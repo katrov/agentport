@@ -1,2 +1,26 @@
 /* agentport: страницы «Управления» используют общий компонентный слой. */
 @import url("/components.css");
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: .82rem;
+  color: var(--muted, #c3c7d1);
+}
+.breadcrumb a {
+  color: var(--muted, #c3c7d1);
+  text-decoration: none;
+}
+.breadcrumb a:hover {
+  color: var(--ink, #f6f7f9);
+  text-decoration: underline;
+}
+.breadcrumb__sep {
+  opacity: .55;
+}
+.breadcrumb [aria-current="page"] {
+  color: var(--ink, #f6f7f9);
+}
