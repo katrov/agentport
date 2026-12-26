@@ -503,6 +503,46 @@ TOOL_REQUIREMENTS = {
 }
 
 
+def _read_json_file(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _has_tool_auth(tool):
+    """Есть ли у инструмента ключ в окружении или файловый логин."""
+    home = os.path.expanduser("~")
+    if tool == "cursor-agent":
+        if any(os.environ.get(v) for v in ("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_API_KEY_FILE")):
+            return True
+        xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+        for path in (
+            os.path.join(xdg, "cursor", "auth.json"),
+            os.path.join(home, ".cursor", "auth.json"),
+        ):
+            data = _read_json_file(path)
+            if any(isinstance(data.get(k), str) and data.get(k).strip()
+                   for k in ("accessToken", "refreshToken", "apiKey")):
+                return True
+        return False
+    if tool == "claude":
+        if any(os.environ.get(v) for v in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")):
+            return True
+        for path in (
+            os.path.join(home, ".claude", ".credentials.json"),
+            os.path.join(home, ".claude", "credentials.json"),
+        ):
+            if _read_json_file(path):
+                return True
+        if _read_json_file(os.path.join(home, ".claude.json")).get("oauthAccount"):
+            return True
+        return False
+    return True
+
+
 def missing_credentials():
     """Каких обязательных кредов не хватает каждому инструменту."""
     out = {}
@@ -1067,7 +1107,11 @@ class TeamRuntime:
         if tool == "shell" or tool not in available_tools():
             return False
         requirement = missing_credentials().get(tool)
-        return not (requirement and requirement.get("hard"))
+        if requirement and requirement.get("hard"):
+            return False
+        if tool in ("claude", "cursor-agent"):
+            return _has_tool_auth(tool)
+        return True
 
     @staticmethod
     def stop_worker(task):
@@ -1447,7 +1491,9 @@ class Handler(BaseHTTPRequestHandler):
                         self.headers.get("Remote-User") or "-",
                     )
                 elif action == "reopen":
-                    task = orchestrator.reopen_task(task_id, _stop_worker, body.get("attempt"))
+                    task = orchestrator.reopen_task(
+                        task_id, _stop_worker, body.get("attempt"), body.get("reason", ""),
+                    )
                 elif action == "cancel":
                     task = orchestrator.cancel_task(task_id, _stop_worker, body.get("attempt"))
                 else:

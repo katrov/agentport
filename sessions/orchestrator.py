@@ -44,8 +44,8 @@ TASK_TRANSITIONS = {
     "claimed": {"working", "failed", "cancelled"},
     "working": {"done", "failed", "cancelled"},
     "done": {"integrating", "queued"},
-    "failed": {"queued"},
-    "conflict": {"queued"},
+    "failed": {"integrating", "queued"},
+    "conflict": {"integrating", "queued"},
     "cancelled": {"queued"},
 }
 
@@ -1286,6 +1286,10 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
         elif status == "queued":
             review_status, review_result, reviewed_at, reviewer = "approved", "", 0, ""
             reviewer_id, reviewer_session = "", ""
+            if current["status"] == "conflict" and not summary:
+                conflict_files = ", ".join(filter(None, (current["conflicts"] or "").splitlines()))
+                summary = (f"Возвращена в очередь после конфликта интеграции ({conflict_files})"
+                           if conflict_files else "Возвращена в очередь после конфликта интеграции")
         conn.execute(
             "UPDATE tasks SET status=?, owner_session=?, result=?, result_commits=?, finished_at=?, updated_at=?, "
             "member_id=?,progress=?,run_id=?,retry_at=?,started_at=?,review_status=?,review_result=?,reviewed_at=?,reviewer=?,"
@@ -1299,6 +1303,8 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
         )
         _record_attempt(conn, current, status, summary, started_at, now, stop_reason)
         if status == "queued":
+            if summary:
+                _event(conn, current["team_id"], "reopen", summary[:1200], task_id)
             _reset_dependents(conn, task_id, current["team_id"], now)
         conn.commit()
         return get_task(task_id)
@@ -1379,9 +1385,9 @@ def review_task(task_id, decision, summary="", attempt=None, reviewer=""):
     return get_task(task_id)
 
 
-def reopen_task(task_id, stop=None, attempt=None):
+def reopen_task(task_id, stop=None, attempt=None, reason=""):
     with _exclusive_launch(task_id):
-        return _transition(task_id, "queued", stop=stop, attempt=attempt)
+        return _transition(task_id, "queued", stop=stop, attempt=attempt, summary=reason or "")
 
 
 def cancel_task(task_id, stop=None, attempt=None):
@@ -1453,12 +1459,15 @@ def enqueue(task_id, attempt=None, *, run_id=""):
         _require_transition(current, "integrating", task["attempt"])
         if run_id and not _one(conn, "SELECT id FROM team_runs WHERE id=? AND status='running'", (run_id,)):
             raise ValueError("run paused")
+        if current["status"] in ("failed", "conflict"):
+            if not _one(conn, "SELECT task_id FROM integration_queue WHERE task_id=?", (task_id,)):
+                raise ValueError("task has no integration attempt to retry")
         conn.execute(
             "INSERT INTO integration_queue (task_id, status, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(task_id) DO UPDATE SET status='queued', log='', updated_at=excluded.updated_at",
+            "ON CONFLICT(task_id) DO UPDATE SET status='queued', updated_at=excluded.updated_at",
             (task_id, "queued", _now()),
         )
-        conn.execute("UPDATE tasks SET status='integrating', result_commits=?, updated_at=? WHERE id=?",
+        conn.execute("UPDATE tasks SET status='integrating', result_commits=?, conflicts='', updated_at=? WHERE id=?",
                      (json.dumps(heads), _now(), task_id))
         conn.commit()
     finally:
