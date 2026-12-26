@@ -340,6 +340,11 @@
       document.body.appendChild(menu);
 
       let activeIndex = -1;
+      let filterQuery = "";
+      let searchInput = null;
+      let clearButton = null;
+      let listEl = null;
+      const SEARCH_THRESHOLD = 8;
       let originalValueDesc = null;
       try {
         originalValueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
@@ -364,36 +369,127 @@
         if (select.getAttribute("title")) button.title = select.getAttribute("title");
       }
 
-      function renderOptions() {
-        menu.replaceChildren();
+      function findSelectedVisibleIndex() {
+        const container = listEl || menu;
+        const items = container.querySelectorAll(".agentport-select__option");
+        for (let i = 0; i < items.length; i++) {
+          if (Number(items[i].dataset.index) === select.selectedIndex) return i;
+        }
+        return items.length ? 0 : -1;
+      }
+
+      function renderList() {
+        const container = listEl || menu;
+        container.replaceChildren();
         const opts = options();
         if (!opts.length) {
           const empty = document.createElement("div");
           empty.className = "agentport-select__empty";
           empty.textContent = "—";
-          menu.appendChild(empty);
+          container.appendChild(empty);
+          activeIndex = -1;
           return;
         }
+        const q = filterQuery.trim().toLocaleLowerCase();
+        let matched = 0;
         opts.forEach(function (opt, index) {
+          const text = (opt.textContent || "").trim() || "—";
+          if (q && !text.toLocaleLowerCase().includes(q)) return;
+          matched++;
           const item = document.createElement("button");
           item.type = "button";
           item.className = "agentport-select__option";
           item.setAttribute("role", "option");
           item.dataset.value = opt.value;
+          item.dataset.index = String(index);
           item.disabled = !!opt.disabled;
-          item.textContent = (opt.textContent || "").trim() || "—";
+          item.textContent = text;
           item.setAttribute("aria-selected", index === select.selectedIndex ? "true" : "false");
           item.addEventListener("click", function (event) {
             event.preventDefault();
             event.stopPropagation();
             choose(index);
           });
-          menu.appendChild(item);
+          container.appendChild(item);
         });
+        if (!matched) {
+          const empty = document.createElement("div");
+          empty.className = "agentport-select__empty";
+          empty.textContent = "Ничего не найдено";
+          container.appendChild(empty);
+          activeIndex = -1;
+        }
+      }
+
+      function renderOptions() {
+        menu.replaceChildren();
+        searchInput = null;
+        clearButton = null;
+        const opts = options();
+        if (opts.length > SEARCH_THRESHOLD) {
+          const searchWrap = document.createElement("div");
+          searchWrap.className = "agentport-select__search";
+          const input = document.createElement("input");
+          input.type = "text";
+          input.className = "agentport-select__input";
+          input.placeholder = "Поиск…";
+          input.setAttribute("aria-label", "Поиск");
+          input.autocomplete = "off";
+          input.value = filterQuery;
+          const clear = document.createElement("button");
+          clear.type = "button";
+          clear.className = "agentport-select__clear";
+          clear.setAttribute("aria-label", "Очистить поиск");
+          clear.textContent = "×";
+          clear.hidden = !filterQuery;
+          input.addEventListener("input", function () {
+            filterQuery = input.value;
+            clear.hidden = !filterQuery;
+            renderList();
+            setActive(findSelectedVisibleIndex());
+          });
+          input.addEventListener("keydown", function (event) {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setActive((activeIndex < 0 ? 0 : activeIndex) + (event.key === "ArrowDown" ? 1 : -1));
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              const items = (listEl || menu).querySelectorAll(".agentport-select__option");
+              if (activeIndex >= 0 && items[activeIndex]) {
+                choose(Number(items[activeIndex].dataset.index));
+              }
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              close();
+              button.focus({preventScroll: true});
+            } else if (event.key === "Tab") {
+              close();
+            }
+          });
+          clear.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            filterQuery = "";
+            input.value = "";
+            clear.hidden = true;
+            renderList();
+            setActive(findSelectedVisibleIndex());
+            input.focus({preventScroll: true});
+          });
+          searchWrap.append(input, clear);
+          menu.appendChild(searchWrap);
+          searchInput = input;
+          clearButton = clear;
+        }
+        listEl = document.createElement("div");
+        listEl.className = "agentport-select__list";
+        menu.appendChild(listEl);
+        renderList();
       }
 
       function setActive(index) {
-        const items = menu.querySelectorAll(".agentport-select__option");
+        const container = listEl || menu;
+        const items = container.querySelectorAll(".agentport-select__option");
         if (!items.length) {
           activeIndex = -1;
           return;
@@ -404,9 +500,9 @@
         });
         const active = items[activeIndex];
         const ar = active.getBoundingClientRect();
-        const mr = menu.getBoundingClientRect();
-        if (ar.top < mr.top) menu.scrollTop -= (mr.top - ar.top);
-        else if (ar.bottom > mr.bottom) menu.scrollTop += (ar.bottom - mr.bottom);
+        const mr = container.getBoundingClientRect();
+        if (ar.top < mr.top) container.scrollTop -= (mr.top - ar.top);
+        else if (ar.bottom > mr.bottom) container.scrollTop += (ar.bottom - mr.bottom);
       }
 
       function positionMenu() {
@@ -422,12 +518,13 @@
           menu.style.top = "";
           menu.style.bottom = (window.innerHeight - rect.top + 4) + "px";
         }
-        const selected = menu.querySelectorAll(".agentport-select__option")[select.selectedIndex];
+        const container = listEl || menu;
+        const selected = container.querySelector('.agentport-select__option[aria-selected="true"]');
         if (selected) {
           const sr = selected.getBoundingClientRect();
-          const mr = menu.getBoundingClientRect();
-          if (sr.top < mr.top) menu.scrollTop -= (mr.top - sr.top);
-          else if (sr.bottom > mr.bottom) menu.scrollTop += (sr.bottom - mr.bottom);
+          const mr = container.getBoundingClientRect();
+          if (sr.top < mr.top) container.scrollTop -= (mr.top - sr.top);
+          else if (sr.bottom > mr.bottom) container.scrollTop += (sr.bottom - mr.bottom);
         }
       }
 
@@ -440,12 +537,14 @@
       function open() {
         if (button.disabled || select.disabled) return;
         closeOpen(inst);
+        filterQuery = "";
         renderOptions();
         menu.hidden = false;
         button.setAttribute("aria-expanded", "true");
         openInstance = inst;
-        setActive(select.selectedIndex);
+        setActive(findSelectedVisibleIndex());
         positionMenu();
+        if (searchInput) searchInput.focus({preventScroll: true});
         document.addEventListener("pointerdown", outside, true);
         window.addEventListener("resize", reposition);
       }
@@ -453,6 +552,7 @@
       function close() {
         if (menu.hidden) return;
         menu.hidden = true;
+        filterQuery = "";
         button.setAttribute("aria-expanded", "false");
         document.removeEventListener("pointerdown", outside, true);
         window.removeEventListener("resize", reposition);
@@ -487,26 +587,38 @@
             open();
             if (select.selectedIndex < 0) setActive(0);
           } else {
-            const items = menu.querySelectorAll(".agentport-select__option");
             setActive((activeIndex < 0 ? 0 : activeIndex) + (event.key === "ArrowDown" ? 1 : -1));
           }
         } else if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           if (menu.hidden) open();
-          else if (activeIndex >= 0) choose(activeIndex);
+          else if (activeIndex >= 0) {
+            const items = (listEl || menu).querySelectorAll(".agentport-select__option");
+            if (items[activeIndex]) choose(Number(items[activeIndex].dataset.index));
+          }
         } else if (event.key === "Escape") {
           if (!menu.hidden) { event.preventDefault(); close(); }
         } else if (event.key === "Home" || event.key === "End") {
           if (!menu.hidden) {
             event.preventDefault();
-            const items = menu.querySelectorAll(".agentport-select__option");
+            const items = (listEl || menu).querySelectorAll(".agentport-select__option");
             setActive(event.key === "Home" ? 0 : items.length - 1);
           }
         } else if (event.key === "Tab") {
           close();
         } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
           if (menu.hidden) open();
-          const items = menu.querySelectorAll(".agentport-select__option");
+          if (searchInput) {
+            event.preventDefault();
+            searchInput.value = event.key;
+            filterQuery = event.key;
+            if (clearButton) clearButton.hidden = false;
+            renderList();
+            setActive(findSelectedVisibleIndex());
+            searchInput.focus({preventScroll: true});
+            return;
+          }
+          const items = (listEl || menu).querySelectorAll(".agentport-select__option");
           const wanted = event.key.toLocaleLowerCase();
           const start = activeIndex < 0 ? 0 : activeIndex + 1;
           let found = -1;
