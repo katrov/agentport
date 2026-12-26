@@ -156,6 +156,47 @@ class OrchestratorTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_test_command_gate_blocks_integration(self):
+        team = self.api.create_team("test-gate", "app")
+        self.api.update_team(team["id"], test_command="false", require_tests=True)
+        tid = self.api.create_task(team["id"], "Gate")["id"]
+        task, _root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        self.api.complete_task(tid, summary="done")
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(tid)
+        self.api._run_integration(tid)
+        self.assertEqual(self.api.get_task(tid)["status"], "failed")
+        queue = {item["task_id"]: item for item in self.api.integration_queue()}
+        self.assertIn("tests failed", queue[tid]["log"])
+
+    def test_test_command_gate_allows_integration(self):
+        team = self.api.create_team("test-gate-ok", "app")
+        self.api.update_team(team["id"], test_command="true", require_tests=True)
+        tid = self.api.create_task(team["id"], "Gate ok")["id"]
+        task, _root, _ = self.api.assign_task(tid, "codex")
+        self.api.accept_task(tid, task["attempt"])
+        self.api.complete_task(tid, summary="done")
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(tid)
+        self.api._run_integration(tid)
+        self.assertEqual(self.api.get_task(tid)["status"], "integrated")
+
+    def test_scope_hook_blocks_commits_outside_write_scopes(self):
+        team = self.api.create_team("scope-hook", "app")
+        tid = self.api.create_task(
+            team["id"], "Scoped", write_scopes=["app:src/**"],
+        )["id"]
+        _task, root, _ = self.api.assign_task(tid, "codex")
+        repo = pathlib.Path(root, "app/app")
+        os.makedirs(repo / "src", exist_ok=True)
+        (repo / "src" / "ok.txt").write_text("ok")
+        git(repo, "add", "src/ok.txt")
+        self.assertEqual(git(repo, "commit", "-m", "in scope").returncode, 0)
+        (repo / "README.md").write_text("outside")
+        git(repo, "add", "README.md")
+        self.assertNotEqual(git(repo, "commit", "-m", "outside scope").returncode, 0)
+
     def test_scope_conflict_blocks_assign(self):
         team = self.api.create_team("conflict", "app")
         a = self.api.create_task(team["id"], "Task A", write_scopes=["app:src/**"])
@@ -261,17 +302,17 @@ class OrchestratorTest(unittest.TestCase):
         self.api.accept_task(tid, task["attempt"])
         repo = pathlib.Path(root, "app/app")
         git(repo, "mv", "README.md", "forbidden.md")
-        git(repo, "commit", "-m", "rename")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-m", "rename")
         with self.assertRaisesRegex(ValueError, "outside write scopes"):
             self.api.complete_task(tid)
         git(repo, "mv", "forbidden.md", "README.md")
-        git(repo, "commit", "-m", "restore")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-m", "restore")
         self.api.complete_task(tid)
         (repo / "file").write_text("late")
         with self.assertRaisesRegex(ValueError, "uncommitted"):
             self.api.enqueue(tid)
         git(repo, "add", "file")
-        git(repo, "commit", "-m", "late")
+        git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-m", "late")
         with self.assertRaisesRegex(ValueError, "outside write scopes"):
             self.api.enqueue(tid)
 

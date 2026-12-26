@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS teams (
   max_attempts INTEGER DEFAULT 2,
   webhook_url TEXT DEFAULT '',
   webhook_secret TEXT DEFAULT '',
+  test_command TEXT DEFAULT '',
+  require_tests INTEGER DEFAULT 0,
+  human_review INTEGER DEFAULT 0,
   created_at INTEGER, updated_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS team_members (
@@ -325,6 +328,12 @@ def _migrate(conn):
         conn.execute("ALTER TABLE teams ADD COLUMN webhook_url TEXT DEFAULT ''")
     if "webhook_secret" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN webhook_secret TEXT DEFAULT ''")
+    if "test_command" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN test_command TEXT DEFAULT ''")
+    if "require_tests" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN require_tests INTEGER DEFAULT 0")
+    if "human_review" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN human_review INTEGER DEFAULT 0")
     wt_cols = {row[1] for row in conn.execute("PRAGMA table_info(worktrees)")}
     if "finished_at" not in wt_cols:
         conn.execute("ALTER TABLE worktrees ADD COLUMN finished_at INTEGER DEFAULT 0")
@@ -524,7 +533,7 @@ def set_lead(team_id, session, tool="", model=""):
     return get_team(team_id)
 
 
-def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None, max_attempts=None, run_budget_seconds=None, reviewer_role=None, webhook_url=None, webhook_secret=None):
+def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None, max_attempts=None, run_budget_seconds=None, reviewer_role=None, webhook_url=None, webhook_secret=None, test_command=None, require_tests=None, human_review=None):
     team = get_team(team_id)
     if not team:
         raise KeyError("team not found")
@@ -595,6 +604,20 @@ def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None,
         webhook_secret = _text(webhook_secret, "webhook_secret", 500, False)
         sets.append("webhook_secret=?")
         args.append(webhook_secret)
+    if test_command is not None:
+        test_command = _text(test_command, "test_command", 2000, False)
+        sets.append("test_command=?")
+        args.append(test_command)
+    if require_tests is not None:
+        if not isinstance(require_tests, bool):
+            raise ValueError("require_tests must be boolean")
+        sets.append("require_tests=?")
+        args.append(int(require_tests))
+    if human_review is not None:
+        if not isinstance(human_review, bool):
+            raise ValueError("human_review must be boolean")
+        sets.append("human_review=?")
+        args.append(int(human_review))
     if not sets:
         return team
     sets.append("updated_at=?")
@@ -1058,6 +1081,54 @@ def _sync_integration_branch(repo):
     return branch
 
 
+SCOPE_HOOK = """#!/usr/bin/env python3
+import fnmatch
+import json
+import os
+import subprocess
+import sys
+
+hook_dir = os.path.dirname(os.path.abspath(__file__))
+allowed_file = os.path.join(hook_dir, "allowed.json")
+if not os.path.isfile(allowed_file):
+    sys.exit(0)
+allowed = json.load(open(allowed_file, encoding="utf-8"))
+res = subprocess.run(
+    ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+    capture_output=True, text=True,
+)
+files = [f for f in (res.stdout or "").splitlines() if f]
+bad = [f for f in files if not any(fnmatch.fnmatchcase(f, pattern) for pattern in allowed)]
+if bad:
+    print("AgentPort: изменения вне write scopes:", "; ".join(bad), file=sys.stderr)
+    sys.exit(1)
+"""
+
+
+def _ensure_worktree_config(repo_path):
+    _git(repo_path, "config", "extensions.worktreeConfig", "true")
+
+
+def _install_scope_hook(workspace, key, target, scopes):
+    """Ставит pre-commit guard для конкретного worktree по write scopes."""
+    hook_dir = os.path.join(workspace, ".git-hooks", key.replace("/", "__"))
+    os.makedirs(hook_dir, exist_ok=True)
+    allowed = []
+    for scope in scopes:
+        repo_part, sep, glob = scope.partition(":")
+        if repo_part == key and sep:
+            allowed.append(glob.strip() or "*")
+    if not allowed:
+        allowed = ["**"]
+    with open(os.path.join(hook_dir, "allowed.json"), "w", encoding="utf-8") as fh:
+        json.dump(allowed, fh)
+    hook_path = os.path.join(hook_dir, "pre-commit")
+    with open(hook_path, "w", encoding="utf-8") as fh:
+        fh.write(SCOPE_HOOK)
+    os.chmod(hook_path, 0o755)
+    _git(target, "config", "--worktree", "core.hooksPath", hook_dir)
+
+
 def _create_worktrees(task, parents, member):
     keys = _task_repo_keys(task)
     repos = {r["id"]: r for project in sorted({key.split("/", 1)[0] for key in keys})
@@ -1076,6 +1147,7 @@ def _create_worktrees(task, parents, member):
         if key not in repos:
             raise ValueError(f"missing repo: {key}")
         repo = repos[key]
+        _ensure_worktree_config(repo["path"])
         branch = f"ap/{task['id']}/{key}"
         target = os.path.join(workspace, key)
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -1091,6 +1163,9 @@ def _create_worktrees(task, parents, member):
                 _git_output(repo["path"], "worktree", "add", target, "-b", branch, base)
         if _git_output(target, "branch", "--show-current").strip() != branch:
             raise ValueError(f"unexpected branch in {key}")
+        _install_scope_hook(
+            workspace, key, target, json.loads(task["write_scopes"] or "[]"),
+        )
         conn = db()
         try:
             saved = _one(conn, "SELECT base_sha FROM worktrees WHERE task_id=? AND repo_id=?", (task["id"], key))
@@ -1529,6 +1604,26 @@ def _integration_worktree(repo):
     return path, branch
 
 
+def _run_task_tests(task, team):
+    """Запускает test_command команды в task-workspace; возвращает текст ошибки или ''."""
+    command = ((team or {}).get("test_command") or "").strip()
+    if not command:
+        return ""
+    env = dict(os.environ)
+    env.update(_task_env(task))
+    try:
+        res = subprocess.run(
+            ["bash", "-lc", command],
+            cwd=_workspace_dir(task), env=env,
+            capture_output=True, text=True, timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        return "тесты превысили лимит времени (600 с)"
+    if res.returncode != 0:
+        return (res.stdout or "") + (res.stderr or "") or f"тесты завершились с кодом {res.returncode}"
+    return ""
+
+
 def _run_integration(task_id):
     conn = db()
     try:
@@ -1547,9 +1642,18 @@ def _run_integration(task_id):
     try:
         heads = _integration_heads(task)
         keys = list(heads)
+        team = get_team(task["team_id"])
         for project in sorted({key.split('/', 1)[0] for key in keys}):
             by_id.update({r['id']: r for r in sync_repos(project)})
             validators[project] = project_manifest(project)[1]
+        if (team.get("test_command") or "").strip():
+            failure = _run_task_tests(task, team)
+            if failure:
+                _finish(task_id, "failed", "tests failed:\n" + failure[-2000:])
+                return
+        elif team.get("require_tests") and not any(validators.values()):
+            _finish(task_id, "failed", "require_tests: задайте test_command в настройках команды")
+            return
         scopes = {key: [_normalize_scope(s, task["project"]).split(":", 1)[1]
                        for s in json.loads(task["write_scopes"] or "[]")
                        if _normalize_scope(s, task["project"]).split(":", 1)[0] == key]

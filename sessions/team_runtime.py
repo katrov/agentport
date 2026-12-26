@@ -194,6 +194,8 @@ class Scheduler:
 
     def _dispatch_reviewer(self, run, task, team, live):
         """Назначает свободного участника-ревьюера на завершённую задачу."""
+        if team.get("human_review"):
+            return
         reviewer_role = (team.get('reviewer_role') or '').casefold()
         for member in store.members(team['id']):
             if member['state'] != 'idle':
@@ -265,7 +267,9 @@ class Scheduler:
             if t['status'] == 'done' and team['require_review'] and t['review_status'] == 'rejected':
                 self._attention(run, f"Review отклонён для задачи {t['id']}")
                 return
-            if t['status'] == 'done' and team['require_review'] and t['review_status'] == 'pending' and not t['reviewer_id']:
+            if (t['status'] == 'done' and team['require_review']
+                    and t['review_status'] == 'pending' and not t['reviewer_id']
+                    and not team.get('human_review')):
                 self._dispatch_reviewer(run, t, team, live)
                 return
             if t['status'] == 'done' and team['auto_integrate'] and t['repos'] != '[]':
@@ -273,6 +277,11 @@ class Scheduler:
                     continue
                 store.enqueue(t['id'], t['attempt'], run_id=run['id'])
                 return
+        if team['require_review'] and team.get('human_review') and any(
+            t['status'] == 'done' and t['review_status'] == 'pending' for t in tasks
+        ):
+            # Человек ещё не принял решение — запуск не завершается.
+            return
         active = sum(t['status'] in ACTIVE for t in tasks)
         integrating = any(t['status'] == 'integrating' for t in tasks)
         queue = sorted((t for t in tasks if t['status'] == 'queued'), key=lambda t: (t['priority'], t['seq']))

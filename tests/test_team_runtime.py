@@ -97,6 +97,22 @@ class TeamRuntimeTest(unittest.TestCase):
         self.scheduler.tick()
         self.assertEqual(store.latest_run(self.team)['status'], 'attention')
 
+    def test_human_review_waits_for_human_decision(self):
+        store.update_team(self.team, require_review=True, human_review=True)
+        tid = self.task('human-review')
+        store.control_run(self.team, 'run')
+        self.scheduler.tick()
+        self.finish(tid, 'human')
+        self.scheduler.tick()
+        task = store.get_task(tid)
+        self.assertEqual(task['status'], 'done')
+        self.assertEqual(task['review_status'], 'pending')
+        self.assertEqual(task['reviewer_id'], '')
+        store.review_task(tid, 'approved', 'человек одобрил', task['attempt'], 'human')
+        self.scheduler.tick()
+        self.assertEqual(store.get_task(tid)['review_status'], 'approved')
+        self.assertEqual(store.latest_run(self.team)['status'], 'completed')
+
     def test_role_capacity_and_failure_block_dependents(self):
         other = store.create_team('other', 'demo')['id']
         dev = self.task('dev', role='DEV', write_scopes=['demo:api/**'])

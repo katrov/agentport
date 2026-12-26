@@ -137,6 +137,9 @@
       <label class="check"><input type="checkbox" id="ed-auto">Автоматически отправлять готовые задачи в интеграцию</label>
       <label>Webhook URL (attention/ask/failed/completed)<input id="ed-webhook-url" type="url" maxlength="2000" placeholder="https://example.com/webhook"></label>
       <label>Webhook secret (HMAC-SHA256)<input id="ed-webhook-secret" type="password" maxlength="500" placeholder="Опционально"></label>
+      <label>Команда тестов (запускается перед интеграцией)<input id="ed-test-command" maxlength="2000" placeholder="python3 -m unittest tests.test_orchestrator"></label>
+      <label class="check"><input type="checkbox" id="ed-require-tests">Обязательно прогонять тесты перед интеграцией</label>
+      <label class="check"><input type="checkbox" id="ed-human-review">Требовать подтверждение человеком</label>
       <div class="actions"><button type="button" class="btn" data-close id="ed-cancel">Отмена</button><button class="btn btn--accent" id="ed-submit">Сохранить</button></div>
     </form>
     <form id="lead-edit" hidden>

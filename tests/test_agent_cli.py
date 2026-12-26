@@ -258,6 +258,18 @@ class AgentCliTest(unittest.TestCase):
             "webhook_secret": "s3cr3t",
         })
 
+    def test_team_test_gate_and_human_review_cli(self):
+        self.run_cli("team", "settings", "t",
+                     "--test-command", "pytest",
+                     "--require-tests", "true",
+                     "--human-review", "true")
+        body, _ = self.request("POST", "/api/teams/t/update")
+        self.assertEqual(json.loads(body), {
+            "test_command": "pytest",
+            "require_tests": True,
+            "human_review": True,
+        })
+
     def test_webhook_delivery_and_signature(self):
         import hashlib
         import hmac

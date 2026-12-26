@@ -350,7 +350,9 @@
         max_parallel:$("ed-parallel").valueAsNumber, budget_seconds:$("ed-budget").valueAsNumber,
         run_budget_seconds:$("ed-run-budget").valueAsNumber, reviewer_role:value("ed-reviewer-role"),
         require_review:$("ed-review").checked, auto_integrate:$("ed-auto").checked,
-        webhook_url:value("ed-webhook-url"), webhook_secret:value("ed-webhook-secret")
+        webhook_url:value("ed-webhook-url"), webhook_secret:value("ed-webhook-secret"),
+        test_command:value("ed-test-command"), require_tests:$("ed-require-tests").checked,
+        human_review:$("ed-human-review").checked
       };
       if (!body.slug || !body.projects.length) return editorError("Укажите код команды и хотя бы один проект.");
       change(teamPath + "/update", body);
@@ -366,6 +368,9 @@
     $("ed-auto").checked = !!team.auto_integrate;
     $("ed-webhook-url").value = team.webhook_url || "";
     $("ed-webhook-secret").value = team.webhook_secret || "";
+    $("ed-test-command").value = team.test_command || "";
+    $("ed-require-tests").checked = !!team.require_tests;
+    $("ed-human-review").checked = !!team.human_review;
   };
   $("lead-toggle").onclick = () => {
     const {team} = board;
@@ -541,6 +546,8 @@
           `Лимит запуска: ${team.run_budget_seconds ? `${team.run_budget_seconds} с` : "без лимита"}`,
           `Review перед интеграцией: ${team.require_review ? "обязателен" : "не нужен"}`,
           `Автоинтеграция: ${team.auto_integrate ? "вкл." : "выкл."}`];
+    if (team.require_tests) info.push("Тесты: обязательны");
+    if (team.human_review) info.push("Подтверждение: человек");
     if (team.webhook_url) info.push("Webhook: вкл.");
     if (run) {
       info.push(`Старт: ${time(run.started_at)}`);

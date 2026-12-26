@@ -41,6 +41,7 @@ agentport — рабочее место агента и управление с�
       [--budget-seconds 0..604800] [--run-budget-seconds 0..604800]
       [--require-review true|false] [--reviewer-role <role>] [--max-attempts 1..8]
       [--webhook-url <url>] [--webhook-secret <secret>]
+      [--test-command <cmd>] [--require-tests true|false] [--human-review true|false]
   agentport team run|pause|resume <team>    запуск, пауза, продолжение работы
   agentport team message <team> --message <text>  написать лиду
   agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts|reset-failed   задачи
@@ -308,6 +309,14 @@ cmd_team() {
             fields+=(--arg webhook_url "${2?}") ;;
           --webhook-secret)
             fields+=(--arg webhook_secret "${2?}") ;;
+          --test-command)
+            fields+=(--arg test_command "${2?}") ;;
+          --require-tests)
+            [[ ${2:-} == true || ${2:-} == false ]] || cli_error 'team settings: --require-tests true|false'
+            fields+=(--argjson require_tests "$2") ;;
+          --human-review)
+            [[ ${2:-} == true || ${2:-} == false ]] || cli_error 'team settings: --human-review true|false'
+            fields+=(--argjson human_review "$2") ;;
           *) cli_error "team settings: неизвестный аргумент $1" ;;
         esac
         shift 2

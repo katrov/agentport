@@ -1490,6 +1490,8 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("require_review"), body.get("max_attempts"),
                     body.get("run_budget_seconds"), body.get("reviewer_role"),
                     body.get("webhook_url"), body.get("webhook_secret"),
+                    body.get("test_command"), body.get("require_tests"),
+                    body.get("human_review"),
                 )
                 self._send({"team": team})
                 return
