@@ -1015,6 +1015,7 @@ def _task_env(task):
         "AGENTPORT_TASK_TOOL": task.get("tool") or "",
         "AGENTPORT_TASK_MODEL": task.get("model") or "",
         "AGENTPORT_PROJECTS": json.dumps(projects),
+        "AGENTPORT_SANDBOX": "worktree",
         "AGENTPORT_PORT_BASE": str(PORT_BASE + int(task["seq"]) * PORT_STRIDE),
         "AGENTPORT_TEST_DB": f"agentport_{task['id'].replace('-', '_')}",
         "AGENTPORT_COMPOSE_PROJECT": "ap-" + task["id"],
@@ -1129,6 +1130,38 @@ def _install_scope_hook(workspace, key, target, scopes):
     _git(target, "config", "--worktree", "core.hooksPath", hook_dir)
 
 
+def _write_context(workspace, task, member):
+    """Пишет CONTEXT.md: цель команды, задача, окружение и свежие события."""
+    team = get_team(task["team_id"])
+    keys = _task_repo_keys(task)
+    scopes = json.loads(task["write_scopes"] or "[]")
+    lines = [
+        f"# Контекст задачи {task['id']}",
+        f"Команда: {team['slug']} · цель: {team.get('goal') or '—'}",
+        f"Задача: {task['title']}",
+        f"Роль: {task.get('role') or 'любая'} · приоритет P{task.get('priority', 2)}",
+        f"Репозитории: {', '.join(keys) or '—'}",
+        f"Области записи: {', '.join(scopes) if scopes else 'все выбранные репозитории'}",
+        "Изоляция: worktree + write scopes; коммиты вне scopes блокируются pre-commit-хуком.",
+    ]
+    if member:
+        lines.append(f"Исполнитель: {member.get('name') or '—'} · {member.get('role') or '—'}")
+        lines.append(f"Инструмент/модель: {member.get('tool') or '—'} / {member.get('model') or 'default'}")
+        if member.get("instructions"):
+            lines.append(f"Инструкции: {member['instructions']}")
+    if team.get("test_command"):
+        lines.append(f"Команда тестов (gate перед интеграцией): {team['test_command']}")
+    lines.append("Окружение задачи описано в env.json (порты, тестовая БД, compose-проект, TMPDIR, AGENTPORT_*).")
+    recent = events(team["id"], task_id=task["id"])[-8:]
+    if recent:
+        lines.append("Свежие события задачи:")
+        for event in recent:
+            lines.append(f"- {event['kind']}: {str(event['message'])[:240]}")
+    lines.append(f"Итог запиши в RESULT.md и заверши задачу: agentport task done {task['id']} (или task fail).")
+    with open(os.path.join(workspace, "CONTEXT.md"), "w", encoding="utf-8") as fh:
+        fh.write("\n\n".join(lines) + "\n")
+
+
 def _create_worktrees(task, parents, member):
     keys = _task_repo_keys(task)
     repos = {r["id"]: r for project in sorted({key.split("/", 1)[0] for key in keys})
@@ -1207,6 +1240,7 @@ def _create_worktrees(task, parents, member):
             )
         for parent in parents:
             fh.write(f"\n## Результат {parent['id']}: {parent['title']}\n{parent['result']}\n")
+    _write_context(workspace, task, member)
     result = os.path.join(workspace, "RESULT.md")
     if not os.path.exists(result):
         with open(result, "w", encoding="utf-8") as fh:

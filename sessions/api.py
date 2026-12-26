@@ -958,8 +958,8 @@ def _launch_worker(task, workspace, env):
     try:
         _send_assignment(session, (
             f"Ты исполнитель. Сначала выполни agentport task accept {task['id']}. "
-            "Если команда отклонена, остановись. Иначе прочитай TASK.md в текущем каталоге, "
-            "выполни задачу в указанных worktree, проверь и закоммить изменения. "
+            "Если команда отклонена, остановись. Иначе прочитай CONTEXT.md, TASK.md и env.json "
+            "в текущем каталоге, выполни задачу в указанных worktree, проверь и закоммить изменения. "
             f"Сообщай прогресс: agentport task progress {task['id']} --message 'текст', "
             f"вопрос лиду: agentport task ask {task['id']} --message 'вопрос'. "
             f"Запиши итог в RESULT.md и вызови agentport task done {task['id']} "

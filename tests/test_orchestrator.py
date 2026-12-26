@@ -90,6 +90,16 @@ class OrchestratorTest(unittest.TestCase):
         done = self.api.complete_task(task["id"], summary="ok")
         self.assertEqual(done["status"], "done")
 
+    def test_context_file_includes_team_goal_and_env(self):
+        team = self.api.create_team("ctx", "app", goal="ship it")
+        tid = self.api.create_task(team["id"], "Context task")["id"]
+        task, root, _ = self.api.assign_task(tid, "codex")
+        context = pathlib.Path(root, "CONTEXT.md").read_text(encoding="utf-8")
+        self.assertIn("ship it", context)
+        self.assertIn("Context task", context)
+        self.assertIn("env.json", context)
+        self.assertIn(task["id"], context)
+
     def test_worktrees_are_isolated(self):
         team = self.api.create_team("parallel", "app")
         a = self.api.create_task(team["id"], "Task A", write_scopes=["app:a/**"])
