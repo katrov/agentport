@@ -33,6 +33,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                                     "state": "disabled"}]})
         elif self.path == "/api/agent/capabilities":
             self._json({"ok": True, "commands": ["agentport open <url>"]})
+        elif self.path.startswith("/api/models?"):
+            self._json({"tool": "codex", "models": [{"id": "auto", "label": "Auto"}]})
         else:
             self._json({"ok": False}, 404)
 
@@ -230,6 +232,56 @@ class AgentCliTest(unittest.TestCase):
         result = self.run_cli("skill")
         self.assertIn("name: agentport", result.stdout)
         self.assertIn("agentport notify", result.stdout)
+
+    def test_team_delete_cli(self):
+        self.run_cli("team", "delete", "tm-1")
+        body, _ = self.request("POST", "/api/teams/tm-1/delete")
+        self.assertEqual(json.loads(body), {})
+
+    def test_models_refresh_cli(self):
+        result = self.run_cli("models", "codex", "--refresh")
+        self.assertIn("auto", result.stdout)
+        self.request("GET", "/api/models?tool=codex&refresh=1")
+
+    def test_task_reset_failed_cli(self):
+        self.run_cli("task", "reset-failed", "tm-1")
+        body, _ = self.request("POST", "/api/teams/tm-1/reset-failed")
+        self.assertEqual(json.loads(body), {})
+
+    def test_team_webhook_settings_cli(self):
+        self.run_cli("team", "settings", "t",
+                     "--webhook-url", "https://example.com/hook",
+                     "--webhook-secret", "s3cr3t")
+        body, _ = self.request("POST", "/api/teams/t/update")
+        self.assertEqual(json.loads(body), {
+            "webhook_url": "https://example.com/hook",
+            "webhook_secret": "s3cr3t",
+        })
+
+    def test_webhook_delivery_and_signature(self):
+        import hashlib
+        import hmac
+        import sys
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "sessions"))
+        import api as sessions_api
+
+        hook_url = self.base + "/webhook-test"
+        team = {"id": "tm-w", "slug": "demo", "webhook_url": hook_url, "webhook_secret": "topsecret"}
+        event = {"id": 42, "team_id": "tm-w", "task_id": "tk-1", "kind": "failed",
+                 "message": "boom", "created_at": 1700000000}
+        with mock.patch.object(sessions_api.orchestrator, "get_team", return_value=team):
+            sessions_api._send_webhook(event)
+        body, headers = self.request("POST", "/webhook-test")
+        payload = json.loads(body)
+        self.assertEqual(payload["event"], "failed")
+        self.assertEqual(payload["team_id"], "tm-w")
+        self.assertEqual(payload["task_id"], "tk-1")
+        self.assertEqual(payload["message"], "boom")
+        lower_headers = {k.lower(): v for k, v in headers.items()}
+        self.assertEqual(lower_headers.get("x-agentport-event"), "failed")
+        expected_sig = "sha256=" + hmac.new(b"topsecret", body, hashlib.sha256).hexdigest()
+        self.assertEqual(lower_headers.get("x-agentport-signature"), expected_sig)
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ agentport — рабочее место агента и управление с�
   agentport watch                           поток событий (SSE)
   agentport upload <file> [--name <name>]   загрузить файл в /workspace
 
-  agentport team list|show|create|lead|start  команды и запуск лида
+  agentport team list|show|create|lead|start|delete  команды и запуск лида
   agentport team members|events <team>      участники или журнал (новые сверху)
   agentport team member <team> [--id <member>] --name <name> --tool <tool>
       [--role <role>] [--model <model>] [--instructions <text>] [--enabled true|false]
@@ -40,16 +40,17 @@ agentport — рабочее место агента и управление с�
   agentport team settings <team> [--max-parallel 1..16] [--auto-integrate true|false]
       [--budget-seconds 0..604800] [--run-budget-seconds 0..604800]
       [--require-review true|false] [--reviewer-role <role>] [--max-attempts 1..8]
+      [--webhook-url <url>] [--webhook-secret <secret>]
   agentport team run|pause|resume <team>    запуск, пауза, продолжение работы
   agentport team message <team> --message <text>  написать лиду
-  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts   задачи
+  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts|reset-failed   задачи
   agentport task create --team <team> --title <title> [--brief <text>] [--repos <csv>]
       [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3] [--base-branch <branch>]
   agentport task progress|ask <task> --message <text>  отчёт или вопрос лиду
   Пример: agentport task create --team t1 --title «Проверка» --depends-on a,b --role qa --priority 0
   agentport workspace <task>                worktree задачи
   agentport integration queue               очередь интеграции
-  agentport models <tool>                   доступные модели инструмента
+  agentport models <tool> [--refresh]       доступные модели инструмента
 
   agentport open <url>                      открыть URL в общем браузере
   agentport browser tabs [--json]           вкладки общего браузера
@@ -303,6 +304,10 @@ cmd_team() {
             fields+=(--argjson run_budget_seconds "$2") ;;
           --reviewer-role)
             fields+=(--arg reviewer_role "${2:?}") ;;
+          --webhook-url)
+            fields+=(--arg webhook_url "${2?}") ;;
+          --webhook-secret)
+            fields+=(--arg webhook_secret "${2?}") ;;
           *) cli_error "team settings: неизвестный аргумент $1" ;;
         esac
         shift 2
@@ -320,6 +325,10 @@ cmd_team() {
       shift
       json="$(message_json null "$@")"
       teams_post "/api/teams/$id/message" "$json" | "$JQ" '.event'
+      ;;
+    delete)
+      [[ $# == 1 && -n $1 ]] || cli_error 'agentport team delete <id>'
+      teams_post "/api/teams/$1/delete" '{}' | "$JQ" '.'
       ;;
     help|-h|--help) usage ;;
     *) cli_error 'team: см. agentport team --help' ;;
@@ -469,6 +478,10 @@ cmd_task() {
         (.attempts // [])[] | [.attempt, .status, .stop_reason, .started_at, .finished_at, .summary] | @tsv' \
         | { echo "ATTEMPT	STATUS	REASON	STARTED	FINISHED	SUMMARY"; cat; } | table
       ;;
+    reset-failed)
+      [[ $# == 1 && -n $1 ]] || cli_error 'agentport task reset-failed <team>'
+      teams_post "/api/teams/$1/reset-failed" '{}' | "$JQ" '.'
+      ;;
     help|-h|--help) usage ;;
     *) cli_error 'task: см. agentport task --help' ;;
   esac
@@ -493,8 +506,16 @@ cmd_integration() {
 
 cmd_models() {
   need_jq
-  local tool="${1:?agentport models <tool>}"
-  teams_get "/api/models?tool=$(urlencode "$tool")" | "$JQ" -r '
+  local tool="${1:?agentport models <tool> [--refresh]}"
+  shift || true
+  local refresh=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --refresh) refresh="&refresh=1"; shift ;;
+      *) cli_error "models: неизвестный аргумент $1" ;;
+    esac
+  done
+  teams_get "/api/models?tool=$(urlencode "$tool")${refresh}" | "$JQ" -r '
     (.models // [])[] | [(if .id == "" then "default" else .id end), .label] | @tsv' \
     | { echo "MODEL	LABEL"; cat; } | table
 }
