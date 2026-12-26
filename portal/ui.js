@@ -588,7 +588,13 @@
   // referrer — сама workspace-оболочка, возвращаемся в «Управление».
   window.agentportBack = function (fallback) {
     fallback = fallback || "/controls.html";
-    const inFrame = window.parent !== window;
+    // В workspace iframe история iframe зацикливается (например, ops → 2fa →
+    // ops), поэтому внутренняя кнопка «Назад» всегда возвращает в родительский
+    // раздел управления, а не в предыдущий iframe.
+    if (window.parent !== window) {
+      window.location.href = fallback;
+      return false;
+    }
     let ref = null;
     if (document.referrer) {
       try {
@@ -599,10 +605,9 @@
       }
     }
     if (ref) {
-      const isWorkspace = ref.pathname === "/" || ref.pathname === "/index.html";
       const isSamePage = ref.pathname === location.pathname &&
         ref.search === location.search && ref.hash === location.hash;
-      if (!isSamePage && !(inFrame && isWorkspace)) {
+      if (!isSamePage) {
         window.location.href = ref.href;
         return false;
       }
