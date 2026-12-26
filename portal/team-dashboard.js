@@ -131,10 +131,121 @@
     $("editor-error").scrollIntoView({block:"nearest"});
   }
   $("editor").onclick = event => {
-    if (!saving && event.target.hasAttribute("data-close")) closeEditor();
+    if (!saving && (event.target === $("editor") || event.target.hasAttribute("data-close"))) closeEditor();
+  };
+
+  // Task detail modal (fetches /api/tasks/<id> with brief, RESULT.md, attempts, worktrees, events).
+  let detailTaskId = null, detailRequest = 0, detailReturnFocus = null, detailTask = null;
+  function formatDuration(started, finished) {
+    if (!started || !finished || finished < started) return "";
+    const secs = Math.round(finished - started);
+    if (secs < 60) return `${secs} с`;
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return rem ? `${mins} мин ${rem} с` : `${mins} мин`;
+  }
+  function detailSection(title, content) {
+    return `<section class="task-detail__section"><h3>${esc(title)}</h3>${content}</section>`;
+  }
+  function detailFacts(rows) {
+    return `<dl class="task-detail__dl">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || "—")}</dd>`).join("")}</dl>`;
+  }
+  function renderTaskDetail({task, worktrees = [], attempts = [], events = []}) {
+    detailTask = task;
+    const state = taskState(task);
+    $("task-detail-meta").textContent = `${task.id} · P${task.priority} · ${task.role || "Любая роль"} · попытка ${task.attempt}`;
+    $("task-detail-title").textContent = task.title;
+    $("task-detail-state").innerHTML = pill(state);
+    const canOpenSession = !!(task.tool && task.owner_session && !["cancelled", "failed"].includes(task.status));
+    $("task-detail-open-session").hidden = !canOpenSession;
+    const repos = JSON.parse(task.repos || "[]").join(", ");
+    const scopes = JSON.parse(task.write_scopes || "[]").join(", ");
+    const commits = Object.entries(JSON.parse(task.result_commits || "{}"));
+    const reviewLabel = task.review_status === "pending" ? "Ожидает одобрения" :
+      task.review_status === "rejected" ? "Отклонён" : "Одобрен";
+    const metaHtml = detailFacts([
+      ["Исполнитель", [members?.get(task.member_id)?.name, task.owner_session].filter(Boolean).join(" · ") || "Не назначен"],
+      ["Инструмент", [toolName(task.tool), task.model].filter(Boolean).join(" · ") || "—"],
+      ["Review", reviewLabel],
+      ["Репозитории", repos || "Все"],
+      ["Области записи", scopes || "Не ограничены"],
+      ["Создана", task.created_at ? time(task.created_at) : "—"],
+      ["Обновлена", task.updated_at ? time(task.updated_at) : "—"],
+      ["Завершена", task.finished_at ? time(task.finished_at) : "—"],
+    ]);
+    const briefHtml = task.brief ? `<p>${esc(task.brief)}</p>` : '<p class="muted">Описание не задано.</p>';
+    const resultHtml = (task.result ? `<pre class="task-detail__pre">${esc(task.result)}</pre>` : '<p class="muted">RESULT.md пока не записан.</p>') +
+      (commits.length ? detailFacts(commits) : "") +
+      (task.conflicts ? `<p class="activity"><b>Конфликт интеграции:</b> ${esc(task.conflicts.split("\n").join(", "))}</p>` : "");
+    const attemptsHtml = attempts.length ? attempts.map(a => {
+      const dur = formatDuration(a.started_at, a.finished_at);
+      const head = [
+        `<strong>Попытка ${a.attempt}</strong>`,
+        pill(a.status),
+        a.started_at ? `<span>${time(a.started_at)}</span>` : "",
+        dur ? `<span>${esc(dur)}</span>` : "",
+        a.stop_reason ? `<span>Причина: ${esc(a.stop_reason)}</span>` : "",
+      ].filter(Boolean).join("");
+      return `<div class="task-detail__entry"><div class="task-detail__entry-head">${head}</div>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}</div>`;
+    }).join("") : '<p class="muted">История попыток пуста.</p>';
+    const worktreesHtml = worktrees.length ? worktrees.map(w => `<div class="task-detail__entry">
+      <div class="task-detail__entry-head"><strong>${esc(w.repo_id)}</strong>${w.base_sha ? `<span>База: ${esc(w.base_sha.slice(0, 10))}</span>` : ""}</div>
+      <code>${esc(w.branch)}</code><code>${esc(w.path)}</code></div>`).join("") : '<p class="muted">Рабочих деревьев пока нет.</p>';
+    const eventsHtml = events.length ? events.map(e => `<div class="task-detail__entry">
+      <div class="task-detail__entry-head"><span>${e.created_at ? time(e.created_at) : "—"}</span><span>${esc(e.kind)}</span></div>
+      <p>${esc(e.message)}</p></div>`).join("") : '<p class="muted">Событий пока нет.</p>';
+    $("task-detail-body").innerHTML =
+      detailSection("Сводка", metaHtml) +
+      detailSection("Описание (brief)", briefHtml) +
+      detailSection("RESULT.md", resultHtml) +
+      detailSection(`Попытки (${attempts.length})`, attemptsHtml) +
+      detailSection(`Worktree (${worktrees.length})`, worktreesHtml) +
+      detailSection(`События (${events.length})`, eventsHtml);
+  }
+  async function loadTaskDetail(id, silent = false) {
+    const req = ++detailRequest;
+    if (!silent) $("task-detail-body").innerHTML = '<p class="hint">Загрузка задачи…</p>';
+    try {
+      const data = await api("/api/tasks/" + encodeURIComponent(id));
+      if (req === detailRequest && detailTaskId === id) renderTaskDetail(data);
+    } catch (error) {
+      if (req !== detailRequest || detailTaskId !== id) return;
+      if (!silent) $("task-detail-body").innerHTML = `<p class="notice">${esc("Не удалось загрузить задачу: " + error.message)}</p>`;
+    }
+  }
+  function openTaskDetail(task) {
+    detailTaskId = task.id;
+    detailTask = task;
+    detailReturnFocus = document.activeElement;
+    $("task-detail-meta").textContent = `${task.id} · P${task.priority} · ${task.role || "Любая роль"}`;
+    $("task-detail-title").textContent = task.title;
+    $("task-detail-state").innerHTML = pill(taskState(task));
+    $("task-detail-open-session").hidden = true;
+    $("task-detail-modal").hidden = false;
+    $("page").inert = true;
+    $("task-detail-modal").scrollTop = 0;
+    requestAnimationFrame(() => $("task-detail-modal").querySelector("[data-close]")?.focus());
+    loadTaskDetail(task.id);
+  }
+  function closeTaskDetail() {
+    detailTaskId = null;
+    detailTask = null;
+    detailRequest++;
+    $("task-detail-modal").hidden = true;
+    if (!editor) $("page").inert = false;
+    detailReturnFocus?.focus({preventScroll:true});
+    detailReturnFocus = null;
+  }
+  $("task-detail-open-session").onclick = () => {
+    if (detailTask?.tool && detailTask?.owner_session) openSession(detailTask.tool, detailTask.owner_session);
+  };
+  $("task-detail-modal").onclick = event => {
+    if (event.target === $("task-detail-modal") || event.target.hasAttribute("data-close")) closeTaskDetail();
   };
   document.addEventListener("keydown", event => {
-    if (editor && !saving && event.key === "Escape" && !event.defaultPrevented) closeEditor();
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (editor && !saving) closeEditor();
+    else if (detailTaskId) closeTaskDetail();
   });
 
   // Even a failed assignment may have created worktrees and moved the task to failed.
@@ -376,9 +487,18 @@
   }
   $("task-list").onclick = async event => {
     const target = event.target.closest("[data-action]");
-    if (!target) return;
+    if (!target) {
+      if (event.target.closest("a, button, summary, details, input, select, textarea")) return;
+      const card = event.target.closest("[data-task]");
+      if (card) {
+        const task = tasks.get(card.dataset.task);
+        if (task) openTaskDetail(task);
+      }
+      return;
+    }
     const task = tasks.get(target.closest("[data-task]").dataset.task);
     const action = target.dataset.action;
+    if (action === "detail") return openTaskDetail(task);
     if (action === "assign") return assign(task);
     if (action === "open") return openSession(task.tool, task.owner_session);
     if (action === "review-approve" || action === "review-reject") {
@@ -477,7 +597,7 @@
     return `<article class="task" id="task-${esc(t.id)}" data-task="${esc(t.id)}" tabindex="-1">
       <div class="task__main">
         <div class="task__id">${esc(t.id)} · P${t.priority} · ${esc(t.role || "Любая роль")}</div>
-        <strong class="task__title">${esc(t.title)}</strong>
+        <button type="button" class="task__title task__title-btn" data-action="detail">${esc(t.title)}</button>
         <div class="hint">${esc(agent || "Исполнитель не назначен")}</div>
         ${taskState(t) === "blocked" ? `<div class="blocked">Ждёт: ${t.blocked_by.map(taskLink).join(", ")}</div>` : ""}
         ${t.progress ? `<p class="activity">${esc(t.progress)}</p>` : ""}
@@ -558,6 +678,7 @@
         const [trees, queue] = await Promise.all([api(teamPath + "/worktrees"), api(teamPath + "/integration")]);
         renderWorktrees(trees.worktrees);
         renderQueue(queue.queue);
+        if (detailTaskId) loadTaskDetail(detailTaskId, true);
       }
       $("load-error").hidden = true;
     } catch (error) {
@@ -583,20 +704,40 @@
   loadTools();
   // Load immediately even if the event stream is unavailable. Re-sync after reconnects.
   scheduleRefresh(0);
-  const stream = new EventSource("/api/sessions/events");
-  let reconnecting = false;
-  stream.onopen = () => {
-    $("live").textContent = "Автообновление";
-    $("live").classList.add("online");
-    if (reconnecting) scheduleRefresh();
-    reconnecting = false;
-  };
-  stream.onerror = () => {
-    reconnecting = true;
-    $("live").textContent = "Переподключение…";
-    $("live").classList.remove("online");
-  };
-  stream.addEventListener("orchestration", event => {
-    if (!teamId || JSON.parse(event.data).team === teamId) scheduleRefresh();
-  });
+  const POLL_INTERVAL_MS = 10000;
+  let pollTimer = null;
+  function startPolling() {
+    if (!pollTimer) pollTimer = setInterval(() => scheduleRefresh(0), POLL_INTERVAL_MS);
+  }
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  function onLiveEvent(event) {
+    let data = null;
+    try { data = event.data ? JSON.parse(event.data) : null; } catch {}
+    const eventTeam = data?.team || data?.team_id;
+    if (!teamId || !eventTeam || eventTeam === teamId) scheduleRefresh();
+  }
+  if (window.EventSource) {
+    const stream = new EventSource("/api/sessions/events");
+    let reconnecting = false;
+    stream.onopen = () => {
+      stopPolling();
+      $("live").textContent = "Автообновление";
+      $("live").classList.add("online");
+      if (reconnecting) scheduleRefresh();
+      reconnecting = false;
+    };
+    stream.onerror = () => {
+      reconnecting = true;
+      startPolling();
+      $("live").textContent = "Переподключение…";
+      $("live").classList.remove("online");
+    };
+    stream.addEventListener("orchestration", onLiveEvent);
+    stream.addEventListener("task", onLiveEvent);
+  } else {
+    $("live").textContent = "Обновление каждые 10 с";
+    startPolling();
+  }
 })();

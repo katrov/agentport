@@ -190,6 +190,23 @@
     <p id="editor-error" role="alert" hidden></p>
   </div>
 </div>
+
+<div class="overlay" id="task-detail-modal" role="dialog" aria-modal="true" aria-labelledby="task-detail-title" hidden>
+  <div class="card modal-box modal-box--wide">
+    <div class="card__head">
+      <div>
+        <div class="task__id" id="task-detail-meta"></div>
+        <h2 id="task-detail-title"></h2>
+      </div>
+      <div class="actions">
+        <span id="task-detail-state"></span>
+        <button class="btn" type="button" id="task-detail-open-session" hidden>Открыть сессию</button>
+        <button class="btn" type="button" data-close aria-label="Закрыть">×</button>
+      </div>
+    </div>
+    <div id="task-detail-body"></div>
+  </div>
+</div>
 <script src="/ui.js"></script>
 <script src="/team-dashboard.js"></script>
 </body>
