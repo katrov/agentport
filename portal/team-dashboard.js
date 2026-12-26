@@ -654,6 +654,39 @@
       <tbody>${rows.map(q => `<tr><td>${esc(q.task_title)}</td><td>${pill(q.status)}</td><td>${q.attempt}</td><td>${logCell(q.log)}</td></tr>`).join("")}</tbody>
       </table>` : empty("Очередь пуста. Готовые задачи можно отправить в интеграцию с доски.");
   }
+  function formatDuration(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (s < 60) return `${s} с`;
+    const m = Math.floor(s / 60), rem = s % 60;
+    if (m < 60) return rem ? `${m} м ${rem} с` : `${m} м`;
+    const h = Math.floor(m / 60), remM = m % 60;
+    return remM ? `${h} ч ${remM} м` : `${h} ч`;
+  }
+  function renderStats(stats) {
+    const card = $("stats-card");
+    const box = $("team-stats");
+    if (!card || !box) return;
+    if (!stats) { card.hidden = true; return; }
+    card.hidden = false;
+    const totalAttempts = stats.total_attempts ?? stats.finished_attempts ?? 0;
+    const finishedAttempts = stats.finished_attempts ?? 0;
+    const totalDuration = stats.total_duration_seconds ?? 0;
+    const avgDuration = stats.avg_attempt_seconds ?? 0;
+    const metrics = [
+      ["Попыток", `${finishedAttempts}/${totalAttempts}`],
+      ["Средняя длительность", formatDuration(avgDuration)],
+      ["Общая длительность", formatDuration(totalDuration)],
+    ];
+    const renderGroup = (title, map, labelFn = k => k) => {
+      const entries = Object.entries(map || {});
+      if (!entries.length) return "";
+      return `<div class="hint" style="margin-top:8px"><strong>${esc(title)}:</strong> ${entries.map(([k, v]) => `${esc(labelFn(k))} (${v})`).join(" · ")}</div>`;
+    };
+    box.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap">${metrics.map(([label, val]) => `<div class="summary-stat"><strong>${esc(val)}</strong><span>${esc(label)}</span></div>`).join("")}</div>` +
+      renderGroup("Статусы", stats.statuses, k => statusLabels[k] || k) +
+      renderGroup("Инструменты", stats.tools, toolName) +
+      renderGroup("Модели", stats.models);
+  }
 
   // Coalesce bursts and serialize snapshots: an older response must not overwrite newer state.
   let refreshing = false, pending = false, timer;
@@ -678,9 +711,14 @@
         renderTasks();
         renderEvents();
         $("dashboard").hidden = false;
-        const [trees, queue] = await Promise.all([api(teamPath + "/worktrees"), api(teamPath + "/integration")]);
+        const [trees, queue, statsRes] = await Promise.all([
+          api(teamPath + "/worktrees"),
+          api(teamPath + "/integration"),
+          api(teamPath + "/stats"),
+        ]);
         renderWorktrees(trees.worktrees);
         renderQueue(queue.queue);
+        renderStats(statsRes.stats);
         if (detailTaskId) loadTaskDetail(detailTaskId, true);
       }
       $("load-error").hidden = true;
