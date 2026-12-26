@@ -855,6 +855,42 @@ def _normalize_scope(scope, project=""):
     return f"{repo_part}:{glob}"
 
 
+def _validate_dependency_cycles(conn, task_id, dependencies):
+    """Проверяет зависимости на прямые и транзитивные циклы."""
+    if not dependencies:
+        return
+    cache = {}
+
+    def parents_of(tid):
+        if tid not in cache:
+            cache[tid] = [
+                row["depends_on"]
+                for row in _rows(conn, "SELECT depends_on FROM task_dependencies WHERE task_id=?", (tid,))
+            ]
+        return cache[tid]
+
+    visited = set()
+    stack = [task_id]
+    on_stack = {task_id}
+
+    def dfs(node):
+        if node in on_stack:
+            cycle = stack[stack.index(node):] + [node]
+            raise ValueError(f"Циклическая зависимость задач: {' -> '.join(cycle)}")
+        if node in visited:
+            return
+        on_stack.add(node)
+        stack.append(node)
+        for parent in parents_of(node):
+            dfs(parent)
+        stack.pop()
+        on_stack.remove(node)
+        visited.add(node)
+
+    for dep in dependencies:
+        dfs(dep)
+
+
 def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2, base_branch=""):
     role = _text(role, "role", 80, False)
     if type(priority) is not int or not 0 <= priority <= 3:
@@ -907,6 +943,7 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
         for dep in dependencies:
             if not _one(conn, "SELECT id FROM tasks WHERE team_id=? AND id=?", (team_id, dep)):
                 raise ValueError(f"unknown dependency: {dep}")
+        _validate_dependency_cycles(conn, task_id, dependencies)
         run = _run(conn, team_id)
         rid = run["id"] if run and run["finished_at"] is None else ""
         conn.execute(
@@ -979,6 +1016,32 @@ def _integration_branch(repo):
     return ""
 
 
+def _sync_integration_branch(repo):
+    """Синхронизирует integration-ветку с основной веткой репо (ff/merge без перезаписи локальных правок)."""
+    branch = _integration_branch(repo)
+    if not branch:
+        return ""
+    repo_branch = repo.get("branch") or ""
+    if not repo_branch:
+        return branch
+    if _git(repo["path"], "merge-base", "--is-ancestor", repo_branch, branch).returncode == 0:
+        return branch
+    it_path, branch = _integration_worktree(repo)
+    if _git_output(it_path, "status", "--porcelain"):
+        return branch
+    res = _git(it_path, "merge", "--ff-only", repo_branch)
+    if res.returncode != 0:
+        res = _git(
+            it_path,
+            "-c", "user.name=AgentPort",
+            "-c", "user.email=agent@agentport.local",
+            "merge", "--no-edit", repo_branch,
+        )
+        if res.returncode != 0:
+            _git(it_path, "merge", "--abort")
+    return branch
+
+
 def _create_worktrees(task, parents, member):
     keys = _task_repo_keys(task)
     repos = {r["id"]: r for project in sorted({key.split("/", 1)[0] for key in keys})
@@ -1006,7 +1069,7 @@ def _create_worktrees(task, parents, member):
             if _git(repo["path"], "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0:
                 _git_output(repo["path"], "worktree", "add", target, branch)
             else:
-                base = bases.get(key) or task.get("base_branch") or _integration_branch(repo) or repo["branch"]
+                base = bases.get(key) or task.get("base_branch") or _sync_integration_branch(repo) or repo["branch"]
                 if key in inherited:
                     base = prepare_base(repo["path"], base, inherited[key])
                 _git_output(repo["path"], "worktree", "add", target, "-b", branch, base)

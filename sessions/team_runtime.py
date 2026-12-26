@@ -50,13 +50,36 @@ class Scheduler:
             self.runtime.publish(event)
             self.cursor = event['id']
 
+    def _prune_worktrees(self, now):
+        """Фоновая автоочистка worktree завершённых/интегрированных задач по TASK_WORKTREE_RETAIN_SECONDS."""
+        retain = int(getattr(store, 'TASK_WORKTREE_RETAIN_SECONDS', 0) or 0)
+        if retain <= 0:
+            return
+        cutoff = now - retain
+        with closing(store.db()) as conn:
+            stale = store._rows(
+                conn,
+                "SELECT DISTINCT t.id FROM tasks t JOIN worktrees w ON w.task_id = t.id "
+                "WHERE t.status IN ('done', 'integrated', 'failed', 'cancelled') "
+                "AND t.attempt > 0 AND t.retry_at = 0 "
+                "AND MAX(COALESCE(t.finished_at, 0), t.updated_at) <= ?",
+                (cutoff,),
+            )
+        for row in stale:
+            try:
+                store.prune_task(row['id'])
+            except (KeyError, ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+                LOG.info('auto-prune task %s skipped: %s', row['id'], exc)
+
     def tick(self, now=None):
         now = int(time.time()) if now is None else now
         self._publish()
+        self._prune_worktrees(now)
         with closing(store.db()) as conn:
             runs = store._rows(conn, 'SELECT * FROM team_runs WHERE finished_at IS NULL')
             active = store._rows(conn, "SELECT * FROM tasks WHERE status IN ('claimed','working') AND owner_session!=''")
         if not active and not runs:
+            self._publish()
             return
         live = self.runtime.snapshot()
         if live is None:  # Проблема связи с tmux не означает, что все исполнители завершились.
