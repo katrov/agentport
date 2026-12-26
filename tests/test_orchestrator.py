@@ -128,9 +128,9 @@ class OrchestratorTest(unittest.TestCase):
     def test_delete_team_removes_tasks_worktrees_and_dependencies(self):
         team = self.api.create_team("delete-me", "app")
         parent = self.api.create_task(team["id"], "Parent")["id"]
-        child = self.api.create_task(
+        self.api.create_task(
             team["id"], "Child", depends_on=[parent],
-        )["id"]
+        )
         task, root, _ = self.api.assign_task(parent, "codex")
         stopped = []
         result = self.api.delete_team(
