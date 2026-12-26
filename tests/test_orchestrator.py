@@ -364,6 +364,68 @@ class OrchestratorTest(unittest.TestCase):
         queued = self.api.get_task(b)
         self.assertEqual(queued["status"], "queued")
         self.assertIn("README.md", queued["conflicts"])
+        self.assertIn("конфликта интеграции", queued["result"])
+
+    def test_integration_retry_increments_attempt_and_preserves_conflict_log(self):
+        team = self.api.create_team("merge-retry", "app")
+        a = self.api.create_task(team["id"], "Change A")["id"]
+        task, root, _ = self.api.assign_task(a, "codex")
+        self.api.accept_task(a, task["attempt"])
+        repo_a = pathlib.Path(root, "app/app")
+        (repo_a / "CONFLICT_RETRY.md").write_text("line\nA\n")
+        git(repo_a, "add", "CONFLICT_RETRY.md")
+        git(repo_a, "commit", "-m", "A")
+        self.api.complete_task(a)
+
+        b = self.api.create_task(team["id"], "Change B")["id"]
+        task, root, _ = self.api.assign_task(b, "codex-2")
+        self.api.accept_task(b, task["attempt"])
+        repo_b = pathlib.Path(root, "app/app")
+        (repo_b / "CONFLICT_RETRY.md").write_text("line\nB\n")
+        git(repo_b, "add", "CONFLICT_RETRY.md")
+        git(repo_b, "commit", "-m", "B")
+        self.api.complete_task(b)
+
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(a)
+        self.api._run_integration(a)
+        self.assertEqual(self.api.get_task(a)["status"], "integrated")
+
+        # Первая попытка интеграции B даёт конфликт.
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(b)
+        self.api._run_integration(b)
+        self.assertEqual(self.api.get_task(b)["status"], "conflict")
+        q1 = next(row for row in self.api.integration_queue() if row["task_id"] == b)
+        self.assertEqual(q1["attempt"], 1)
+        self.assertIn("CONFLICT_RETRY.md", q1["log"])
+
+        # Повторная интеграция увеличивает attempt и сохраняет лог конфликта.
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(b)
+        self.api._run_integration(b)
+        self.assertEqual(self.api.get_task(b)["status"], "conflict")
+        q2 = next(row for row in self.api.integration_queue() if row["task_id"] == b)
+        self.assertEqual(q2["attempt"], 2)
+        self.assertIn("CONFLICT_RETRY.md", q2["log"])
+
+        # Reopen после конфликта сохраняет лог в integration_queue и пишет понятное событие.
+        self.api.reopen_task(b)
+        queued = self.api.get_task(b)
+        self.assertEqual(queued["status"], "queued")
+        self.assertIn("конфликта интеграции", queued["result"])
+        q_after = next(row for row in self.api.integration_queue() if row["task_id"] == b)
+        self.assertIn("CONFLICT_RETRY.md", q_after["log"])
+        events = self.api.events(team["id"])
+        self.assertTrue(any(e["kind"] == "reopen" and "CONFLICT_RETRY.md" in e["message"] for e in events))
+
+        # Задача, упавшая без попытки интеграции, не может быть отправлена в повторную интеграцию.
+        c = self.api.create_task(team["id"], "Fail before integration")["id"]
+        task_c, _, _ = self.api.assign_task(c, "codex-3")
+        self.api.accept_task(c, task_c["attempt"])
+        self.api.complete_task(c, status="failed", summary="boom")
+        with self.assertRaises(ValueError):
+            self.api.enqueue(c)
 
     def test_base_branch_overrides_repo_branch(self):
         repo_path = self.api.sync_repos("app")[0]["path"]

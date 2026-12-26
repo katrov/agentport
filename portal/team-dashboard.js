@@ -586,6 +586,9 @@
       if (t.review_status === "pending") actions.push(button("review-approve", "Одобрить review"), button("review-reject", "Отклонить review", true));
       actions.push(button("enqueue", "В интеграцию"));
     }
+    if (t.status === "conflict" || (t.status === "failed" && t.result_commits && t.result_commits !== "{}")) {
+      actions.push(button("enqueue", "Повторить интеграцию"));
+    }
     if (["done", "failed", "conflict", "cancelled"].includes(t.status)) actions.push(button("reopen", "Вернуть в очередь"));
     if (["queued", "claimed", "working"].includes(t.status)) actions.push(button("cancel", "Отменить", true));
     return actions.join("");

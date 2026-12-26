@@ -287,20 +287,73 @@ class SessionsApiTest(unittest.TestCase):
         )
 
     def test_team_runtime_allows_soft_missing_credentials(self):
-        with mock.patch.dict(
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(
                 self.api.os.environ,
-                {"GIGACHAT_CREDENTIALS": "", "ANTHROPIC_API_KEY": "",
-                 "CURSOR_API_KEY": ""},
+                {"HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+                 "GIGACHAT_CREDENTIALS": "", "ANTHROPIC_API_KEY": "",
+                 "CLAUDE_CODE_OAUTH_TOKEN": "", "CURSOR_API_KEY": "",
+                 "CURSOR_AUTH_TOKEN": "", "CURSOR_API_KEY_FILE": ""},
         ), mock.patch.object(
             self.api, "available_tools",
             return_value=["claude", "cursor-agent", "gigachat", "shell", "omp"],
         ):
             runtime = self.api.TeamRuntime
-            self.assertTrue(runtime.available({"tool": "claude"}))
-            self.assertTrue(runtime.available({"tool": "cursor-agent"}))
+            self.assertFalse(runtime.available({"tool": "claude"}))
+            self.assertFalse(runtime.available({"tool": "cursor-agent"}))
             self.assertTrue(runtime.available({"tool": "omp"}))
             self.assertFalse(runtime.available({"tool": "gigachat"}))
             self.assertFalse(runtime.available({"tool": "shell"}))
+
+    def test_team_runtime_available_with_env_or_auth_files(self):
+        with tempfile.TemporaryDirectory() as home:
+            base_env = {
+                "HOME": home,
+                "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+                "GIGACHAT_CREDENTIALS": "",
+                "ANTHROPIC_API_KEY": "",
+                "CLAUDE_CODE_OAUTH_TOKEN": "",
+                "CURSOR_API_KEY": "",
+                "CURSOR_AUTH_TOKEN": "",
+                "CURSOR_API_KEY_FILE": "",
+            }
+            with mock.patch.dict(self.api.os.environ, base_env), mock.patch.object(
+                self.api, "available_tools",
+                return_value=["claude", "cursor-agent", "gigachat"],
+            ):
+                runtime = self.api.TeamRuntime
+                # Пустой/невалидный auth-файл не считается логином.
+                cursor_dir = os.path.join(home, ".cursor")
+                os.makedirs(cursor_dir, exist_ok=True)
+                with open(os.path.join(cursor_dir, "auth.json"), "w", encoding="utf-8") as fh:
+                    fh.write("{}")
+                self.assertFalse(runtime.available({"tool": "cursor-agent"}))
+
+                # Файловый логин Cursor (~/.cursor/auth.json).
+                with open(os.path.join(cursor_dir, "auth.json"), "w", encoding="utf-8") as fh:
+                    fh.write('{"accessToken": "tok-123"}')
+                self.assertTrue(runtime.available({"tool": "cursor-agent"}))
+
+                # Файловый логин Claude (~/.claude/.credentials.json).
+                claude_dir = os.path.join(home, ".claude")
+                os.makedirs(claude_dir, exist_ok=True)
+                with open(os.path.join(claude_dir, ".credentials.json"), "w", encoding="utf-8") as fh:
+                    fh.write('{"claudeAiOauth": {"accessToken": "tok"}}')
+                self.assertTrue(runtime.available({"tool": "claude"}))
+
+                # Жёсткие креды GigaChat по-прежнему обязательны.
+                self.assertFalse(runtime.available({"tool": "gigachat"}))
+
+            with mock.patch.dict(
+                self.api.os.environ,
+                {**base_env, "ANTHROPIC_API_KEY": "sk-ant", "CURSOR_API_KEY": "cur-key",
+                 "GIGACHAT_CREDENTIALS": "giga-key"},
+            ), mock.patch.object(
+                self.api, "available_tools",
+                return_value=["claude", "cursor-agent", "gigachat"],
+            ):
+                self.assertTrue(self.api.TeamRuntime.available({"tool": "claude"}))
+                self.assertTrue(self.api.TeamRuntime.available({"tool": "cursor-agent"}))
+                self.assertTrue(self.api.TeamRuntime.available({"tool": "gigachat"}))
 
     def test_stop_team_sessions_kills_only_team_sessions(self):
         snapshot = {
