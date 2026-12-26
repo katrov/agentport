@@ -1285,6 +1285,22 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/teams":
                 self._send({"teams": orchestrator.list_teams()})
                 return
+            if path == "/api/teams/backup":
+                self._send(orchestrator.backup_info())
+                return
+            if path == "/api/teams/backup/download":
+                info = orchestrator.create_backup()
+                bak_path = info["backup_path"]
+                with open(bak_path, "rb") as fh:
+                    raw = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", 'attachment; filename="teams.db"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             if path.startswith("/api/teams/"):
                 rest = path[len("/api/teams/"):]
                 bits = rest.split("/")
@@ -1353,12 +1369,39 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def _orch_post(self, path, q):
+        norm_path = path.rstrip("/") or path
+        if norm_path == "/api/teams/backup":
+            try:
+                self._send({"ok": True, **orchestrator.create_backup()})
+            except Exception as exc:
+                self._send({"error": str(exc)}, 500)
+            return
+        if norm_path == "/api/teams/backup/restore":
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                self._send({"error": "invalid content-length"}, 400)
+                return
+            if length <= 0 or length > 100 * 1024 * 1024:
+                self._send({"error": "invalid backup size"}, 400)
+                return
+            raw = self.rfile.read(length)
+            try:
+                info = orchestrator.restore_backup(raw)
+            except ValueError as exc:
+                self._send({"error": str(exc)}, 400)
+                return
+            except Exception as exc:
+                self._send({"error": str(exc)}, 500)
+                return
+            self._send({"ok": True, **info})
+            return
         try:
             body = self._json_body()
         except ValueError:
             self._send({"error": "bad body"}, 400)
             return
-        path = path.rstrip("/") or path
+        path = norm_path
         parts = path.split("/")
         try:
             if path == "/api/teams":

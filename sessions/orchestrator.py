@@ -1738,17 +1738,95 @@ def prune_events(team_id=None, *, keep_days=EVENTS_RETENTION_DAYS):
         return conn.execute("SELECT changes()").fetchone()[0]
 
 
+def backup_info():
+    """Метаданные основной базы teams.db и её бэкапа .bak."""
+    def _stat(path):
+        if not os.path.isfile(path):
+            return {"exists": False, "size": 0, "mtime": 0}
+        st = os.stat(path)
+        return {"exists": True, "size": st.st_size, "mtime": int(st.st_mtime)}
+
+    return {
+        "db_path": DB_PATH,
+        "backup_path": DB_PATH + ".bak",
+        "db": _stat(DB_PATH),
+        "backup": _stat(DB_PATH + ".bak"),
+    }
+
+
+def create_backup():
+    """Создаёт консистентный снэпшот teams.db в teams.db.bak через VACUUM INTO."""
+    target = DB_PATH + ".bak"
+    tmp = target + ".tmp"
+    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    conn = db()
+    try:
+        conn.execute("VACUUM INTO ?", (tmp,))
+    finally:
+        conn.close()
+    os.replace(tmp, target)
+    return backup_info()
+
+
+def restore_backup(raw_bytes):
+    """Валидирует загруженный SQLite-файл и атомарно заменяет teams.db."""
+    if not raw_bytes or len(raw_bytes) < 16 or not raw_bytes.startswith(b"SQLite format 3\x00"):
+        raise ValueError("Файл не является базой данных SQLite")
+    db_dir = os.path.dirname(DB_PATH) or "."
+    os.makedirs(db_dir, exist_ok=True)
+    tmp = DB_PATH + ".restore.tmp"
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(raw_bytes)
+        check = sqlite3.connect(tmp)
+        try:
+            integrity = check.execute("PRAGMA quick_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise ValueError("Повреждённый файл SQLite")
+            tables = {
+                row[0]
+                for row in check.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if not {"teams", "tasks"}.issubset(tables):
+                raise ValueError("В базе отсутствуют таблицы teams/tasks")
+        finally:
+            check.close()
+        if os.path.isfile(DB_PATH):
+            try:
+                create_backup()
+            except (OSError, sqlite3.Error):
+                pass
+        with _LOCK:
+            os.replace(tmp, DB_PATH)
+            for suffix in ("-wal", "-shm"):
+                sidecar = DB_PATH + suffix
+                if os.path.exists(sidecar):
+                    try:
+                        os.unlink(sidecar)
+                    except OSError:
+                        pass
+        # Применяем актуальные миграции на восстановленной базе.
+        conn = db()
+        conn.close()
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    return backup_info()
+
+
 def _backup_loop(interval=3600):
     """Периодический консистентный снэпшот teams.db через VACUUM INTO."""
     while not _STOP.is_set():
         _STOP.wait(interval)
         try:
-            conn = db()
-            try:
-                target = DB_PATH + ".bak"
-                conn.execute("VACUUM INTO ?", (target,))
-            finally:
-                conn.close()
+            create_backup()
         except (OSError, sqlite3.Error):
             pass
 
@@ -1792,7 +1870,7 @@ def integration_for_team(team_id):
 
 
 def team_stats(team_id):
-    """Сводные метрики команды: статусы, роли, попытки, длительность."""
+    """Сводные метрики команды: статусы, роли, инструменты, модели, попытки, длительность."""
     conn = db()
     try:
         statuses = dict(conn.execute(
@@ -1801,16 +1879,35 @@ def team_stats(team_id):
         roles = dict(conn.execute(
             "SELECT role, COUNT(*) FROM tasks WHERE team_id=? AND role!='' GROUP BY role", (team_id,),
         ).fetchall())
+        tools = dict(conn.execute(
+            "SELECT tool, COUNT(*) FROM tasks WHERE team_id=? AND tool!='' GROUP BY tool", (team_id,),
+        ).fetchall())
+        models = dict(conn.execute(
+            "SELECT model, COUNT(*) FROM tasks WHERE team_id=? AND model!='' GROUP BY model", (team_id,),
+        ).fetchall())
+        attempt_statuses = dict(conn.execute(
+            "SELECT a.status, COUNT(*) FROM task_attempts a "
+            "JOIN tasks t ON t.id=a.task_id WHERE t.team_id=? GROUP BY a.status",
+            (team_id,),
+        ).fetchall())
+        total_attempts = sum(attempt_statuses.values())
         attempts = conn.execute(
             "SELECT COUNT(*), COALESCE(SUM(a.finished_at-a.started_at),0) FROM task_attempts a "
             "JOIN tasks t ON t.id=a.task_id WHERE t.team_id=? AND a.started_at>0 AND a.finished_at>0",
             (team_id,),
         ).fetchone()
-        avg = round(attempts[1] / attempts[0]) if attempts[0] else 0
+        total_duration = int(attempts[1] or 0)
+        avg = round(total_duration / attempts[0]) if attempts[0] else 0
         return {
+            "total_tasks": sum(statuses.values()),
             "statuses": statuses,
             "roles": roles,
+            "tools": tools,
+            "models": models,
+            "total_attempts": total_attempts,
+            "attempt_statuses": attempt_statuses,
             "finished_attempts": attempts[0],
+            "total_duration_seconds": total_duration,
             "avg_attempt_seconds": avg,
         }
     finally:

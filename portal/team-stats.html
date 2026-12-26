@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#26262b">
+<script src="/theme.js"></script>
+<script src="/i18n-en.js"></script>
+<script src="/i18n.js"></script>
+<title>Бэкап команд — agentport</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#26262b; --panel:#48484f; --panel-hover:#55555d;
+    --panel-light:rgba(255,255,255,.16); --panel-dark:rgba(0,0,0,.38);
+    --ink:#f6f7f9; --muted:#c3c7d1; --grass:#7fb238; --grass-dark:#4e7a29;
+    --line:#17171b; --accent:#93c84f; --warn:#f0a35e; --red:#ff8f7a;
+    --font:"Pixelify Sans",ui-monospace,"SF Mono",Menlo,monospace;
+    --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;background-color:var(--bg);min-height:100vh}
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;width:100%}
+  header.wrap{padding:48px 24px 0}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:32px;height:32px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
+  h1{font-family:var(--font);font-size:1.9rem;margin:0;letter-spacing:.5px;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
+  .sub{color:var(--muted);margin:12px 0 0;font-size:.95rem}
+  .grass{height:16px;margin-top:22px;border-top:3px solid var(--line);border-bottom:3px solid var(--line);background:repeating-linear-gradient(90deg,var(--grass) 0 8px,#6ea02f 8px 16px);image-rendering:pixelated}
+  main.wrap{padding:18px 24px 80px}
+  .panel{background:#2b2b31;border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);padding:16px 18px;margin-bottom:16px}
+  .panel h2{font-family:var(--font);font-size:1.05rem;margin:0 0 10px}
+  .meta{color:var(--muted);font-size:.88rem;display:grid;gap:6px;margin-bottom:14px}
+  .meta code{font-family:var(--mono);font-size:.82rem;color:#d7dbe2}
+  .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .btn{
+    font-family:var(--font);font-size:.8rem;display:inline-flex;align-items:center;gap:6px;
+    padding:8px 13px;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:4px;
+    box-shadow:inset 3px 3px 0 var(--panel-light),inset -3px -3px 0 var(--panel-dark);
+    cursor:pointer;text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--panel-hover)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn--accent{background:var(--grass-dark)}
+  .btn--danger{background:#6e2f2f}
+  .status{margin-top:12px;font-size:.88rem;color:var(--muted)}
+  .status--ok{color:var(--accent)}
+  .status--err{color:var(--red)}
+  input[type="file"]{color:var(--ink);font-size:.88rem}
+  footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <nav class="breadcrumb" aria-label="Навигация">
+    <a href="/controls.html">Управление</a>
+    <span class="breadcrumb__sep" aria-hidden="true">/</span>
+    <span aria-current="page">Бэкап команд</span>
+  </nav>
+  <div class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" fill="#17171b"/>
+        <rect x="1" y="1" width="6" height="2" fill="#7fb238"/>
+        <rect x="1" y="1" width="2" height="1" fill="#93c84f"/>
+        <rect x="1" y="3" width="6" height="4" fill="#6b4a2b"/>
+        <rect x="2" y="4" width="1" height="1" fill="#83603c"/>
+        <rect x="5" y="5" width="1" height="1" fill="#4e3720"/>
+      </svg>
+      <h1>Бэкап команд</h1>
+    </div>
+  </div>
+  <p class="sub">Скачивание консистентного снэпшота <code>teams.db</code> (<code>.bak</code>) и восстановление базы команд из файла.</p>
+  <div class="grass"></div>
+</header>
+<main class="wrap">
+  <section class="panel">
+    <h2>Состояние базы данных</h2>
+    <div class="meta" id="db-meta">Загрузка…</div>
+    <div class="actions">
+      <button class="btn" id="btn-snapshot" type="button">Создать снэпшот (.bak)</button>
+      <a class="btn btn--accent" id="btn-download" href="/api/teams/backup/download" download="teams.db">Скачать teams.db</a>
+    </div>
+    <div class="status" id="backup-status" role="status"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Восстановление из файла</h2>
+    <p class="meta">Перед заменой текущая база <code>teams.db</code> автоматически сохраняется в <code>teams.db.bak</code>. Загружаемый файл проверяется как валидная SQLite-база с таблицами <code>teams</code> и <code>tasks</code>.</p>
+    <div class="actions">
+      <input type="file" id="restore-file" accept=".db,.sqlite,.sqlite3,.bak,application/octet-stream">
+      <button class="btn btn--danger" id="btn-restore" type="button">Восстановить teams.db</button>
+    </div>
+    <div class="status" id="restore-status" role="status"></div>
+  </section>
+</main>
+<footer>agentport · бэкап базы команд</footer>
+<script src="/ui.js"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const fmtSize = bytes => {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + " Б";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " КБ";
+    return (n / (1024 * 1024)).toFixed(2) + " МБ";
+  };
+  const fmtTime = ts => ts ? new Date(ts * 1000).toLocaleString("ru-RU") : "—";
+  const setStatus = (el, text, kind = "") => {
+    el.textContent = text;
+    el.className = "status" + (kind ? " status--" + kind : "");
+  };
+
+  async function loadInfo() {
+    const meta = $("db-meta");
+    try {
+      const res = await fetch("/api/teams/backup", {cache: "no-store"});
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const dbLine = data.db?.exists
+        ? `Основная база: <code>${data.db_path}</code> · ${fmtSize(data.db.size)} · обновлён ${fmtTime(data.db.mtime)}`
+        : `Основная база: <code>${data.db_path}</code> · отсутствует`;
+      const bakLine = data.backup?.exists
+        ? `Бэкап (.bak): <code>${data.backup_path}</code> · ${fmtSize(data.backup.size)} · обновлён ${fmtTime(data.backup.mtime)}`
+        : `Бэкап (.bak): <code>${data.backup_path}</code> · ещё не создан`;
+      meta.innerHTML = `<div>${dbLine}</div><div>${bakLine}</div>`;
+    } catch (err) {
+      meta.textContent = "Не удалось получить состояние базы: " + err.message;
+    }
+  }
+
+  $("btn-snapshot").addEventListener("click", async () => {
+    const btn = $("btn-snapshot");
+    const status = $("backup-status");
+    btn.disabled = true;
+    setStatus(status, "Создаём снэпшот…");
+    try {
+      const res = await fetch("/api/teams/backup", {
+        method: "POST",
+        headers: {"X-Agentport": "1"}
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      setStatus(status, "Снэпшот teams.db.bak обновлён.", "ok");
+      await loadInfo();
+    } catch (err) {
+      setStatus(status, "Ошибка создания снэпшота: " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("btn-restore").addEventListener("click", async () => {
+    const input = $("restore-file");
+    const status = $("restore-status");
+    const file = input.files && input.files[0];
+    if (!file) {
+      setStatus(status, "Выберите файл SQLite (.db / .bak).", "err");
+      return;
+    }
+    if (!confirm(`Заменить текущую teams.db файлом «${file.name}»? Текущая база будет сохранена в .bak.`)) {
+      return;
+    }
+    const btn = $("btn-restore");
+    btn.disabled = true;
+    setStatus(status, "Восстанавливаем базу…");
+    try {
+      const buf = await file.arrayBuffer();
+      const res = await fetch("/api/teams/backup/restore", {
+        method: "POST",
+        headers: {"Content-Type": "application/octet-stream", "X-Agentport": "1"},
+        body: buf
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      setStatus(status, "База teams.db успешно восстановлена.", "ok");
+      input.value = "";
+      await loadInfo();
+    } catch (err) {
+      setStatus(status, "Ошибка восстановления: " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  loadInfo();
+})();
+</script>
+</body>
+</html>
