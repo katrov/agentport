@@ -306,3 +306,23 @@ printf 'verified' > RESULT.md
         self.assertEqual(data['tasks'][0]['result'], 'verified')
         self.assertEqual(data['tasks'][0]['progress'], 'checking')
         self.assertEqual((root / 'demo/demo/finished').read_text(), 'ok')
+
+    def test_auto_prune_stale_worktrees(self):
+        tid = self.task('stale-wt')
+        store.assign_task(tid, 'codex')
+        self.finish(tid, 'done-work')
+        self.assertEqual(len(store.worktrees_for_team(self.team)), 1)
+        wt_path = pathlib.Path(store.workspaces_for_task(tid)[0]['path'])
+        self.assertTrue(wt_path.exists())
+
+        now = store._now()
+        # Пока срок TASK_WORKTREE_RETAIN_SECONDS не истёк, worktree сохраняется.
+        self.scheduler.tick(now=now + store.TASK_WORKTREE_RETAIN_SECONDS - 10)
+        self.assertEqual(len(store.worktrees_for_team(self.team)), 1)
+        self.assertTrue(wt_path.exists())
+
+        # После истечения срока worktree автоматически удаляется через prune_task.
+        self.scheduler.tick(now=now + store.TASK_WORKTREE_RETAIN_SECONDS + 10)
+        self.assertEqual(store.worktrees_for_team(self.team), [])
+        self.assertFalse(wt_path.exists())
+        self.assertTrue(any(e['kind'] == 'pruned' and e['task_id'] == tid for e in store.events(self.team)))

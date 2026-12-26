@@ -516,6 +516,60 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual((target / "one").read_text(), "one")
         self.assertEqual((target / "two").read_text(), "two")
 
+    def test_sync_integration_branch_before_worktree(self):
+        project = pathlib.Path(make_repo(self.projects, "syncint"))
+        team = self.api.create_team("syncint", "syncint")
+        first = self.api.create_task(team["id"], "First")["id"]
+        task, root, _ = self.api.assign_task(first, "codex")
+        self.api.accept_task(first, task["attempt"])
+        wt1 = pathlib.Path(root, "syncint/syncint")
+        (wt1 / "INTEGRATED.md").write_text("from-task-1")
+        git(wt1, "add", "INTEGRATED.md")
+        git(wt1, "commit", "-m", "task 1")
+        self.api.complete_task(first)
+        with mock.patch.object(self.api, "_ensure_worker"):
+            self.api.enqueue(first)
+        self.api._run_integration(first)
+        self.assertEqual(self.api.get_task(first)["status"], "integrated")
+
+        # Свежий фикс напрямую в основной ветке репозитория.
+        (project / "HOTFIX.md").write_text("hotfix-v1")
+        git(project, "add", "HOTFIX.md")
+        git(project, "commit", "-m", "hotfix v1")
+
+        second = self.api.create_task(team["id"], "Second")["id"]
+        _, root2, _ = self.api.assign_task(second, "codex-2")
+        wt2 = pathlib.Path(root2, "syncint/syncint")
+        self.assertEqual((wt2 / "INTEGRATED.md").read_text(), "from-task-1")
+        self.assertEqual((wt2 / "HOTFIX.md").read_text(), "hotfix-v1")
+
+        # Локальные незакоммиченные правки в integration-worktree не перезаписываются.
+        self.api.cancel_task(second)
+        it_dir = pathlib.Path(self.work, "syncint", self.api.INTEGRATION_DIR, "syncint")
+        (it_dir / "LOCAL_DRAFT.md").write_text("keep-me")
+        (project / "HOTFIX2.md").write_text("hotfix-v2")
+        git(project, "add", "HOTFIX2.md")
+        git(project, "commit", "-m", "hotfix v2")
+        third = self.api.create_task(team["id"], "Third")["id"]
+        _, root3, _ = self.api.assign_task(third, "codex-3")
+        wt3 = pathlib.Path(root3, "syncint/syncint")
+        self.assertEqual((it_dir / "LOCAL_DRAFT.md").read_text(), "keep-me")
+        self.assertFalse((wt3 / "HOTFIX2.md").exists())
+
+    def test_create_task_rejects_dependency_cycles(self):
+        team = self.api.create_team("cycles", "app")
+        a = self.api.create_task(team["id"], "A")["id"]
+        b = self.api.create_task(team["id"], "B", depends_on=[a])["id"]
+        # Прямой самоцикл: новая задача получает id, который уже в depends_on.
+        with mock.patch.object(self.api, "_new_id", return_value=a):
+            with self.assertRaisesRegex(ValueError, "Циклическая зависимость"):
+                self.api.create_task(team["id"], "Self", depends_on=[a])
+        # Транзитивный цикл в графе зависимостей: A -> B -> A.
+        with self.api._transaction() as conn:
+            conn.execute("INSERT INTO task_dependencies(task_id, depends_on) VALUES(?, ?)", (a, b))
+        with self.assertRaisesRegex(ValueError, "Циклическая зависимость"):
+            self.api.create_task(team["id"], "C", depends_on=[b])
+
 
 if __name__ == "__main__":
     unittest.main()
