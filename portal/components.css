@@ -86,8 +86,15 @@ footer{padding:14px 0 40px;color:var(--muted);font-size:.8rem;text-align:center}
 .agentport-select__button:disabled{opacity:.55;cursor:not-allowed}
 .agentport-select__label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agentport-select__arrow{flex:0 0 auto;color:var(--muted);font-size:.7rem;line-height:1}
-.agentport-select__menu{position:fixed;z-index:200;min-width:180px;max-height:min(320px,60vh);overflow:auto;padding:4px;background:var(--panel);border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);display:flex;flex-direction:column;gap:2px}
+.agentport-select__menu{position:fixed;z-index:200;min-width:180px;max-height:min(320px,60vh);overflow:hidden;padding:4px;background:var(--panel);border:3px solid var(--line);border-radius:4px;box-shadow:5px 5px 0 rgba(0,0,0,.3);display:flex;flex-direction:column;gap:4px}
 .agentport-select__menu[hidden]{display:none}
+.agentport-select__search{flex:none;position:relative;display:flex;align-items:center}
+.agentport-select__input{width:100%;min-width:0;padding:6px 26px 6px 8px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:3px;font:.82rem var(--font-body);outline:none}
+.agentport-select__input:focus{border-color:var(--accent)}
+.agentport-select__clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:20px;height:20px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--muted);font:700 .9rem/1 var(--font-body);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.agentport-select__clear:hover{color:var(--ink);background:var(--panel-hover)}
+.agentport-select__clear[hidden]{display:none}
+.agentport-select__list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px}
 .agentport-select__option{flex:none;width:100%;padding:7px 9px;border:0;border-radius:3px;background:transparent;color:var(--ink);font: .85rem var(--font-body);text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .agentport-select__option:hover,.agentport-select__option.is-active{background:var(--panel-hover)}
 .agentport-select__option[aria-selected="true"]{color:var(--accent);font-weight:600}
