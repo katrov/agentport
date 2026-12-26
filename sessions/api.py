@@ -23,6 +23,8 @@ POST /api/agent/ui              -> open/focus/page/project для workspace
 
 Слушает только внутреннюю сеть compose, доступ идёт через Caddy + Authelia.
 """
+import hashlib
+import hmac
 import json
 import os
 import queue
@@ -33,6 +35,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
@@ -1162,6 +1165,46 @@ class TeamRuntime:
             payload = {"title": "AgentPort", "body": texts[event["kind"]], "url": url, "tag": team}
             emit("notify", payload)
             threading.Thread(target=push_custom, args=(payload,), daemon=True).start()
+        if event["kind"] in WEBHOOK_EVENTS:
+            threading.Thread(target=_send_webhook, args=(dict(event),), daemon=True).start()
+
+
+WEBHOOK_EVENTS = ("attention", "ask", "failed", "completed")
+
+
+def _send_webhook(event):
+    """Отправляет HTTP POST JSON на webhook_url команды при ключевых событиях."""
+    try:
+        team = orchestrator.get_team(event["team_id"])
+    except Exception:  # noqa: BLE001
+        return
+    url = ((team or {}).get("webhook_url") or "").strip()
+    if not url or not url.startswith(("http://", "https://")):
+        return
+    body = json.dumps({
+        "event": event["kind"],
+        "id": event.get("id"),
+        "team_id": event["team_id"],
+        "team_slug": (team or {}).get("slug", ""),
+        "task_id": event.get("task_id", ""),
+        "message": event.get("message", ""),
+        "created_at": event.get("created_at"),
+    }, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "agentport-webhook/1.0",
+        "X-AgentPort-Event": str(event["kind"]),
+    }
+    secret = ((team or {}).get("webhook_secret") or "").strip()
+    if secret:
+        sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+        headers["X-AgentPort-Signature"] = "sha256=" + sig
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            resp.read(1024)
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(f"webhook error ({event['team_id']}): {exc}\n")
 
 
 def _stop_team_sessions(team_id):
@@ -1280,6 +1323,10 @@ class Handler(BaseHTTPRequestHandler):
                 if tool not in available_tools():
                     self._send({"error": "tool unavailable"}, 400)
                     return
+                refresh = (q.get("refresh") or [""])[0].strip().lower() in ("1", "true", "yes")
+                if refresh:
+                    with tool_models._lock:
+                        tool_models._cache.pop(tool.lower(), None)
                 self._send(tool_models.models_for(tool))
                 return
             if path == "/api/teams":
@@ -1442,6 +1489,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("max_parallel"), body.get("auto_integrate"), body.get("budget_seconds"),
                     body.get("require_review"), body.get("max_attempts"),
                     body.get("run_budget_seconds"), body.get("reviewer_role"),
+                    body.get("webhook_url"), body.get("webhook_secret"),
                 )
                 self._send({"team": team})
                 return
@@ -1466,6 +1514,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = {"event": orchestrator.message(team_id, body.get("message"))}
                 elif action == "delete":
                     result = orchestrator.delete_team(team_id, stop_sessions=_stop_team_sessions)
+                elif action == "reset-failed":
+                    result = orchestrator.reset_failed_tasks(team_id)
                 else:
                     self.send_error(404)
                     return

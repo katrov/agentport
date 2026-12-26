@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS teams (
   require_review INTEGER DEFAULT 0,
   reviewer_role TEXT DEFAULT '',
   max_attempts INTEGER DEFAULT 2,
+  webhook_url TEXT DEFAULT '',
+  webhook_secret TEXT DEFAULT '',
   created_at INTEGER, updated_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS team_members (
@@ -319,6 +321,10 @@ def _migrate(conn):
         conn.execute("ALTER TABLE teams ADD COLUMN max_attempts INTEGER DEFAULT 2")
     if "lead_model" not in cols:
         conn.execute("ALTER TABLE teams ADD COLUMN lead_model TEXT DEFAULT ''")
+    if "webhook_url" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN webhook_url TEXT DEFAULT ''")
+    if "webhook_secret" not in cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN webhook_secret TEXT DEFAULT ''")
     wt_cols = {row[1] for row in conn.execute("PRAGMA table_info(worktrees)")}
     if "finished_at" not in wt_cols:
         conn.execute("ALTER TABLE worktrees ADD COLUMN finished_at INTEGER DEFAULT 0")
@@ -518,7 +524,7 @@ def set_lead(team_id, session, tool="", model=""):
     return get_team(team_id)
 
 
-def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None, max_attempts=None, run_budget_seconds=None, reviewer_role=None):
+def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None, auto_integrate=None, budget_seconds=None, require_review=None, max_attempts=None, run_budget_seconds=None, reviewer_role=None, webhook_url=None, webhook_secret=None):
     team = get_team(team_id)
     if not team:
         raise KeyError("team not found")
@@ -579,6 +585,16 @@ def update_team(team_id, slug=None, projects=None, goal=None, max_parallel=None,
         reviewer_role = _text(reviewer_role, "reviewer_role", 80, False)
         sets.append("reviewer_role=?")
         args.append(reviewer_role)
+    if webhook_url is not None:
+        webhook_url = _text(webhook_url, "webhook_url", 2000, False)
+        if webhook_url and not webhook_url.startswith(("http://", "https://")):
+            raise ValueError("webhook_url must start with http:// or https://")
+        sets.append("webhook_url=?")
+        args.append(webhook_url)
+    if webhook_secret is not None:
+        webhook_secret = _text(webhook_secret, "webhook_secret", 500, False)
+        sets.append("webhook_secret=?")
+        args.append(webhook_secret)
     if not sets:
         return team
     sets.append("updated_at=?")
@@ -1310,6 +1326,18 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
         return get_task(task_id)
     finally:
         conn.close()
+
+
+def reset_failed_tasks(team_id):
+    team = get_team(team_id)
+    if not team:
+        raise KeyError("team not found")
+    failed = list_tasks(team_id=team_id, status="failed")
+    reset_ids = []
+    for task in failed:
+        reopen_task(task["id"], reason="Сброс упавшей задачи")
+        reset_ids.append(task["id"])
+    return {"team_id": team_id, "reset": len(reset_ids), "tasks": reset_ids}
 
 
 def _reset_dependents(conn, task_id, team_id, now):
