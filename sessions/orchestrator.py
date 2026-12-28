@@ -223,7 +223,7 @@ def db():
             if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
                 conn.executescript(SCHEMA)
                 conn.executescript(_INDEXES)
-                conn.execute("PRAGMA user_version=4")
+                conn.execute("PRAGMA user_version=5")
                 return conn
     if version < 2:
         with _SCHEMA_LOCK:
@@ -245,6 +245,13 @@ def db():
                 conn.executescript(SCHEMA)
                 conn.executescript(_INDEXES)
                 conn.execute("PRAGMA user_version=4")
+    if version < 5:
+        with _SCHEMA_LOCK:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 5:
+                _migrate(conn)
+                conn.executescript(SCHEMA)
+                conn.executescript(_INDEXES)
+                conn.execute("PRAGMA user_version=5")
     return conn
 
 
