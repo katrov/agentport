@@ -1078,6 +1078,27 @@ def publish_task(task_id):
     return _transition(task_id, "queued", summary="Задача готова к выполнению")
 
 
+def draft_task(task_id):
+    """Возвращает ещё не назначенную задачу из очереди в черновик."""
+    with _exclusive_launch(task_id):
+        with _transaction() as conn:
+            task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+            if not task:
+                raise KeyError("task not found")
+            if task["status"] != "queued":
+                raise ValueError("В черновик можно вернуть только задачу в очереди")
+            if task["owner_session"] or task["attempt"]:
+                raise ValueError("Задачу уже брали в работу")
+            if _one(conn, "SELECT 1 FROM worktrees WHERE task_id=?", (task_id,)):
+                raise ValueError("У задачи уже есть worktree")
+            conn.execute(
+                "UPDATE tasks SET status='draft', run_id='', updated_at=? WHERE id=?",
+                (_now(), task_id),
+            )
+            _event(conn, task["team_id"], "draft", "Задача возвращена в черновик", task_id)
+    return get_task(task_id)
+
+
 def _workspace_dir(task):
     return os.path.join(WORK_ROOT, task["project"], task["team_id"], task["id"])
 

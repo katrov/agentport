@@ -540,6 +540,7 @@
     if (action === "detail") return openTaskDetail(task);
     if (action === "edit") return openTaskEditor(task);
     if (action === "publish") return change(taskPath(task, "publish"), {});
+    if (action === "draft") return change(taskPath(task, "draft"), {});
     if (action === "assign") return assign(task);
     if (action === "open") return openSession(task.tool, task.owner_session);
     if (action === "review-approve" || action === "review-reject") {
@@ -624,6 +625,7 @@
   function taskActions(t) {
     const actions = [];
     if (t.status === "draft") actions.push(button("edit", "Редактировать"), button("publish", "Готово к выполнению"));
+    if (t.status === "queued") actions.push(button("draft", "В черновик"));
     if (canAssign(t)) actions.push(button("assign", "Назначить"));
     if (t.tool && t.owner_session && !["cancelled", "failed"].includes(t.status)) actions.push(button("open", "Открыть сессию"));
     if (t.status === "working") actions.push(button("progress", "Ход работы"), button("ask", "Спросить лида"), button("done", "Готово"), button("failed", "Ошибка", true));

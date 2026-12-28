@@ -123,6 +123,18 @@ class OrchestratorTest(unittest.TestCase):
         run = self.api.control_run(team["id"], "run")
         self.assertEqual(self.api.get_task(draft["id"])["run_id"], run["id"])
 
+    def test_queued_task_can_be_returned_to_draft(self):
+        team = self.api.create_team("back-to-draft", "app")
+        task = self.api.create_task(team["id"], "Queued")
+        self.assertEqual(task["status"], "queued")
+        draft = self.api.draft_task(task["id"])
+        self.assertEqual(draft["status"], "draft")
+        self.assertEqual(draft["run_id"], "")
+        with self.assertRaisesRegex(ValueError, "только задачу в очереди"):
+            self.api.draft_task(task["id"])
+        self.api.publish_task(task["id"])
+        self.assertEqual(self.api.get_task(task["id"])["status"], "queued")
+
     def test_worktrees_are_isolated(self):
         team = self.api.create_team("parallel", "app")
         a = self.api.create_task(team["id"], "Task A", write_scopes=["app:a/**"])

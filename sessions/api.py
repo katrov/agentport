@@ -1584,6 +1584,8 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 elif action == "publish":
                     task = orchestrator.publish_task(task_id)
+                elif action == "draft":
+                    task = orchestrator.draft_task(task_id)
                 elif action == "complete":
                     task = orchestrator.complete_task(
                         task_id, body.get("status", "done"), body.get("summary", ""), body.get("attempt"),

@@ -257,6 +257,8 @@ class AgentCliTest(unittest.TestCase):
         self.assertEqual(json.loads(body), {"title": "Refined", "priority": 1})
         self.run_cli("task", "publish", "tk-1")
         self.request("POST", "/api/tasks/tk-1/publish")
+        self.run_cli("task", "draft", "tk-1")
+        self.request("POST", "/api/tasks/tk-1/draft")
 
     def test_team_webhook_settings_cli(self):
         self.run_cli("team", "settings", "t",
