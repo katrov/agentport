@@ -10,6 +10,7 @@
     opencode: "OpenCode", omp: "oh-my-pi", hermes: "Hermes", dsh: "DeepSeek Harness"
   };
   const statusLabels = {
+    draft: "Черновик",
     queued: "В очереди", claimed: "Назначена", working: "В работе", done: "Готово", failed: "Ошибка",
     conflict: "Конфликт", cancelled: "Отменена", integrating: "Интеграция", integrated: "Влито",
     blocked: "Ждёт зависимостей", idle: "Свободен", busy: "Занят", disabled: "Отключён",
@@ -447,20 +448,50 @@
     }
   };
 
-  $("task-toggle").onclick = () => {
-    showEditor("task-form", "Новая задача", () => {
-      const body = {
-        team_id:board.team.id, title:value("f-title"), brief:value("f-brief"), role:value("f-role"),
-        priority:Number(value("f-priority")), depends_on:Array.from($("f-deps").querySelectorAll(":checked"), el => el.value)
-      };
-      if (!body.title) return editorError("Введите заголовок задачи.");
-      if (value("f-repos")) body.repos = csv("f-repos");
-      if (value("f-scopes")) body.write_scopes = csv("f-scopes");
-      change("/api/tasks", body);
-    });
-    $("f-priority").value = "2";
-    $("f-deps").innerHTML = board.tasks.map(t => `<label class="check"><input type="checkbox" value="${esc(t.id)}">${esc(t.title)} · ${esc(t.id)}</label>`).join("") || "Пока нет других задач";
-  };
+  function taskFormBody() {
+    const body = {
+      title:value("f-title"), brief:value("f-brief"), role:value("f-role"),
+      priority:Number(value("f-priority")),
+      depends_on:Array.from($("f-deps").querySelectorAll(":checked"), el => el.value)
+    };
+    if (!body.title) { editorError("Введите заголовок задачи."); return null; }
+    if (value("f-repos")) body.repos = csv("f-repos");
+    if (value("f-scopes")) body.write_scopes = csv("f-scopes");
+    return body;
+  }
+  function openTaskEditor(task) {
+    const editing = !!task;
+    const submit = draft => {
+      const body = taskFormBody();
+      if (!body) return;
+      if (editing) {
+        if (!value("f-repos")) body.repos = [];
+        if (!value("f-scopes")) body.write_scopes = [];
+        change(taskPath(task, "update"), body, null, task);
+      } else {
+        body.team_id = board.team.id;
+        if (!value("f-repos")) delete body.repos;
+        if (!value("f-scopes")) delete body.write_scopes;
+        if (draft) body.draft = true;
+        change("/api/tasks", body);
+      }
+    };
+    showEditor("task-form", editing ? "Редактировать задачу" : "Новая задача", () => submit(false));
+    $("f-submit").textContent = editing ? "Сохранить" : "Создать задачу";
+    $("f-draft").hidden = editing;
+    $("f-draft").onclick = event => { event.preventDefault(); if (!saving) submit(true); };
+    $("f-title").value = task?.title || "";
+    $("f-brief").value = task?.brief || "";
+    $("f-role").value = task?.role || "";
+    $("f-priority").value = String(task?.priority ?? 2);
+    $("f-repos").value = task ? JSON.parse(task.repos || "[]").join(", ") : "";
+    $("f-scopes").value = task ? JSON.parse(task.write_scopes || "[]").join(", ") : "";
+    const deps = new Set(task?.depends_on || []);
+    $("f-deps").innerHTML = board.tasks
+      .filter(t => !editing || t.id !== task.id)
+      .map(t => `<label class="check"><input type="checkbox" value="${esc(t.id)}"${deps.has(t.id) ? " checked" : ""}>${esc(t.title)} · ${esc(t.id)}</label>`).join("") || "Пока нет других задач";
+  }
+  $("task-toggle").onclick = () => openTaskEditor(null);
   const canAssign = task => task.status === "queued" && !task.blocked_by.length;
   function assign(task) {
     showEditor("assign-modal", "Назначить задачу", () => {
@@ -507,6 +538,8 @@
     const task = tasks.get(target.closest("[data-task]").dataset.task);
     const action = target.dataset.action;
     if (action === "detail") return openTaskDetail(task);
+    if (action === "edit") return openTaskEditor(task);
+    if (action === "publish") return change(taskPath(task, "publish"), {});
     if (action === "assign") return assign(task);
     if (action === "open") return openSession(task.tool, task.owner_session);
     if (action === "review-approve" || action === "review-reject") {
@@ -558,8 +591,8 @@
     if (state === "attention") info.push("Проверьте задачи и последние события, затем продолжите запуск.");
     if (!run) info.push(hasLead ? "При запуске команды лид стартует автоматически." : "Для запуска без лида сначала создайте задачу.");
     $("run-info").textContent = info.join(" · ");
-    const counts = {"Всего":tasks.size, "В очереди":0, "Ждут":0, "В работе":0, "Готово":0, "Ошибки":0};
-    const category = {queued:"В очереди", blocked:"Ждут", claimed:"В работе", working:"В работе", integrating:"В работе", done:"Готово", integrated:"Готово", failed:"Ошибки", conflict:"Ошибки"};
+    const counts = {"Всего":tasks.size, "Черновики":0, "В очереди":0, "Ждут":0, "В работе":0, "Готово":0, "Ошибки":0};
+    const category = {draft:"Черновики", queued:"В очереди", blocked:"Ждут", claimed:"В работе", working:"В работе", integrating:"В работе", done:"Готово", integrated:"Готово", failed:"Ошибки", conflict:"Ошибки"};
     for (const task of tasks.values()) {
       const label = category[taskState(task)];
       if (label) counts[label]++;
@@ -590,6 +623,7 @@
   }
   function taskActions(t) {
     const actions = [];
+    if (t.status === "draft") actions.push(button("edit", "Редактировать"), button("publish", "Готово к выполнению"));
     if (canAssign(t)) actions.push(button("assign", "Назначить"));
     if (t.tool && t.owner_session && !["cancelled", "failed"].includes(t.status)) actions.push(button("open", "Открыть сессию"));
     if (t.status === "working") actions.push(button("progress", "Ход работы"), button("ask", "Спросить лида"), button("done", "Готово"), button("failed", "Ошибка", true));

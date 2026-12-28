@@ -248,6 +248,16 @@ class AgentCliTest(unittest.TestCase):
         body, _ = self.request("POST", "/api/teams/tm-1/reset-failed")
         self.assertEqual(json.loads(body), {})
 
+    def test_task_create_draft_update_and_publish_cli(self):
+        self.run_cli("task", "create", "--team", "tm-1", "--title", "Draft", "--draft")
+        body, _ = self.request("POST", "/api/tasks")
+        self.assertTrue(json.loads(body)["draft"])
+        self.run_cli("task", "update", "tk-1", "--title", "Refined", "--priority", "1")
+        body, _ = self.request("POST", "/api/tasks/tk-1/update")
+        self.assertEqual(json.loads(body), {"title": "Refined", "priority": 1})
+        self.run_cli("task", "publish", "tk-1")
+        self.request("POST", "/api/tasks/tk-1/publish")
+
     def test_team_webhook_settings_cli(self):
         self.run_cli("team", "settings", "t",
                      "--webhook-url", "https://example.com/hook",

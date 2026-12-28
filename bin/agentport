@@ -44,9 +44,9 @@ agentport — рабочее место агента и управление с�
       [--test-command <cmd>] [--require-tests true|false] [--human-review true|false]
   agentport team run|pause|resume <team>    запуск, пауза, продолжение работы
   agentport team message <team> --message <text>  написать лиду
-  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts|reset-failed   задачи
+  agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts|reset-failed|update|publish   задачи
   agentport task create --team <team> --title <title> [--brief <text>] [--repos <csv>]
-      [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3] [--base-branch <branch>]
+      [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3] [--base-branch <branch>] [--draft]
   agentport task progress|ask <task> --message <text>  отчёт или вопрос лиду
   Пример: agentport task create --team t1 --title «Проверка» --depends-on a,b --role qa --priority 0
   agentport workspace <task>                worktree задачи
@@ -381,7 +381,7 @@ cmd_task() {
       teams_get "/api/tasks/$id" | "$JQ" '.'
       ;;
     create)
-      local team="" title="" brief="" repos="" scopes="" depends="" role="" priority=2 base_branch=""
+      local team="" title="" brief="" repos="" scopes="" depends="" role="" priority=2 base_branch="" draft=false
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --team) team="${2:?}"; shift 2 ;;
@@ -399,6 +399,7 @@ cmd_task() {
           --priority)
             [[ ${2:-} =~ ^[0-3]$ ]] || cli_error 'task create: --priority 0..3'
             priority="$2"; shift 2 ;;
+          --draft) draft=true; shift ;;
           *) echo "task create: неизвестный аргумент $1" >&2; exit 2 ;;
         esac
       done
@@ -408,13 +409,57 @@ cmd_task() {
       json="$("$JQ" -nc --arg team "$team" --arg title "$title" \
         --arg brief "$brief" --arg repos "$repos" --arg scopes "$scopes" \
         --arg depends "$depends" --arg role "$role" --argjson priority "$priority" \
-        --arg base_branch "$base_branch" '
+        --arg base_branch "$base_branch" --argjson draft "$draft" '
           {team_id:$team, title:$title, brief:$brief, role:$role, priority:$priority,
            depends_on:($depends | split(",") | map(gsub("^\\s+|\\s+$"; "")))}
           + (if $repos != "" then {repos: ($repos | split(","))} else {} end)
           + (if $scopes != "" then {write_scopes: ($scopes | split(","))} else {} end)
-          + (if $base_branch != "" then {base_branch:$base_branch} else {} end)')"
+          + (if $base_branch != "" then {base_branch:$base_branch} else {} end)
+          + (if $draft then {draft:true} else {} end)')"
       teams_post "/api/tasks" "$json" | "$JQ" '.task'
+      ;;
+    publish)
+      [[ $# == 1 && -n $1 ]] || cli_error "agentport task publish <id>"
+      teams_post "/api/tasks/$1/publish" '{}' | "$JQ" '.task'
+      ;;
+    update)
+      local id="${1:?agentport task update <id>}"
+      shift || true
+      local patch='{}'
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --title) patch="$("$JQ" -c --arg v "${2:?}" '. + {title:$v}' <<<"$patch")"; shift 2 ;;
+          --brief) patch="$("$JQ" -c --arg v "${2?}" '. + {brief:$v}' <<<"$patch")"; shift 2 ;;
+          --role) patch="$("$JQ" -c --arg v "${2?}" '. + {role:$v}' <<<"$patch")"; shift 2 ;;
+          --base-branch) patch="$("$JQ" -c --arg v "${2?}" '. + {base_branch:$v}' <<<"$patch")"; shift 2 ;;
+          --priority)
+            [[ ${2:-} =~ ^[0-3]$ ]] || cli_error 'task update: --priority 0..3'
+            patch="$("$JQ" -c --argjson v "$2" '. + {priority:$v}' <<<"$patch")"; shift 2 ;;
+          --repos)
+            if [ -z "${2:-}" ]; then
+              patch="$("$JQ" -c '. + {repos:[]}' <<<"$patch")"
+            else
+              patch="$("$JQ" -c --arg v "$2" '. + {repos: ($v|split(","))}' <<<"$patch")"
+            fi
+            shift 2 ;;
+          --scopes)
+            if [ -z "${2:-}" ]; then
+              patch="$("$JQ" -c '. + {write_scopes:[]}' <<<"$patch")"
+            else
+              patch="$("$JQ" -c --arg v "$2" '. + {write_scopes: ($v|split(","))}' <<<"$patch")"
+            fi
+            shift 2 ;;
+          --depends-on)
+            local depends="${2:-}"
+            [[ $depends =~ ^[[:space:]]*[^,[:space:]]+[[:space:]]*(,[[:space:]]*[^,[:space:]]+[[:space:]]*)*$ ]] ||
+              cli_error 'task update: --depends-on требует ID через запятую'
+            patch="$("$JQ" -c --arg v "$depends" '. + {depends_on: ($v|split(",")|map(gsub("^\\s+|\\s+$";"")))}' <<<"$patch")"
+            shift 2 ;;
+          *) cli_error "task update: неизвестный аргумент $1" ;;
+        esac
+      done
+      [[ "$patch" != "{}" ]] || cli_error 'task update: нужен хотя бы один параметр'
+      teams_post "/api/tasks/$id/update" "$patch" | "$JQ" '.task'
       ;;
     assign)
       local id="${1:?agentport task assign <id>}"

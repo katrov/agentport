@@ -40,6 +40,7 @@ REPO_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SESSION_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 TASK_TRANSITIONS = {
+    "draft": {"queued", "cancelled"},
     "queued": {"claimed", "cancelled"},
     "claimed": {"working", "failed", "cancelled"},
     "working": {"done", "failed", "cancelled"},
@@ -937,24 +938,7 @@ def _validate_dependency_cycles(conn, task_id, dependencies):
         dfs(dep)
 
 
-def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2, base_branch=""):
-    role = _text(role, "role", 80, False)
-    if type(priority) is not int or not 0 <= priority <= 3:
-        raise ValueError("priority: 0..3")
-    if depends_on is not None and (not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on)):
-        raise ValueError("depends_on must be a list of task IDs")
-    if not isinstance(base_branch, str):
-        raise ValueError("bad base_branch")
-    base_branch = base_branch.strip()
-    if len(base_branch) > 128:
-        raise ValueError("base_branch too long")
-    dependencies = list(dict.fromkeys(depends_on or ()))
-    team = get_team(team_id)
-    if not team:
-        raise KeyError("team not found")
-    title = _text(title, "title", 200)
-    if not isinstance(brief, str) or (repos is not None and not isinstance(repos, list)):
-        raise ValueError("invalid task description or repositories")
+def _resolve_task_repos(team, repos, write_scopes):
     projects = team["projects"]
     all_repos = []
     for project in projects:
@@ -982,6 +966,31 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
         if key not in selected or (sep and not glob.strip()):
             raise ValueError(f"invalid write scope: {raw}")
         scopes.append(f"{key}:{glob.strip() if sep else '*'}")
+    return selected, scopes
+
+
+def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2, base_branch="", draft=False):
+    role = _text(role, "role", 80, False)
+    if type(priority) is not int or not 0 <= priority <= 3:
+        raise ValueError("priority: 0..3")
+    if depends_on is not None and (not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on)):
+        raise ValueError("depends_on must be a list of task IDs")
+    if not isinstance(base_branch, str):
+        raise ValueError("bad base_branch")
+    base_branch = base_branch.strip()
+    if len(base_branch) > 128:
+        raise ValueError("base_branch too long")
+    dependencies = list(dict.fromkeys(depends_on or ()))
+    team = get_team(team_id)
+    if not team:
+        raise KeyError("team not found")
+    title = _text(title, "title", 200)
+    if not isinstance(brief, str) or (repos is not None and not isinstance(repos, list)):
+        raise ValueError("invalid task description or repositories")
+    if not isinstance(draft, bool):
+        raise ValueError("draft must be boolean")
+    selected, scopes = _resolve_task_repos(team, repos, write_scopes)
+    projects = team["projects"]
     now = _now()
     task_id = _new_id("tk-")
     with _transaction() as conn:
@@ -991,14 +1000,82 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
                 raise ValueError(f"unknown dependency: {dep}")
         _validate_dependency_cycles(conn, task_id, dependencies)
         run = _run(conn, team_id)
-        rid = run["id"] if run and run["finished_at"] is None else ""
+        rid = "" if draft else (run["id"] if run and run["finished_at"] is None else "")
         conn.execute(
-            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,base_branch,run_id,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (task_id, team_id, projects[0], title, brief, json.dumps(selected), json.dumps(scopes), role, priority, base_branch, rid, now, now),
+            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,base_branch,status,run_id,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (task_id, team_id, projects[0], title, brief, json.dumps(selected), json.dumps(scopes), role, priority, base_branch,
+             "draft" if draft else "queued", rid, now, now),
         )
         conn.executemany("INSERT INTO task_dependencies(task_id,depends_on) VALUES(?,?)", ((task_id, dep) for dep in dependencies))
     return get_task(task_id)
+
+
+def update_task(task_id, title=None, brief=None, repos=None, write_scopes=None,
+                depends_on=None, role=None, priority=None, base_branch=None):
+    """Редактирует черновик задачи до публикации в очередь."""
+    if depends_on is not None and (
+        not isinstance(depends_on, list) or not all(isinstance(d, str) for d in depends_on)
+    ):
+        raise ValueError("depends_on must be a list of task IDs")
+    current = get_task(task_id)
+    if not current:
+        raise KeyError("task not found")
+    if current["status"] != "draft":
+        raise ValueError("Редактировать можно только черновик")
+    team = get_team(current["team_id"])
+    if not team:
+        raise KeyError("team not found")
+    new_title = current["title"] if title is None else _text(title, "title", 200)
+    new_brief = current["brief"] if brief is None else brief
+    if not isinstance(new_brief, str):
+        raise ValueError("invalid task description")
+    new_role = current["role"] if role is None else _text(role, "role", 80, False)
+    new_priority = current["priority"] if priority is None else priority
+    if type(new_priority) is not int or not 0 <= new_priority <= 3:
+        raise ValueError("priority: 0..3")
+    new_base = current["base_branch"] if base_branch is None else base_branch
+    if not isinstance(new_base, str) or len(new_base.strip()) > 128:
+        raise ValueError("bad base_branch")
+    repo_arg = json.loads(current["repos"] or "[]") if repos is None else repos
+    scope_arg = json.loads(current["write_scopes"] or "[]") if write_scopes is None else write_scopes
+    selected, scopes = _resolve_task_repos(team, repo_arg, scope_arg)
+    with _transaction() as conn:
+        fresh = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        if not fresh:
+            raise KeyError("task not found")
+        if fresh["status"] != "draft":
+            raise ValueError("Редактировать можно только черновик")
+        deps = None
+        if depends_on is not None:
+            deps = list(dict.fromkeys(depends_on))
+            for dep in deps:
+                if not _one(conn, "SELECT id FROM tasks WHERE team_id=? AND id=?", (fresh["team_id"], dep)):
+                    raise ValueError(f"unknown dependency: {dep}")
+        if deps is not None:
+            conn.execute("DELETE FROM task_dependencies WHERE task_id=?", (task_id,))
+            _validate_dependency_cycles(conn, task_id, deps)
+            conn.executemany(
+                "INSERT INTO task_dependencies(task_id,depends_on) VALUES(?,?)",
+                ((task_id, dep) for dep in deps),
+            )
+        conn.execute(
+            "UPDATE tasks SET title=?,brief=?,repos=?,write_scopes=?,role=?,priority=?,base_branch=?,updated_at=? "
+            "WHERE id=?",
+            (new_title, new_brief, json.dumps(selected), json.dumps(scopes), new_role,
+             new_priority, new_base.strip(), _now(), task_id),
+        )
+        _event(conn, fresh["team_id"], "updated", "Задача обновлена", task_id)
+    return get_task(task_id)
+
+
+def publish_task(task_id):
+    task = get_task(task_id)
+    if not task:
+        raise KeyError("task not found")
+    if task["status"] != "draft":
+        raise ValueError("Задача не является черновиком")
+    return _transition(task_id, "queued", summary="Задача готова к выполнению")
 
 
 def _workspace_dir(task):
@@ -1436,7 +1513,8 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
         _record_attempt(conn, current, status, summary, started_at, now, stop_reason)
         if status == "queued":
             if summary:
-                _event(conn, current["team_id"], "reopen", summary[:1200], task_id)
+                kind = "queued" if current["status"] == "draft" else "reopen"
+                _event(conn, current["team_id"], kind, summary[:1200], task_id)
             _reset_dependents(conn, task_id, current["team_id"], now)
         conn.commit()
         return get_task(task_id)

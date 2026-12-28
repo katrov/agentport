@@ -100,6 +100,29 @@ class OrchestratorTest(unittest.TestCase):
         self.assertIn("env.json", context)
         self.assertIn(task["id"], context)
 
+    def test_draft_can_be_edited_and_published(self):
+        team = self.api.create_team("drafts", "app")
+        draft = self.api.create_task(team["id"], "Draft", brief="first", draft=True)
+        self.assertEqual(draft["status"], "draft")
+        with self.assertRaisesRegex(ValueError, "Добавьте задачу"):
+            self.api.control_run(team["id"], "run")
+        updated = self.api.update_task(
+            draft["id"], title="Refined", brief="more", role="Dev", priority=1,
+            repos=["app/app"], write_scopes=["app:src/**"], depends_on=[],
+        )
+        self.assertEqual(updated["title"], "Refined")
+        self.assertEqual(updated["brief"], "more")
+        self.assertEqual(updated["role"], "Dev")
+        self.assertEqual(updated["priority"], 1)
+        self.assertEqual(json.loads(updated["repos"]), ["app/app"])
+        self.assertEqual(json.loads(updated["write_scopes"]), ["app/app:src/**"])
+        published = self.api.publish_task(draft["id"])
+        self.assertEqual(published["status"], "queued")
+        with self.assertRaisesRegex(ValueError, "только черновик"):
+            self.api.update_task(draft["id"], title="Nope")
+        run = self.api.control_run(team["id"], "run")
+        self.assertEqual(self.api.get_task(draft["id"])["run_id"], run["id"])
+
     def test_worktrees_are_isolated(self):
         team = self.api.create_team("parallel", "app")
         a = self.api.create_task(team["id"], "Task A", write_scopes=["app:a/**"])

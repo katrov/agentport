@@ -1528,7 +1528,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("team_id", ""), body.get("title", ""),
                     body.get("brief", ""), body.get("repos"), body.get("write_scopes"),
                     depends_on=body.get("depends_on"), role=body.get("role", ""), priority=body.get("priority", 2),
-                    base_branch=body.get("base_branch", ""),
+                    base_branch=body.get("base_branch", ""), draft=body.get("draft", False),
                 )
                 self._send({"task": task})
                 return
@@ -1576,6 +1576,14 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if action == "accept":
                     task = orchestrator.accept_task(task_id, body.get("attempt"))
+                elif action == "update":
+                    task = orchestrator.update_task(
+                        task_id, body.get("title"), body.get("brief"), body.get("repos"),
+                        body.get("write_scopes"), body.get("depends_on"), body.get("role"),
+                        body.get("priority"), body.get("base_branch"),
+                    )
+                elif action == "publish":
+                    task = orchestrator.publish_task(task_id)
                 elif action == "complete":
                     task = orchestrator.complete_task(
                         task_id, body.get("status", "done"), body.get("summary", ""), body.get("attempt"),
