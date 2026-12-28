@@ -272,7 +272,8 @@ class Scheduler:
                     and not team.get('human_review')):
                 self._dispatch_reviewer(run, t, team, live)
                 return
-            if t['status'] == 'done' and team['auto_integrate'] and t['repos'] != '[]':
+            if (t['status'] == 'done' and team['auto_integrate']
+                    and t['repos'] != '[]' and not t.get('plan')):
                 if team['require_review'] and t['review_status'] != 'approved':
                     continue
                 store.enqueue(t['id'], t['attempt'], run_id=run['id'])

@@ -178,6 +178,10 @@
         <label>Репозитории через запятую<input id="f-repos" placeholder="project/repo · пусто = все"></label>
         <label>Области записи через запятую<input id="f-scopes" placeholder="project/repo:src/**"></label>
       </div>
+      <div class="row">
+        <label>Родительская задача<select id="f-parent" aria-label="Родительская задача"></select></label>
+        <label class="check"><input type="checkbox" id="f-plan">Это план (разобьётся на подзадачи)</label>
+      </div>
       <fieldset><legend>После выполнения задач</legend><div id="f-deps"></div></fieldset>
       <div class="actions"><button type="button" class="btn" data-close id="f-cancel">Отмена</button><button class="btn" type="button" id="f-draft">Создать черновик</button><button class="btn btn--accent" id="f-submit">Создать задачу</button></div>
     </form>

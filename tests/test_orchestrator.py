@@ -135,6 +135,20 @@ class OrchestratorTest(unittest.TestCase):
         self.api.publish_task(task["id"])
         self.assertEqual(self.api.get_task(task["id"])["status"], "queued")
 
+    def test_plan_task_hierarchy(self):
+        team = self.api.create_team("plan", "app")
+        root = self.api.create_task(team["id"], "Epic", plan=True)
+        self.assertEqual(root["role"], "Планировщик")
+        self.assertEqual(root["plan"], 1)
+        child = self.api.create_task(team["id"], "Sub", parent_id=root["id"], role="Разработка")
+        self.assertEqual(child["parent_id"], root["id"])
+        self.assertEqual(child["role"], "Разработка")
+        self.assertEqual(child["depends_on"], [root["id"]])
+        with self.assertRaisesRegex(ValueError, "планы"):
+            self.api.enqueue(root["id"])
+        with self.assertRaisesRegex(ValueError, "unknown parent"):
+            self.api.create_task(team["id"], "Bad", parent_id="tk-unknown")
+
     def test_worktrees_are_isolated(self):
         team = self.api.create_team("parallel", "app")
         a = self.api.create_task(team["id"], "Task A", write_scopes=["app:a/**"])

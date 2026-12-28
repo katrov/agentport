@@ -118,6 +118,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   repos TEXT DEFAULT '[]',
   write_scopes TEXT DEFAULT '[]',
   status TEXT DEFAULT 'queued',
+  parent_id TEXT DEFAULT '',
+  plan INTEGER DEFAULT 0,
   owner_session TEXT DEFAULT '',
   role TEXT DEFAULT '',
   priority INTEGER DEFAULT 2,
@@ -224,7 +226,7 @@ def db():
             if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
                 conn.executescript(SCHEMA)
                 conn.executescript(_INDEXES)
-                conn.execute("PRAGMA user_version=5")
+                conn.execute("PRAGMA user_version=6")
                 return conn
     if version < 2:
         with _SCHEMA_LOCK:
@@ -253,6 +255,13 @@ def db():
                 conn.executescript(SCHEMA)
                 conn.executescript(_INDEXES)
                 conn.execute("PRAGMA user_version=5")
+    if version < 6:
+        with _SCHEMA_LOCK:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < 6:
+                _migrate(conn)
+                conn.executescript(SCHEMA)
+                conn.executescript(_INDEXES)
+                conn.execute("PRAGMA user_version=6")
     return conn
 
 
@@ -356,6 +365,10 @@ def _migrate(conn):
                        ("run_id", "TEXT DEFAULT ''"), ("retry_at", "INTEGER DEFAULT 0")):
         if name not in task_cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {spec}")
+    if "parent_id" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN parent_id TEXT DEFAULT ''")
+    if "plan" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN plan INTEGER DEFAULT 0")
     if "result_commits" not in task_cols:
         conn.execute("ALTER TABLE tasks ADD COLUMN result_commits TEXT DEFAULT '{}'")
     if "attempt" not in task_cols:
@@ -969,7 +982,7 @@ def _resolve_task_repos(team, repos, write_scopes):
     return selected, scopes
 
 
-def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2, base_branch="", draft=False):
+def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depends_on=None, role="", priority=2, base_branch="", draft=False, parent_id="", plan=False):
     role = _text(role, "role", 80, False)
     if type(priority) is not int or not 0 <= priority <= 3:
         raise ValueError("priority: 0..3")
@@ -989,6 +1002,13 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
         raise ValueError("invalid task description or repositories")
     if not isinstance(draft, bool):
         raise ValueError("draft must be boolean")
+    if not isinstance(plan, bool):
+        raise ValueError("plan must be boolean")
+    if parent_id is not None and not isinstance(parent_id, str):
+        raise ValueError("parent_id must be a task id")
+    parent_id = (parent_id or "").strip()
+    if plan and not role:
+        role = "Планировщик"
     selected, scopes = _resolve_task_repos(team, repos, write_scopes)
     projects = team["projects"]
     now = _now()
@@ -998,14 +1018,18 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
         for dep in dependencies:
             if not _one(conn, "SELECT id FROM tasks WHERE team_id=? AND id=?", (team_id, dep)):
                 raise ValueError(f"unknown dependency: {dep}")
+        if parent_id and not _one(conn, "SELECT id FROM tasks WHERE team_id=? AND id=?", (team_id, parent_id)):
+            raise ValueError(f"unknown parent: {parent_id}")
+        if parent_id:
+            dependencies = list(dict.fromkeys([parent_id, *dependencies]))
         _validate_dependency_cycles(conn, task_id, dependencies)
         run = _run(conn, team_id)
         rid = "" if draft else (run["id"] if run and run["finished_at"] is None else "")
         conn.execute(
-            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,base_branch,status,run_id,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO tasks (id,team_id,project,title,brief,repos,write_scopes,role,priority,base_branch,status,parent_id,plan,run_id,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (task_id, team_id, projects[0], title, brief, json.dumps(selected), json.dumps(scopes), role, priority, base_branch,
-             "draft" if draft else "queued", rid, now, now),
+             "draft" if draft else "queued", parent_id, int(plan), rid, now, now),
         )
         conn.executemany("INSERT INTO task_dependencies(task_id,depends_on) VALUES(?,?)", ((task_id, dep) for dep in dependencies))
     return get_task(task_id)
@@ -1510,7 +1534,8 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
         reviewer_session = current["reviewer_session"]
         if status == "done":
             team = _one(conn, "SELECT require_review FROM teams WHERE id=?", (current["team_id"],))
-            review_status = "pending" if team and team["require_review"] else "approved"
+            review_status = ("approved" if current.get("plan")
+                             else ("pending" if team and team["require_review"] else "approved"))
             review_result, reviewed_at, reviewer = "", 0, ""
             reviewer_id, reviewer_session = "", ""
         elif status == "queued":
@@ -1688,6 +1713,8 @@ def _integration_heads(task):
 
 def enqueue(task_id, attempt=None, *, run_id=""):
     task = get_task(task_id)
+    if task.get("plan"):
+        raise ValueError("Задачи-планы не отправляются в интеграцию")
     _require_transition(task, "integrating", attempt)
     team = get_team(task["team_id"])
     if team and team["require_review"] and not (

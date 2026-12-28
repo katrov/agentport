@@ -965,15 +965,25 @@ def _stop_worker(task):
 
 def _launch_worker(task, workspace, env):
     session = task["owner_session"]
-    prompt = (
-        f"Ты исполнитель. Сначала выполни agentport task accept {task['id']}. "
-        "Если команда отклонена, остановись. Иначе прочитай CONTEXT.md, TASK.md и env.json "
-        "в текущем каталоге, выполни задачу в указанных worktree, проверь и закоммить изменения. "
-        f"Сообщай прогресс: agentport task progress {task['id']} --message 'текст', "
-        f"вопрос лиду: agentport task ask {task['id']} --message 'вопрос'. "
-        f"Запиши итог в RESULT.md и вызови agentport task done {task['id']} "
-        f"или при ошибке agentport task fail {task['id']} --summary с причиной."
-    )
+    if task.get("plan"):
+        prompt = (
+            f"Ты планировщик команды. Прочитай CONTEXT.md и TASK.md. Разбей задачу {task['id']} "
+            "на подзадачи и создай их через agentport task create. "
+            f"Обязательно указывай --team {task['team_id']} и --parent {task['id']}, для связей — "
+            "--depends-on <id,id>, для исполнителя — --role <роль участника>. "
+            "Подзадачи должны покрывать весь объём и не дублировать друг друга. "
+            f"Не выполняй подзадачи сам и не пиши код. Когда план готов, вызови agentport task done {task['id']}."
+        )
+    else:
+        prompt = (
+            f"Ты исполнитель. Сначала выполни agentport task accept {task['id']}. "
+            "Если команда отклонена, остановись. Иначе прочитай CONTEXT.md, TASK.md и env.json "
+            "в текущем каталоге, выполни задачу в указанных worktree, проверь и закоммить изменения. "
+            f"Сообщай прогресс: agentport task progress {task['id']} --message 'текст', "
+            f"вопрос лиду: agentport task ask {task['id']} --message 'вопрос'. "
+            f"Запиши итог в RESULT.md и вызови agentport task done {task['id']} "
+            f"или при ошибке agentport task fail {task['id']} --summary с причиной."
+        )
     is_dsh = session_base(session) == "dsh"
     start_session(session, project=task["project"], workspace=workspace,
                   team=task["team_id"], task=task["id"], role="worker",
@@ -1553,6 +1563,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("brief", ""), body.get("repos"), body.get("write_scopes"),
                     depends_on=body.get("depends_on"), role=body.get("role", ""), priority=body.get("priority", 2),
                     base_branch=body.get("base_branch", ""), draft=body.get("draft", False),
+                    parent_id=body.get("parent_id", ""), plan=body.get("plan", False),
                 )
                 self._send({"task": task})
                 return

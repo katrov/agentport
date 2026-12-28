@@ -18,7 +18,7 @@
     ready: "Без запуска"
   };
   const esc = value => String(value ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
-  const PRESET_ROLES = ["Разработка", "Тестирование", "Ревью", "Инфраструктура", "Документация", "Дизайн"];
+  const PRESET_ROLES = ["Планировщик", "Разработка", "Тестирование", "Ревью", "Инфраструктура", "Документация", "Дизайн"];
   const toolName = tool => toolLabels[tool] || tool;
   const projects = team => team.projects?.length ? team.projects.join(", ") : team.project;
   const csv = id => $(id).value.split(",").map(item => item.trim()).filter(Boolean);
@@ -175,6 +175,13 @@
       ["Завершена", task.finished_at ? time(task.finished_at) : "—"],
     ]);
     const briefHtml = task.brief ? `<p>${esc(task.brief)}</p>` : '<p class="muted">Описание не задано.</p>';
+    const children = Array.from(tasks.values()).filter(c => c.parent_id === task.id);
+    const parent = task.parent_id ? tasks.get(task.parent_id) : null;
+    const subtasksHtml = children.length ? children.map(c => `<div class="task-detail__entry">
+      <div class="task-detail__entry-head"><strong>${taskLink(c.id)}</strong>${pill(taskState(c))}</div>
+      <p>${esc(c.title)}${c.role ? ` · ${esc(c.role)}` : ""}</p></div>`).join("") :
+      `<p class="muted">${task.plan ? "Планировщик создаст подзадачи при выполнении." : "Подзадач нет."}</p>` +
+      (parent ? `<p class="hint">В плане: ${taskLink(parent.id)}</p>` : "");
     const resultHtml = (task.result ? `<pre class="task-detail__pre">${esc(task.result)}</pre>` : '<p class="muted">RESULT.md пока не записан.</p>') +
       (commits.length ? detailFacts(commits) : "") +
       (task.conflicts ? `<p class="activity"><b>Конфликт интеграции:</b> ${esc(task.conflicts.split("\n").join(", "))}</p>` : "");
@@ -198,6 +205,7 @@
     $("task-detail-body").innerHTML =
       detailSection("Сводка", metaHtml) +
       detailSection("Описание (brief)", briefHtml) +
+      detailSection(`Подзадачи (${children.length})`, subtasksHtml) +
       detailSection("RESULT.md", resultHtml) +
       detailSection(`Попытки (${attempts.length})`, attemptsHtml) +
       detailSection(`Worktree (${worktrees.length})`, worktreesHtml) +
@@ -452,7 +460,8 @@
     const body = {
       title:value("f-title"), brief:value("f-brief"), role:value("f-role"),
       priority:Number(value("f-priority")),
-      depends_on:Array.from($("f-deps").querySelectorAll(":checked"), el => el.value)
+      depends_on:Array.from($("f-deps").querySelectorAll(":checked"), el => el.value),
+      parent_id:value("f-parent"), plan:$("f-plan").checked
     };
     if (!body.title) { editorError("Введите заголовок задачи."); return null; }
     if (value("f-repos")) body.repos = csv("f-repos");
@@ -487,6 +496,12 @@
     $("f-repos").value = task ? JSON.parse(task.repos || "[]").join(", ") : "";
     $("f-scopes").value = task ? JSON.parse(task.write_scopes || "[]").join(", ") : "";
     const deps = new Set(task?.depends_on || []);
+    const parentOptions = board.tasks.filter(t => !editing || t.id !== task.id);
+    $("f-parent").innerHTML = `<option value="">— нет (верхний уровень) —</option>` +
+      parentOptions.map(t => `<option value="${esc(t.id)}"${task?.parent_id === t.id ? " selected" : ""}>${esc(t.title)} · ${esc(t.id)}</option>`).join("");
+    $("f-parent").disabled = editing;
+    $("f-plan").checked = !!task?.plan;
+    $("f-plan").disabled = editing;
     $("f-deps").innerHTML = board.tasks
       .filter(t => !editing || t.id !== task.id)
       .map(t => `<label class="check"><input type="checkbox" value="${esc(t.id)}"${deps.has(t.id) ? " checked" : ""}>${esc(t.title)} · ${esc(t.id)}</label>`).join("") || "Пока нет других задач";
@@ -631,7 +646,7 @@
     if (t.status === "working") actions.push(button("progress", "Ход работы"), button("ask", "Спросить лида"), button("done", "Готово"), button("failed", "Ошибка", true));
     if (t.status === "done") {
       if (t.review_status === "pending") actions.push(button("review-approve", "Одобрить review"), button("review-reject", "Отклонить review", true));
-      actions.push(button("enqueue", "В интеграцию"));
+      if (!t.plan) actions.push(button("enqueue", "В интеграцию"));
     }
     if (t.status === "conflict" || (t.status === "failed" && t.result_commits && t.result_commits !== "{}")) {
       actions.push(button("enqueue", "Повторить интеграцию"));
@@ -644,11 +659,14 @@
     const agent = [members.get(t.member_id)?.name, t.owner_session, toolName(t.tool), t.model].filter(Boolean).join(" · ");
     const repos = JSON.parse(t.repos).join(", ");
     const scopes = JSON.parse(t.write_scopes).join(", ");
+    const children = Array.from(tasks.values()).filter(c => c.parent_id === t.id);
     return `<article class="task" id="task-${esc(t.id)}" data-task="${esc(t.id)}" tabindex="-1">
       <div class="task__main">
-        <div class="task__id">${esc(t.id)} · P${t.priority} · ${esc(t.role || "Любая роль")}</div>
+        <div class="task__id">${esc(t.id)} · P${t.priority} · ${esc(t.role || "Любая роль")}${t.plan ? " · План" : ""}</div>
         <button type="button" class="task__title task__title-btn" data-action="detail">${esc(t.title)}</button>
         <div class="hint">${esc(agent || "Исполнитель не назначен")}</div>
+        ${t.parent_id ? `<div class="hint">В плане: ${taskLink(t.parent_id)}</div>` : ""}
+        ${t.plan ? `<div class="hint">Подзадач: ${children.length}</div>` : ""}
         ${taskState(t) === "blocked" ? `<div class="blocked">Ждёт: ${t.blocked_by.map(taskLink).join(", ")}</div>` : ""}
         ${t.progress ? `<p class="activity">${esc(t.progress)}</p>` : ""}
         ${t.result ? `<details class="result"><summary>Итог</summary><pre>${esc(t.result)}</pre></details>` : ""}

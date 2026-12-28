@@ -260,6 +260,14 @@ class AgentCliTest(unittest.TestCase):
         self.run_cli("task", "draft", "tk-1")
         self.request("POST", "/api/tasks/tk-1/draft")
 
+    def test_task_create_plan_with_parent_cli(self):
+        self.run_cli("task", "create", "--team", "tm-1", "--title", "Epic",
+                     "--plan", "--parent", "tk-p")
+        body, _ = self.request("POST", "/api/tasks")
+        payload = json.loads(body)
+        self.assertTrue(payload["plan"])
+        self.assertEqual(payload["parent_id"], "tk-p")
+
     def test_team_webhook_settings_cli(self):
         self.run_cli("team", "settings", "t",
                      "--webhook-url", "https://example.com/hook",
