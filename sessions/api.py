@@ -136,6 +136,10 @@ RESUME = {
     "omp": "omp --resume",
 }
 
+DSH_HEADLESS_PATCH = os.environ.get(
+    "AGENTPORT_DSH_HEADLESS_PATCH", "/opt/sessions/dsh-headless.patch.yml",
+)
+
 # Web Push: ключи и подписки живут в home агентов (том agenthome).
 VAPID_FILE = os.environ.get("AGENTPORT_VAPID", "/root/.agentport/vapid.json")
 SUBS_FILE = os.environ.get("AGENTPORT_PUSH_SUBS", "/root/.agentport/push-subs.json")
@@ -726,7 +730,7 @@ def _connector_env_prefix(base):
 
 
 def start_session(name, resume=False, project=None, user="-", team=None, task=None,
-                  workspace=None, role=None, env=None, model=None):
+                  workspace=None, role=None, env=None, model=None, prompt=None):
     if name in running_sessions():
         if role:
             raise RuntimeError("session busy")
@@ -742,13 +746,22 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
     tool = RESUME.get(base) if resume else None
     if not tool:
         tool = BINARIES.get(base, base)
-    invocation = _connector_env_prefix(base) + tool
-    for arg in tool_models.model_arguments(base, model):
-        invocation += " " + shlex.quote(arg)
-    if base == "cursor-agent" and role in ("lead", "worker", "reviewer"):
-        # Управляемые сессии Cursor должны работать без интерактивных
-        # подтверждений доверия к workspace и каждого shell-вызова.
-        invocation += " --trust --force"
+    if base == "dsh" and role and prompt is not None:
+        # У DSH нет встроенного интерактивного TUI-профиля. Для задач
+        # используем официальный headless-профиль: агент получает задание
+        # аргументом, выполняет его и завершается.
+        invocation = _connector_env_prefix(base) + "dsh --profile headless"
+        if os.path.isfile(DSH_HEADLESS_PATCH):
+            invocation += " --patch " + shlex.quote(DSH_HEADLESS_PATCH)
+        invocation += " " + shlex.quote(" ".join(prompt.splitlines()))
+    else:
+        invocation = _connector_env_prefix(base) + tool
+        for arg in tool_models.model_arguments(base, model):
+            invocation += " " + shlex.quote(arg)
+        if base == "cursor-agent" and role in ("lead", "worker", "reviewer"):
+            # Управляемые сессии Cursor должны работать без интерактивных
+            # подтверждений доверия к workspace и каждого shell-вызова.
+            invocation += " --trust --force"
     cmd = "bash -lc " + shlex.quote(invocation)
     env = dict(env or {})
     if model:
@@ -952,19 +965,22 @@ def _stop_worker(task):
 
 def _launch_worker(task, workspace, env):
     session = task["owner_session"]
+    prompt = (
+        f"Ты исполнитель. Сначала выполни agentport task accept {task['id']}. "
+        "Если команда отклонена, остановись. Иначе прочитай CONTEXT.md, TASK.md и env.json "
+        "в текущем каталоге, выполни задачу в указанных worktree, проверь и закоммить изменения. "
+        f"Сообщай прогресс: agentport task progress {task['id']} --message 'текст', "
+        f"вопрос лиду: agentport task ask {task['id']} --message 'вопрос'. "
+        f"Запиши итог в RESULT.md и вызови agentport task done {task['id']} "
+        f"или при ошибке agentport task fail {task['id']} --summary с причиной."
+    )
+    is_dsh = session_base(session) == "dsh"
     start_session(session, project=task["project"], workspace=workspace,
                   team=task["team_id"], task=task["id"], role="worker",
-                  env=env, model=task["model"])
+                  env=env, model=task["model"], prompt=prompt if is_dsh else None)
     try:
-        _send_assignment(session, (
-            f"Ты исполнитель. Сначала выполни agentport task accept {task['id']}. "
-            "Если команда отклонена, остановись. Иначе прочитай CONTEXT.md, TASK.md и env.json "
-            "в текущем каталоге, выполни задачу в указанных worktree, проверь и закоммить изменения. "
-            f"Сообщай прогресс: agentport task progress {task['id']} --message 'текст', "
-            f"вопрос лиду: agentport task ask {task['id']} --message 'вопрос'. "
-            f"Запиши итог в RESULT.md и вызови agentport task done {task['id']} "
-            f"или при ошибке agentport task fail {task['id']} --summary с причиной."
-        ))
+        if not is_dsh:
+            _send_assignment(session, prompt)
     except RuntimeError:
         _stop_worker(task)
         raise
@@ -980,14 +996,18 @@ def _launch_reviewer(task_id, session, tool, model, team):
         "AGENTPORT_TASK_ID": task_id, "AGENTPORT_REVIEWER_SESSION": session,
         "AGENTPORT_TASK_ATTEMPT": str(task["attempt"]),
     }
-    start_session(session, project=team["project"], team=team["id"], task=task_id, role="reviewer", env=env, model=model)
+    prompt = (
+        f"Ты ревьюер задачи {task_id} команды {team['slug']}. Прочитай задачу "
+        f"(`agentport task show {task_id}`), её worktree (`agentport workspace {task_id}`) "
+        "и результат, затем реши: одобрить или отклонить. "
+        f"`agentport task review {task_id} --decision approved|rejected --summary 'обоснование'`."
+    )
+    is_dsh = session_base(session) == "dsh"
+    start_session(session, project=team["project"], team=team["id"], task=task_id, role="reviewer",
+                  env=env, model=model, prompt=prompt if is_dsh else None)
     try:
-        _send_assignment(session, (
-            f"Ты ревьюер задачи {task_id} команды {team['slug']}. Прочитай задачу "
-            f"(`agentport task show {task_id}`), её worktree (`agentport workspace {task_id}`) "
-            "и результат, затем реши: одобрить или отклонить. "
-            f"`agentport task review {task_id} --decision approved|rejected --summary 'обоснование'`."
-        ))
+        if not is_dsh:
+            _send_assignment(session, prompt)
     except RuntimeError:
         kill_session(session)
         raise
@@ -1057,9 +1077,13 @@ def _start_lead(team):
             "AGENTPORT_TEAM_ROLE": "lead", "AGENTPORT_TEAM_GOAL": team["goal"],
             "AGENTPORT_PROJECTS": json.dumps(team["projects"]),
         }
-        start_session(session, project=team["project"], team=team["id"], role="lead", env=env, model=model)
+        prompt = lead_prompt(team)
+        is_dsh = session_base(session) == "dsh"
+        start_session(session, project=team["project"], team=team["id"], role="lead",
+                      env=env, model=model, prompt=prompt if is_dsh else None)
         try:
-            _send_assignment(session, lead_prompt(team))
+            if not is_dsh:
+                _send_assignment(session, prompt)
         except RuntimeError:
             kill_session(session)
             raise

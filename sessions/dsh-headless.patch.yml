@@ -1,0 +1,9 @@
+# Headless-профиль DSH по умолчанию не использует сохранённый вход.
+# В AgentPort сессии должны работать через тот же аккаунт, что и dsh web,
+# поэтому включаем credential store и DeepSeek-аккаунт в этом overlay.
+- id: credentials
+  disabled: false
+- id: authorization
+  disabled: false
+- id: deepseek-account
+  disabled: false

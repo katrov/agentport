@@ -244,6 +244,36 @@ class SessionsApiTest(unittest.TestCase):
             ("new-session", "-d", "-s", "claude-2", "-e", "AGENTPORT_MODEL=opus", command), calls)
         self.assertIn(("set-option", "-t", "=claude-2:", "@model", "opus"), calls)
 
+    def test_dsh_headless_session_gets_prompt_on_command_line(self):
+        calls = []
+        def fake_tmux(*args):
+            calls.append(args)
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]), \
+             mock.patch.object(self.api.os.path, "isfile", return_value=True):
+            self.api.start_session("dsh", role="worker", prompt="Сделай план")
+        command = next(call[-1] for call in calls
+                       if call[:3] == ("new-session", "-d", "-s") and call[3] == "dsh")
+        self.assertIn("dsh --profile headless", command)
+        self.assertIn(self.api.DSH_HEADLESS_PATCH, command)
+        self.assertIn("Сделай план", command)
+
+    def test_launch_worker_for_dsh_skips_send_assignment(self):
+        task = {"id": "tk-1", "owner_session": "dsh", "project": "agentport",
+                "team_id": "tm-1", "model": ""}
+        with mock.patch.object(self.api, "start_session") as start_session, \
+             mock.patch.object(self.api, "_send_assignment") as send_assignment:
+            self.api._launch_worker(task, "/tmp/ws", {})
+        self.assertIn("agentport task accept tk-1", start_session.call_args.kwargs["prompt"])
+        send_assignment.assert_not_called()
+
+    def test_dsh_headless_patch_enables_credentials(self):
+        text = (ROOT / "sessions" / "dsh-headless.patch.yml").read_text(encoding="utf-8")
+        for name in ("credentials", "authorization", "deepseek-account"):
+            self.assertIn(f"- id: {name}", text)
+
     def test_start_session_with_task_without_attempt_env(self):
         calls = []
         with mock.patch.object(self.api, "tmux", side_effect=lambda *a: calls.append(a)), \
