@@ -182,6 +182,15 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("fail-fast: false", workflow)
         self.assertIn("concurrency:", workflow)
 
+    def test_security_built_images_scan_after_images_workflow(self):
+        workflow = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_run:", workflow)
+        self.assertIn('workflows: ["images"]', workflow)
+        self.assertIn("github.event_name != 'workflow_run'", workflow)
+        self.assertIn("packages: read", workflow)
+        self.assertIn("TRIVY_USERNAME", workflow)
+        self.assertIn("steps.trivy-1.outcome == 'failure'", workflow)
+
     def test_playwright_is_global_and_uses_shared_browser(self):
         template = (ROOT / "tools.conf.example").read_text(encoding="utf-8")
         self.assertIn("playwright@1.66.1", template)

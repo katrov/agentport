@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["images"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -14,6 +18,7 @@ permissions:
 
 jobs:
   trivy-fs:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -34,6 +39,7 @@ jobs:
           category: trivy-fs
 
   trivy-images:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -67,8 +73,18 @@ jobs:
           category: trivy-image-${{ matrix.image }}
 
   trivy-built:
-    if: github.event_name != 'pull_request'
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    env:
+      TRIVY_USERNAME: ${{ github.actor }}
+      TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +99,28 @@ jobs:
             image: ghcr.io/katrov/agentport/desktop:latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - name: Trivy built image scan (attempt 1)
+        id: trivy-1
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ matrix.image }}
+          severity: CRITICAL
+          limit-severities-for-sarif: true
+          format: sarif
+          output: trivy-built.sarif
+          exit-code: "0"
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore
+      - name: Wait before retry
+        if: steps.trivy-1.outcome == 'failure'
+        run: sleep 15
+      - name: Trivy built image scan (attempt 2)
+        if: steps.trivy-1.outcome == 'failure'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           scan-type: image
           image-ref: ${{ matrix.image }}
