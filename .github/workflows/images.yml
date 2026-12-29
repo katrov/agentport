@@ -94,8 +94,11 @@ jobs:
           outputs: type=image,name=ghcr.io/${{ github.repository }}/${{ matrix.name }},push-by-digest=true,name-canonical=true,push=true
           provenance: true
           sbom: true
-          cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.arch }}
+          # GHA cache хранится в Azure Blob с короткоживущими SAS-токенами;
+          # при BlobNotFound/истёкшем токене сборка падает. Registry cache
+          # лежит в GHCR рядом с образом и переживает такие сбои.
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}/${{ matrix.name }}:buildcache-${{ matrix.arch }}
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}/${{ matrix.name }}:buildcache-${{ matrix.arch }},mode=max,ignore-error=true
       - name: Export digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

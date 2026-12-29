@@ -181,6 +181,9 @@ class SecurityConfigTest(unittest.TestCase):
                       workflow)
         self.assertIn("fail-fast: false", workflow)
         self.assertIn("concurrency:", workflow)
+        self.assertNotIn("type=gha", workflow)
+        self.assertIn("type=registry", workflow)
+        self.assertIn("ignore-error=true", workflow)
 
     def test_security_built_images_scan_after_images_workflow(self):
         workflow = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
