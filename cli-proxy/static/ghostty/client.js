@@ -29,6 +29,10 @@ const OSC133_PREFIX = [0x1b, 0x5d, 0x31, 0x33, 0x33, 0x3b];
 
 const statusEl = document.getElementById("ghostty-status");
 const commandEl = document.getElementById("ghostty-command");
+const menuEl = document.getElementById("ghostty-menu");
+const menuCopyEl = document.getElementById("ghostty-menu-copy");
+const menuPasteEl = document.getElementById("ghostty-menu-paste");
+const menuSelectEl = document.getElementById("ghostty-menu-select");
 let statusTimer = null;
 let commandTimer = null;
 
@@ -414,12 +418,97 @@ async function boot() {
 
   let mouseButton = -1;
 
+  function hideContextMenu() {
+    if (menuEl) menuEl.hidden = true;
+  }
+
+  function showContextMenu(clientX, clientY) {
+    if (!menuEl) return;
+    if (menuCopyEl) menuCopyEl.disabled = !terminal.getSelection();
+    if (menuPasteEl) {
+      menuPasteEl.disabled = !(
+        navigator.clipboard && typeof navigator.clipboard.readText === "function"
+      );
+    }
+    menuEl.hidden = false;
+    menuEl.style.left = "0px";
+    menuEl.style.top = "0px";
+    const rect = menuEl.getBoundingClientRect();
+    menuEl.style.left =
+      Math.max(4, Math.min(window.innerWidth - rect.width - 4, clientX)) + "px";
+    menuEl.style.top =
+      Math.max(4, Math.min(window.innerHeight - rect.height - 4, clientY)) + "px";
+  }
+
+  if (menuCopyEl) {
+    menuCopyEl.addEventListener("click", () => {
+      const selection = terminal.getSelection();
+      if (selection) writeClipboard(selection);
+      hideContextMenu();
+      terminal.focus();
+    });
+  }
+  if (menuPasteEl) {
+    menuPasteEl.addEventListener("click", () => {
+      hideContextMenu();
+      terminal.focus();
+      if (
+        !navigator.clipboard ||
+        typeof navigator.clipboard.readText !== "function"
+      ) {
+        showStatus("Буфер обмена недоступен", 2500);
+        return;
+      }
+      navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (text) terminal.paste(text);
+        })
+        .catch(() => showStatus("Браузер не дал доступ к буферу", 2500));
+    });
+  }
+  if (menuSelectEl) {
+    menuSelectEl.addEventListener("click", () => {
+      terminal.selectAll();
+      hideContextMenu();
+      terminal.focus();
+    });
+  }
+  // Клик по меню не должен считаться кликом вне терминала и сбрасывать
+  // выделение (ghostty-web слушает document click).
+  if (menuEl) {
+    menuEl.addEventListener("click", (event) => event.stopPropagation());
+  }
+
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!menuEl || menuEl.hidden) return;
+      if (event.target && menuEl.contains(event.target)) return;
+      hideContextMenu();
+    },
+    true,
+  );
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || !menuEl || menuEl.hidden) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      hideContextMenu();
+      terminal.focus();
+    },
+    true,
+  );
+  window.addEventListener("blur", hideContextMenu);
+  window.addEventListener("resize", hideContextMenu);
+
   window.addEventListener(
     "mousedown",
     (event) => {
       if (!mouseInside(event) || !mouseTrackingRuns(event)) return;
       const pos = cellPosition(event);
-      if (!pos || event.button > 2) return;
+      if (!pos || event.button > 1) return;
       mouseButton = event.button;
       sendMouse(event.button, pos.column, pos.row, false, false, event);
       event.preventDefault();
@@ -434,6 +523,7 @@ async function boot() {
     (event) => {
       const active = mouseButton >= 0;
       if (!active && (!mouseInside(event) || !mouseTrackingRuns(event))) return;
+      if (!active && event.button > 1) return;
       const pos = cellPosition(event);
       if (!pos) return;
       const button = active ? mouseButton : event.button;
@@ -487,7 +577,7 @@ async function boot() {
     { capture: true, passive: false },
   );
 
-  for (const type of ["click", "dblclick", "contextmenu"]) {
+  for (const type of ["click", "dblclick"]) {
     window.addEventListener(
       type,
       (event) => {
@@ -498,6 +588,23 @@ async function boot() {
       true,
     );
   }
+
+  window.addEventListener(
+    "contextmenu",
+    (event) => {
+      if (!mouseInside(event)) {
+        if (menuEl && event.target && menuEl.contains(event.target)) {
+          event.preventDefault();
+          hideContextMenu();
+        }
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      showContextMenu(event.clientX, event.clientY);
+    },
+    true,
+  );
 
   window.addEventListener("blur", () => {
     mouseButton = -1;

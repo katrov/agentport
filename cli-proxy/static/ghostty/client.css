@@ -65,6 +65,52 @@ body {
   display: none;
 }
 
+.ghostty-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid #3a3a42;
+  border-radius: 6px;
+  background: #26262b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font: 13px/1.3 "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;
+}
+
+.ghostty-menu[hidden] {
+  display: none;
+}
+
+.ghostty-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #f6f7f9;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ghostty-menu button:hover,
+.ghostty-menu button:focus-visible {
+  background: #3a3a42;
+  outline: none;
+}
+
+.ghostty-menu button:disabled {
+  color: #777b86;
+  cursor: default;
+}
+
+.ghostty-menu button:disabled:hover {
+  background: transparent;
+}
+
 body.bell::after {
   content: "";
   position: fixed;

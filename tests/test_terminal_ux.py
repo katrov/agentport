@@ -243,8 +243,20 @@ setTimeout(() => {
             "handleOsc133",
             "agentport:terminal-notify",
             "__agentportLastCommand",
+            "showContextMenu",
+            "terminal.selectAll",
         ):
             self.assertIn(marker, client)
+        index_html = (base / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            'id="ghostty-menu"',
+            'id="ghostty-menu-copy"',
+            'id="ghostty-menu-paste"',
+            'id="ghostty-menu-select"',
+        ):
+            self.assertIn(marker, index_html)
+        css = (base / "client.css").read_text(encoding="utf-8")
+        self.assertIn(".ghostty-menu", css)
 
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertNotIn('wsTools.set("app:ghostty-shell"', index)
