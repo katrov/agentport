@@ -2946,7 +2946,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     pwaInstallEvent = null;
   });
   window.addEventListener("message", (event) => {
-    if (!event.data || event.data.type !== "agentport:terminal-open-url") return;
+    if (!event.data) return;
+    const type = event.data.type;
+    if (
+      type !== "agentport:terminal-open-url" &&
+      type !== "agentport:terminal-notify"
+    ) {
+      return;
+    }
     let cliOrigin = "";
     try {
       cliOrigin = new URL(cliBase).origin;
@@ -2954,12 +2961,31 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       return;
     }
     if (event.origin !== cliOrigin) return;
-    const url = String(event.data.url || "");
-    if (!/^https?:\/\//i.test(url)) return;
-    agentportApi("/api/agent/open", {
+    if (type === "agentport:terminal-open-url") {
+      const url = String(event.data.url || "");
+      if (!/^https?:\/\//i.test(url)) return;
+      agentportApi("/api/agent/open", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-Agentport": "1"},
+        body: JSON.stringify({url}),
+      }, {silent: true}).catch(() => {});
+      return;
+    }
+    const title = String(event.data.title || "Терминал")
+      .replace(/[\r\n]+/g, " ")
+      .trim()
+      .slice(0, 120);
+    const body = String(event.data.body || "").trim().slice(0, 2000);
+    if (!title || !body) return;
+    agentportApi("/api/agent/notify", {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Agentport": "1"},
-      body: JSON.stringify({url}),
+      body: JSON.stringify({
+        title,
+        body,
+        url: "/",
+        tag: "agentport-terminal",
+      }),
     }, {silent: true}).catch(() => {});
   });
   window.addEventListener("message", (event) => {

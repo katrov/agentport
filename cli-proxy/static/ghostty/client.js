@@ -25,9 +25,12 @@ const FONT_FACES = [
 ];
 const FLOW_CONTROL = { limit: 100000, highWater: 10, lowWater: 4 };
 const OSC52_PREFIX = [0x1b, 0x5d, 0x35, 0x32, 0x3b];
+const OSC133_PREFIX = [0x1b, 0x5d, 0x31, 0x33, 0x33, 0x3b];
 
 const statusEl = document.getElementById("ghostty-status");
+const commandEl = document.getElementById("ghostty-command");
 let statusTimer = null;
+let commandTimer = null;
 
 function terminalParentOrigin() {
   try {
@@ -95,6 +98,18 @@ window.open = function (url, target, features) {
   return nativeWindowOpen(url, target, features);
 };
 
+function notifyParent(payload) {
+  if (!window.parent || window.parent === window) return;
+  try {
+    window.parent.postMessage(
+      { type: "agentport:terminal-notify", ...payload },
+      terminalParent,
+    );
+  } catch (e) {
+    /* ignore */
+  }
+}
+
 function showStatus(text, autoHideMs) {
   if (!statusEl) return;
   statusEl.textContent = text;
@@ -117,6 +132,9 @@ function hideStatus() {
 }
 
 const params = new URLSearchParams(window.location.search);
+const argValues = params.getAll("arg");
+const terminalLabel =
+  argValues.length > 1 ? argValues[1] : argValues[0] || "shell";
 const wsOverride = params.get("ws");
 const hasTokenOverride = params.has("token");
 const tokenOverride = hasTokenOverride ? params.get("token") || "" : null;
@@ -157,6 +175,44 @@ function indexOfBytes(haystack, needle, from) {
     return i;
   }
   return -1;
+}
+
+// OSC-последовательность может прийти разорванной между WebSocket-кадрами.
+// Наблюдатель только читает байты, не меняя поток, и вызывает handler с телом
+// после префикса ESC ] <code> ;.
+function createOscObserver(prefix, handler) {
+  let tail = new Uint8Array(0);
+  return function observe(chunk) {
+    const data = tail.length ? concatBytes(tail, chunk) : chunk;
+    let pos = 0;
+    while (true) {
+      const start = indexOfBytes(data, prefix, pos);
+      if (start < 0) {
+        tail = data.slice(Math.max(0, data.length - 16));
+        return;
+      }
+      let end = -1;
+      let termLen = 0;
+      for (let i = start + prefix.length; i < data.length; i++) {
+        if (data[i] === 0x07) {
+          end = i;
+          termLen = 1;
+          break;
+        }
+        if (data[i] === 0x1b && data[i + 1] === 0x5c) {
+          end = i;
+          termLen = 2;
+          break;
+        }
+      }
+      if (end < 0) {
+        tail = data.slice(start);
+        return;
+      }
+      handler(data.subarray(start + prefix.length, end));
+      pos = end + termLen;
+    }
+  };
 }
 
 function decodeBase64(payload) {
@@ -465,6 +521,21 @@ async function boot() {
     if (wasmMode(1004)) sendInput("\x1b[O");
   });
 
+  // Переход к предыдущему/следующему prompt в tmux (shell integration,
+  // copy-mode next-prompt/previous-prompt). Prefix tmux по умолчанию C-b.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.shiftKey || (!event.ctrlKey && !event.metaKey) || event.altKey) return;
+      if (!terminalEl.contains(event.target)) return;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      sendInput(event.key === "ArrowUp" ? "\x02P" : "\x02N");
+    },
+    true,
+  );
+
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let socket = null;
@@ -476,8 +547,11 @@ async function boot() {
   let reconnectKeySub = null;
   let written = 0;
   let pending = 0;
-  let oscTail = new Uint8Array(0);
   let bellTimer = null;
+  let commandStartAt = 0;
+  let lastMarker = "";
+  let lastMarkerAt = 0;
+  let lastBellNotifyAt = 0;
 
   async function refreshToken() {
     if (tokenOverride !== null) {
@@ -571,39 +645,66 @@ async function boot() {
     writeClipboard(decodeBase64(payload));
   }
 
-  // OSC 52 может прийти разорванным между WebSocket-кадрами. Смотрим только
-  // на байты (не меняя поток), чтобы не ломать VT-последовательности.
-  function observeOsc52(chunk) {
-    const data = oscTail.length ? concatBytes(oscTail, chunk) : chunk;
-    let pos = 0;
-    while (true) {
-      const start = indexOfBytes(data, OSC52_PREFIX, pos);
-      if (start < 0) {
-        oscTail = data.slice(Math.max(0, data.length - 16));
-        return;
-      }
-      let end = -1;
-      let termLen = 0;
-      for (let i = start + OSC52_PREFIX.length; i < data.length; i++) {
-        if (data[i] === 0x07) {
-          end = i;
-          termLen = 1;
-          break;
-        }
-        if (data[i] === 0x1b && data[i + 1] === 0x5c) {
-          end = i;
-          termLen = 2;
-          break;
-        }
-      }
-      if (end < 0) {
-        oscTail = data.slice(start);
-        return;
-      }
-      handleOsc52(data.slice(start + OSC52_PREFIX.length, end));
-      pos = end + termLen;
+  function hideCommandStatus() {
+    if (!commandEl) return;
+    if (commandTimer) clearTimeout(commandTimer);
+    commandTimer = null;
+    commandEl.hidden = true;
+  }
+
+  function showCommandStatus(status, duration) {
+    if (!commandEl) return;
+    commandEl.textContent =
+      (status === 0 ? "✓" : "✗ " + status) +
+      (duration >= 200 ? " · " + (duration / 1000).toFixed(1) + "s" : "");
+    commandEl.classList.toggle("is-error", status !== 0);
+    commandEl.hidden = false;
+    if (commandTimer) clearTimeout(commandTimer);
+    commandTimer = setTimeout(() => {
+      commandEl.hidden = true;
+      commandTimer = null;
+    }, 3000);
+  }
+
+  // Shell integration: A/B/C/D-маркеры из bash. Внутри tmux они приходят
+  // через DCS-passthrough, снаружи — обычным OSC 133.
+  function handleOsc133(bodyBytes) {
+    const text = decoder.decode(bodyBytes);
+    const now = performance.now();
+    // Если tmux всё же продублирует raw- и passthrough-маркеры, не считаем
+    // одну и ту же команду дважды.
+    if (text === lastMarker && now - lastMarkerAt < 25) return;
+    lastMarker = text;
+    lastMarkerAt = now;
+    const kind = text.charAt(0);
+    if (kind === "A" || kind === "B") return;
+    if (kind === "C") {
+      commandStartAt = now;
+      hideCommandStatus();
+      return;
+    }
+    if (kind !== "D") return;
+    const parts = text.split(";");
+    const parsed = Number.parseInt(parts[1] || "0", 10);
+    const code = Number.isFinite(parsed) ? parsed : 0;
+    const duration = commandStartAt ? Math.max(0, now - commandStartAt) : 0;
+    commandStartAt = 0;
+    window.__agentportLastCommand = { status: code, duration };
+    showCommandStatus(code, duration);
+    if (document.hidden || !document.hasFocus()) {
+      notifyParent({
+        title: "Терминал · " + terminalLabel,
+        body:
+          "Команда завершилась (код " +
+          code +
+          ")" +
+          (duration >= 200 ? " за " + (duration / 1000).toFixed(1) + " с" : ""),
+      });
     }
   }
+
+  const observeOsc52 = createOscObserver(OSC52_PREFIX, handleOsc52);
+  const observeOsc133 = createOscObserver(OSC133_PREFIX, handleOsc133);
 
   function applyPreferences(raw) {
     try {
@@ -636,6 +737,7 @@ async function boot() {
     const payload = raw.subarray(1);
     if (command === "0") {
       observeOsc52(payload);
+      observeOsc133(payload);
       writeOutput(payload);
     } else if (command === "1") {
       const title = decoder.decode(payload);
@@ -736,6 +838,16 @@ async function boot() {
       document.body.classList.remove("bell");
       bellTimer = null;
     }, 120);
+    if (document.hidden || !document.hasFocus()) {
+      const now = performance.now();
+      if (now - lastBellNotifyAt > 1500) {
+        lastBellNotifyAt = now;
+        notifyParent({
+          title: "Терминал · " + terminalLabel,
+          body: "Звонок терминала",
+        });
+      }
+    }
   });
 
   window.addEventListener("beforeunload", () => {

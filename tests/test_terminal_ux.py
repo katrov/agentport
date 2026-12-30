@@ -161,6 +161,30 @@ setTimeout(() => {
         self.assertIn('_agentport_ps1 "$st"', block)
         self.assertNotIn("_agentport_st=$?", bashrc)
 
+    def test_shell_integration_osc133_and_tmux_prompt_jump(self):
+        bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
+        for marker in (
+            "_agentport_osc()",
+            "_agentport_prompt_marker",
+            "_agentport_preexec",
+            "133;C",
+            '133;D;$st',
+            "133;A",
+            "Ptmux;",
+            "blehook PREEXEC+=_agentport_preexec",
+            'PS1="$mark $cwd$git $_agentport_prompt_marker"',
+        ):
+            self.assertIn(marker, bashrc)
+        conf = (ROOT / "tmux.conf").read_text(encoding="utf-8")
+        self.assertIn("allow-passthrough on", conf)
+        for marker in (
+            "bind-key -T copy-mode-vi C-M-Up send-keys -X previous-prompt",
+            "bind-key -T copy-mode-vi C-M-Down send-keys -X next-prompt",
+            "bind-key P copy-mode",
+            "bind-key N copy-mode",
+        ):
+            self.assertIn(marker, conf)
+
     def test_ghostty_web_client_is_served_next_to_shell(self):
         base = ROOT / "cli-proxy" / "static" / "ghostty"
         for name in (
@@ -189,6 +213,10 @@ setTimeout(() => {
             "terminal.paste",
             "isAgentLocalUrl",
             "agentport:terminal-open-url",
+            "createOscObserver",
+            "handleOsc133",
+            "agentport:terminal-notify",
+            "__agentportLastCommand",
         ):
             self.assertIn(marker, client)
 
@@ -201,7 +229,9 @@ setTimeout(() => {
             'cliKeys.splice(shellAt + 1, 0, "app:ghostty-shell")', index
         )
         self.assertIn('agentportApi("/api/agent/open"', index)
-        self.assertIn('event.data.type !== "agentport:terminal-open-url"', index)
+        self.assertIn('type !== "agentport:terminal-open-url"', index)
+        self.assertIn('type !== "agentport:terminal-notify"', index)
+        self.assertIn('agentportApi("/api/agent/notify"', index)
         interface = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
         self.assertIn('["app:ghostty-shell", "Чистый shell · Ghostty"]', interface)
 

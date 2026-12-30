@@ -42,6 +42,29 @@ body {
   display: none;
 }
 
+#ghostty-command {
+  position: fixed;
+  top: 12px;
+  right: 18px;
+  z-index: 8;
+  padding: 3px 8px;
+  border: 1px solid #3a3a42;
+  border-radius: 4px;
+  background: rgba(38, 38, 43, 0.92);
+  color: #c3c7d1;
+  font: 12px/1.4 "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;
+  pointer-events: none;
+}
+
+#ghostty-command.is-error {
+  border-color: #6b3a3a;
+  color: #ff8a8a;
+}
+
+#ghostty-command[hidden] {
+  display: none;
+}
+
 body.bell::after {
   content: "";
   position: fixed;

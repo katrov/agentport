@@ -8,8 +8,10 @@
   resize, reconnect, шрифт/тема, OSC 52, выделение/копирование, ссылки,
   mouse reporting (X10/1000/1002/1003, SGR 1006), bracketed paste, focus
   events и ответы на DSR/DA; ссылки на localhost/внутренние имена открываются
-  в общем Chromium AgentPort. ZMODEM/sixel и shell integration пока не
-  перенесены.
+  в общем Chromium AgentPort. Shell integration (OSC 133): статус и
+  длительность последней команды, уведомления о завершении в фоне, звонок
+  терминала и переходы между prompt'ами в tmux (prefix P/N и
+  Ctrl+Shift+↑/↓). ZMODEM/sixel пока не перенесены.
 - Shell: добавлены `zoxide` (`z`/`zi`) и `direnv`, а `bat` доступен как
   команда `bat` (пакет Debian ставит `batcat`); хуки zoxide/direnv
   встраиваются в общий `PROMPT_COMMAND` так, чтобы не терять код возврата

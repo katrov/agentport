@@ -25,6 +25,33 @@ fi
 [ -f /usr/share/doc/fzf/examples/key-bindings.bash ] && . /usr/share/doc/fzf/examples/key-bindings.bash
 [ -f /usr/share/doc/fzf/examples/completion.bash ] && . /usr/share/doc/fzf/examples/completion.bash
 
+# ---------- shell integration (OSC 133) ----------
+# A/B/C/D-маркеры команд понимают tmux 3.4+ (copy-mode next-prompt /
+# previous-prompt) и терминальные клиенты. Внутри tmux raw OSC 133 забирает
+# себе tmux, поэтому для внешнего терминала дублируем его DCS-passthrough.
+_agentport_tmux_passthrough=0
+if [ -n "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1; then
+  case "$(tmux show-options -gqv allow-passthrough 2>/dev/null)" in
+    on|all) _agentport_tmux_passthrough=1 ;;
+  esac
+fi
+_agentport_osc() {
+  printf '\033]%s\a' "$1"
+  if [ "$_agentport_tmux_passthrough" = 1 ]; then
+    printf '\033Ptmux;\033\033]%s\a\033\\' "$1"
+  fi
+}
+if [ "$_agentport_tmux_passthrough" = 1 ]; then
+  _agentport_prompt_marker='\[\e]133;B\a\ePtmux;\e\e]133;B\a\e\\\]'
+else
+  _agentport_prompt_marker='\[\e]133;B\a\]'
+fi
+_agentport_cmd_running=0
+_agentport_preexec() {
+  _agentport_cmd_running=1
+  _agentport_osc '133;C'
+}
+
 # ---------- completion ----------
 # Цветные подсказки: LS_COLORS нужен для colored-stats. Не переопределяем,
 # если он уже задан окружением.
@@ -111,7 +138,7 @@ _agentport_ps1() {
   else
     mark="\[\e[38;5;149m\]❯\[\e[0m\]"
   fi
-  PS1="$mark $cwd$git "
+  PS1="$mark $cwd$git $_agentport_prompt_marker"
 }
 
 # PROMPT_COMMAND: сначала запоминаем $?, потом обновляем историю, zoxide и
@@ -128,7 +155,12 @@ _agentport_precmd() {
   if declare -F _direnv_hook >/dev/null 2>&1; then
     _direnv_hook
   fi
+  if [ "${_agentport_cmd_running:-0}" = 1 ]; then
+    _agentport_osc "133;D;$st"
+    _agentport_cmd_running=0
+  fi
   _agentport_ps1 "$st"
+  _agentport_osc '133;A'
 }
 PROMPT_COMMAND='_agentport_precmd'
 
@@ -139,4 +171,9 @@ if [ -f /usr/share/blesh/ble.sh ]; then
   bleopt complete_auto_history=1
   bleopt history_share=1
   bleopt edit_magic_accept=1
+fi
+
+if declare -F blehook >/dev/null 2>&1 && [ -z "${_agentport_ble_hook_registered:-}" ]; then
+  blehook PREEXEC+=_agentport_preexec
+  _agentport_ble_hook_registered=1
 fi
