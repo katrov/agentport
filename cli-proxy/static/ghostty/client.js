@@ -29,6 +29,72 @@ const OSC52_PREFIX = [0x1b, 0x5d, 0x35, 0x32, 0x3b];
 const statusEl = document.getElementById("ghostty-status");
 let statusTimer = null;
 
+function terminalParentOrigin() {
+  try {
+    if (window.location.ancestorOrigins && window.location.ancestorOrigins.length) {
+      return window.location.ancestorOrigins[0];
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    if (document.referrer) return new URL(document.referrer).origin;
+  } catch (e) {
+    /* ignore */
+  }
+  return "*";
+}
+
+function isAgentLocalUrl(value) {
+  try {
+    const url = new URL(value, window.location.href);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host.indexOf(".") === -1
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+// Ссылки на localhost/внутренние имена из терминала должны открываться в общем
+// браузере AgentPort (в браузере пользователя они не резолвятся). Внешние
+// ссылки оставляем локальной вкладке.
+const terminalParent = terminalParentOrigin();
+const nativeWindowOpen = window.open.bind(window);
+window.open = function (url, target, features) {
+  let href = "";
+  try {
+    href =
+      typeof url === "string"
+        ? url
+        : url && url.href
+          ? url.href
+          : String(url || "");
+  } catch (e) {
+    /* ignore */
+  }
+  if (href && isAgentLocalUrl(href) && window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(
+        { type: "agentport:terminal-open-url", url: href },
+        terminalParent,
+      );
+    } catch (e) {
+      /* ignore */
+    }
+    return null;
+  }
+  return nativeWindowOpen(url, target, features);
+};
+
 function showStatus(text, autoHideMs) {
   if (!statusEl) return;
   statusEl.textContent = text;

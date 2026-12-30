@@ -11,6 +11,7 @@ class TerminalUxTest(unittest.TestCase):
     def test_cli_proxy_serves_self_hosted_terminal_assets(self):
         conf = (ROOT / "cli-proxy" / "nginx.conf").read_text(encoding="utf-8")
         self.assertIn("location /static/", conf)
+        self.assertIn("location /static/ghostty/", conf)
         self.assertIn("/static/terminal.css", conf)
         self.assertIn("/static/terminal.js", conf)
         self.assertIn("/static/clipboard.js", conf)
@@ -186,6 +187,8 @@ setTimeout(() => {
             "hasMouseTracking",
             "readResponse",
             "terminal.paste",
+            "isAgentLocalUrl",
+            "agentport:terminal-open-url",
         ):
             self.assertIn(marker, client)
 
@@ -197,6 +200,8 @@ setTimeout(() => {
         self.assertIn(
             'cliKeys.splice(shellAt + 1, 0, "app:ghostty-shell")', index
         )
+        self.assertIn('agentportApi("/api/agent/open"', index)
+        self.assertIn('event.data.type !== "agentport:terminal-open-url"', index)
         interface = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
         self.assertIn('["app:ghostty-shell", "Чистый shell · Ghostty"]', interface)
 

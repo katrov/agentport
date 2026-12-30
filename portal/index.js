@@ -2946,6 +2946,23 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     pwaInstallEvent = null;
   });
   window.addEventListener("message", (event) => {
+    if (!event.data || event.data.type !== "agentport:terminal-open-url") return;
+    let cliOrigin = "";
+    try {
+      cliOrigin = new URL(cliBase).origin;
+    } catch (e) {
+      return;
+    }
+    if (event.origin !== cliOrigin) return;
+    const url = String(event.data.url || "");
+    if (!/^https?:\/\//i.test(url)) return;
+    agentportApi("/api/agent/open", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Agentport": "1"},
+      body: JSON.stringify({url}),
+    }, {silent: true}).catch(() => {});
+  });
+  window.addEventListener("message", (event) => {
     if (event.origin !== location.origin) return;
     if (!event.data || event.data.type !== "agentport:install") return;
     if (!pwaInstallEvent) return;
