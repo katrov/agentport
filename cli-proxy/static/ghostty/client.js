@@ -549,6 +549,7 @@ async function boot() {
   let pending = 0;
   let bellTimer = null;
   let commandStartAt = 0;
+  let lastCommandEndAt = 0;
   let lastMarker = "";
   let lastMarkerAt = 0;
   let lastBellNotifyAt = 0;
@@ -689,6 +690,7 @@ async function boot() {
     const code = Number.isFinite(parsed) ? parsed : 0;
     const duration = commandStartAt ? Math.max(0, now - commandStartAt) : 0;
     commandStartAt = 0;
+    lastCommandEndAt = now;
     window.__agentportLastCommand = { status: code, duration };
     showCommandStatus(code, duration);
     if (document.hidden || !document.hasFocus()) {
@@ -838,7 +840,13 @@ async function boot() {
       document.body.classList.remove("bell");
       bellTimer = null;
     }, 120);
-    if (document.hidden || !document.hasFocus()) {
+    // Команда, которая сейчас выполняется, уже пришлёт уведомление о
+    // завершении (D-маркер); не дублируем его звонком.
+    if (
+      !commandStartAt &&
+      performance.now() - lastCommandEndAt > 800 &&
+      (document.hidden || !document.hasFocus())
+    ) {
       const now = performance.now();
       if (now - lastBellNotifyAt > 1500) {
         lastBellNotifyAt = now;
