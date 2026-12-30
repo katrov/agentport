@@ -212,6 +212,7 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("PLAYWRIGHT_MCP_CDP_ENDPOINT=http://127.0.0.1:9222", dockerfile)
         instructions = (ROOT / "shell" / "workspace-AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("connectOverCDP", instructions)
+        self.assertIn("BROWSER_CDP_URL", instructions)
 
     def test_env_validation_knows_all_example_keys(self):
         script = (ROOT / "scripts" / "check-env.sh").read_text(encoding="utf-8")
@@ -219,7 +220,6 @@ class SecurityConfigTest(unittest.TestCase):
         example = (ROOT / ".env.example").read_text(encoding="utf-8")
         keys = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", example, re.M))
         self.assertEqual(sorted(keys - known), [])
-        self.assertIn("BROWSER_CDP_URL", instructions)
 
     def test_agent_interface_is_wired(self):
         for name in ("Caddyfile", "Caddyfile.localhost"):
