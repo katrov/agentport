@@ -141,6 +141,25 @@ setTimeout(() => {
         ):
             self.assertIn(marker, bashrc)
 
+    def test_shell_tools_zoxide_direnv_bat(self):
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("zoxide direnv bat", dockerfile)
+        self.assertIn("ln -sf /usr/bin/batcat /usr/local/bin/bat", dockerfile)
+        bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
+        self.assertIn('eval "$(zoxide init bash)"', bashrc)
+        self.assertIn('eval "$(direnv hook bash)"', bashrc)
+
+    def test_prompt_command_preserves_exit_status_around_hooks(self):
+        bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
+        start = bashrc.index("_agentport_precmd() {")
+        end = bashrc.index("PROMPT_COMMAND='_agentport_precmd'", start)
+        block = bashrc[start:end]
+        self.assertIn("local st=$?", block)
+        self.assertLess(block.index("local st=$?"), block.index("_zoxide_hook"))
+        self.assertLess(block.index("local st=$?"), block.index("_direnv_hook"))
+        self.assertIn('_agentport_ps1 "$st"', block)
+        self.assertNotIn("_agentport_st=$?", bashrc)
+
 
 if __name__ == "__main__":
     unittest.main()

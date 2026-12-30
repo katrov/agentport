@@ -15,7 +15,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 
 ## Что умеет
 
-- **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux 3.8 с большим scrollback, синхронизированным выводом (без мерцания TUI) и тёмной темой ttyd.
+- **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), zoxide (`z`/`zi`), direnv, bat, bash-completion, git-prompt, удобные алиасы; tmux 3.8 с большим scrollback, синхронизированным выводом (без мерцания TUI) и тёмной темой ttyd.
 - **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Grok Build, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **Агентский интерфейс** — CLI `agentport` и автоматически установленный skill: агент может открыть URL, снять скриншот общего Chromium, показать уведомление, открыть/переключить панель и страницу проекта, загрузить файл и управлять сессиями других агентов.
 - **Общее окружение** — shell, DSH, Hermes и VS Code работают в одном образе и делят `HOME`, `/workspace`, tmux, PID namespace и `localhost`: логин в CLI, запущенный в одном инструменте, виден остальным, а dev-сервер на `localhost` открывается в браузере и доступен всем агентам.

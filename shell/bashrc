@@ -65,6 +65,17 @@ alias gc='git commit'
 alias gp='git push'
 alias gl='git log --oneline --graph --decorate -20'
 
+# ---------- zoxide / direnv ----------
+# Их штатные хуки дописываются в начало PROMPT_COMMAND и могли бы затереть
+# код возврата до _agentport_ps1; поэтому функции берём, а PROMPT_COMMAND
+# собираем сами ниже — с сохранением $? до вызова хуков.
+if command -v zoxide >/dev/null 2>&1; then
+  eval "$(zoxide init bash)"
+fi
+if command -v direnv >/dev/null 2>&1; then
+  eval "$(direnv hook bash)"
+fi
+
 # ---------- клавиатура как в нативном терминале ----------
 # xterm.js отправляет ^H на Ctrl+Backspace; по умолчанию readline стирает
 # только один символ. Остальные сочетания обычно уже есть, но фиксируем их
@@ -102,7 +113,24 @@ _agentport_ps1() {
   fi
   PS1="$mark $cwd$git "
 }
-PROMPT_COMMAND='_agentport_st=$?; history -a; _agentport_ps1 "$_agentport_st"'
+
+# PROMPT_COMMAND: сначала запоминаем $?, потом обновляем историю, zoxide и
+# direnv (их хуки могут менять окружение и код возврата) и только в конце
+# строим prompt с исходным статусом команды.
+_agentport_precmd() {
+  local st=$?
+  history -a
+  if declare -F __zoxide_hook >/dev/null 2>&1; then
+    __zoxide_hook
+  elif declare -F _zoxide_hook >/dev/null 2>&1; then
+    _zoxide_hook
+  fi
+  if declare -F _direnv_hook >/dev/null 2>&1; then
+    _direnv_hook
+  fi
+  _agentport_ps1 "$st"
+}
+PROMPT_COMMAND='_agentport_precmd'
 
 # ---------- ble.sh: подсветка/автодополнение/поиск ----------
 if [ -f /usr/share/blesh/ble.sh ]; then

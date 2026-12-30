@@ -69,7 +69,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list 2>/dev/null || true; \
     apt-get update && apt-get install -y --no-install-recommends \
       build-essential pkg-config cmake ninja-build libevent-dev libncurses-dev bison \
-      vim wget tree htop zip fzf sqlite3 git-lfs
+      vim wget tree htop zip fzf sqlite3 git-lfs \
+      zoxide direnv bat \
+ && ln -sf /usr/bin/batcat /usr/local/bin/bat
 
 # tmux 3.8a: synchronized output (DECSET 2026) избавляет TUI от мерцания
 # и «прыгающего» курсора в Cursor/Claude-агентах; Debian bookworm даёт 3.3a.
