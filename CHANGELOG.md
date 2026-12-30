@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Терминал: в статусбаре tmux теперь имя сессии (`agentport · #S`), поэтому
+  видно, какой экземпляр открыт (`shell`, `shell-1`, `claude`…); окна и панели
+  нумеруются с 1, `renumber-windows` включён, сообщения tmux показываются
+  дольше. В bash дополнение стало регистронезависимым и цветным, а
+  `autocd`, `cdspell`, `dirspell` и `globstar` включены по умолчанию.
 - `check-env`: в список известных ключей добавлены `EDITORS`, `DEFAULT_EDITOR`,
   `CODE_MEM`, `BROWSER_MEM` и `BROWSER_CPUS` — `update.sh` больше не пишет
   «неизвестный ключ» для этих настроек.

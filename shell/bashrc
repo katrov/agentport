@@ -9,6 +9,8 @@ HISTFILESIZE=200000
 HISTCONTROL=ignoreboth:erasedups
 HISTTIMEFORMAT='%F %T '
 shopt -s histappend checkwinsize
+# cd в каталог по имени и исправление опечаток, `**` — рекурсивный glob.
+shopt -s autocd cdspell dirspell globstar
 
 # ---------- bash-completion ----------
 if [ -f /usr/share/bash-completion/bash_completion ]; then
@@ -22,6 +24,20 @@ if command -v rg >/dev/null 2>&1; then
 fi
 [ -f /usr/share/doc/fzf/examples/key-bindings.bash ] && . /usr/share/doc/fzf/examples/key-bindings.bash
 [ -f /usr/share/doc/fzf/examples/completion.bash ] && . /usr/share/doc/fzf/examples/completion.bash
+
+# ---------- completion ----------
+# Цветные подсказки: LS_COLORS нужен для colored-stats. Не переопределяем,
+# если он уже задан окружением.
+if [ -z "${LS_COLORS:-}" ] && command -v dircolors >/dev/null 2>&1; then
+  eval "$(dircolors -b)"
+fi
+bind 'set completion-ignore-case on' 2>/dev/null
+bind 'set show-all-if-ambiguous on' 2>/dev/null
+bind 'set show-all-if-unmodified on' 2>/dev/null
+bind 'set colored-stats on' 2>/dev/null
+bind 'set completion-query-items 200' 2>/dev/null
+bind 'set page-completions off' 2>/dev/null
+bind 'set skip-completed-text on' 2>/dev/null
 
 # ---------- git prompt ----------
 [ -f /usr/lib/git-core/git-sh-prompt ] && . /usr/lib/git-core/git-sh-prompt

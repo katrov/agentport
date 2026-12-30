@@ -118,6 +118,29 @@ setTimeout(() => {
         self.assertIn(r'''bind '"\e[3;5~": kill-word' ''', bashrc)
         self.assertIn("enable-bracketed-paste on", bashrc)
 
+    def test_tmux_status_shows_session_name(self):
+        conf = (ROOT / "tmux.conf").read_text(encoding="utf-8")
+        self.assertIn(
+            'status-left "#[fg=#93c84f,bold] agentport · #S #[default]"', conf
+        )
+        self.assertIn("status-left-length 40", conf)
+        self.assertIn("base-index 1", conf)
+        self.assertIn("pane-base-index 1", conf)
+        self.assertIn("renumber-windows on", conf)
+
+    def test_bashrc_completion_and_cd_defaults(self):
+        bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
+        for marker in (
+            "shopt -s autocd cdspell dirspell globstar",
+            "set completion-ignore-case on",
+            "set show-all-if-ambiguous on",
+            "set show-all-if-unmodified on",
+            "set colored-stats on",
+            "set page-completions off",
+            "set skip-completed-text on",
+        ):
+            self.assertIn(marker, bashrc)
+
 
 if __name__ == "__main__":
     unittest.main()
