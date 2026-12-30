@@ -1,6 +1,17 @@
 #!/bin/sh
 set -e
 
+# Docker не выставляет USER, а ble.sh и часть CLI-инструментов его ожидают.
+export USER="${USER:-$(id -un 2>/dev/null || printf 'root')}"
+
+# Некоторые инструменты дописывают в ~/.bashrc/.profile `. /tmp/uvbin/env`.
+# После рестарта контейнера /tmp очищается, и каждый shell печатает ошибку.
+# Создаём пустую заготовку; если инструмент позже положит туда настоящий env,
+# он просто перезапишет файл.
+if [ ! -e /tmp/uvbin/env ]; then
+  mkdir -p /tmp/uvbin 2>/dev/null && : > /tmp/uvbin/env 2>/dev/null || true
+fi
+
 # Каталог проектов должен существовать при первом старте (volume пустой).
 mkdir -p /workspace/projects
 

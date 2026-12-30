@@ -185,6 +185,16 @@ setTimeout(() => {
         ):
             self.assertIn(marker, conf)
 
+    def test_shell_startup_has_no_known_noise(self):
+        bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
+        self.assertIn('if [ -z "${USER:-}" ]', bashrc)
+        self.assertIn("# Docker может не выставить USER", bashrc)
+        self.assertNotIn("edit_magic_accept", bashrc)
+        entrypoint = (ROOT / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn('export USER="${USER:-', entrypoint)
+        self.assertIn("if [ ! -e /tmp/uvbin/env ]", entrypoint)
+        self.assertIn(": > /tmp/uvbin/env", entrypoint)
+
     def test_prompt_jump_shortcut_for_ttyd_and_notification_target(self):
         terminal = (ROOT / "cli-proxy" / "static" / "terminal.js").read_text(
             encoding="utf-8"

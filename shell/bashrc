@@ -3,6 +3,12 @@
 # Подключается из ~/.bashrc (entrypoint добавляет source, не затирая твой).
 [[ $- == *i* ]] || return 0
 
+# Docker может не выставить USER, а ble.sh проверяет его до загрузки.
+if [ -z "${USER:-}" ]; then
+  USER="$(id -un 2>/dev/null || printf 'root')"
+  export USER
+fi
+
 # ---------- история ----------
 HISTSIZE=100000
 HISTFILESIZE=200000
@@ -167,10 +173,11 @@ PROMPT_COMMAND='_agentport_precmd'
 # ---------- ble.sh: подсветка/автодополнение/поиск ----------
 if [ -f /usr/share/blesh/ble.sh ]; then
   . /usr/share/blesh/ble.sh
-  bleopt complete_auto_complete=1
-  bleopt complete_auto_history=1
-  bleopt history_share=1
-  bleopt edit_magic_accept=1
+  if declare -F bleopt >/dev/null 2>&1; then
+    bleopt complete_auto_complete=1
+    bleopt complete_auto_history=1
+    bleopt history_share=1
+  fi
 fi
 
 if declare -F blehook >/dev/null 2>&1 && [ -z "${_agentport_ble_hook_registered:-}" ]; then
