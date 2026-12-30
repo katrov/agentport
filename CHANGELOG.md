@@ -2,16 +2,18 @@
 
 ## Unreleased
 
-- Workspace: добавлен экспериментальный инструмент «Чистый shell · Ghostty»
-  рядом с обычным shell. Это отдельный фронтенд на ghostty-web 0.4.0
-  (WASM-ядро Ghostty) поверх того же ttyd WebSocket и tmux: ввод/вывод,
-  resize, reconnect, шрифт/тема, OSC 52, выделение/копирование, ссылки,
-  mouse reporting (X10/1000/1002/1003, SGR 1006), bracketed paste, focus
-  events и ответы на DSR/DA; ссылки на localhost/внутренние имена открываются
-  в общем Chromium AgentPort. Shell integration (OSC 133): статус и
-  длительность последней команды, уведомления о завершении в фоне (клик
-  открывает Ghostty-панель), звонок терминала и переходы между prompt'ами в
-  tmux (prefix P/N и Ctrl+Shift+↑/↓). ZMODEM/sixel пока не перенесены.
+- Workspace: основной инструмент «Чистый shell» переведён на ghostty-web
+  0.4.0 (WASM-ядро Ghostty) поверх того же ttyd WebSocket и tmux. Отдельный
+  экспериментальный «Чистый shell · Ghostty» убран, а shell остаётся обычным
+  CLI-инструментом: сессии, проекты и несколько экземпляров работают как
+  раньше. Поддерживаются ввод/вывод, resize, reconnect, шрифт/тема, OSC 52,
+  выделение/копирование, ссылки, mouse reporting (X10/1000/1002/1003, SGR
+  1006), bracketed paste, focus events и ответы на DSR/DA; ссылки на
+  localhost/внутренние имена открываются в общем Chromium AgentPort. Shell
+  integration (OSC 133): статус и длительность последней команды,
+  уведомления о завершении в фоне (клик открывает нужную сессию shell),
+  звонок терминала и переходы между prompt'ами в tmux (prefix P/N и
+  Ctrl+Shift+↑/↓). ZMODEM/sixel пока не перенесены.
 - Shell: добавлены `zoxide` (`z`/`zi`) и `direnv`, а `bat` доступен как
   команда `bat` (пакет Debian ставит `batcat`); хуки zoxide/direnv
   встраиваются в общий `PROMPT_COMMAND` так, чтобы не терять код возврата

@@ -665,14 +665,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       key: "app:" + id, id, name, hint, kind: "gui", href, service
     });
   }
-  // Экспериментальный фронтенд рядом с «Чистым shell»: тот же ttyd/tmux,
-  // но рендерер ghostty-web. Открывает основную tmux-сессию shell.
-  wsTools.set("app:ghostty-shell", {
-    key: "app:ghostty-shell", id: "ghostty-shell",
-    name: "Чистый shell · Ghostty",
-    hint: "экспериментальный рендерер ghostty-web", kind: "gui",
-    href: cliBase + "static/ghostty/index.html?arg=shell", service: null
-  });
+  // Основной shell теперь открывается через ghostty-web, но остаётся
+  // обычным CLI-инструментом: у него те же сессии, проекты и экземпляры.
+  const shellTool = wsTools.get("cli:shell");
+  if (shellTool) {
+    shellTool.name = "Чистый shell · Ghostty";
+    shellTool.hint = "shell на ghostty-web";
+    shellTool.href = cliBase + "static/ghostty/index.html?arg=shell";
+  }
   wsTools.set("app:git", {
     key: "app:git", id: "git", name: "Git и SSH",
     hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
@@ -1617,6 +1617,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     if (!Array.isArray(saved)) return 0;
     let n = 0;
     saved.slice(0, wsLayout).forEach((item, i) => {
+      if (item && item.tool === "app:ghostty-shell") {
+        item = { tool: "cli:shell", session: "shell", project: null, page: null };
+      }
       if (!item || !item.tool) return;
       const tool = wsTools.get(item.tool);
       if (!tool) return;
@@ -1638,6 +1641,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   }
 
   function wsOpenTool(toolKey, session, project, page) {
+    if (toolKey === "app:ghostty-shell") {
+      toolKey = "cli:shell";
+      session = session || "shell";
+    }
     const tool = wsTools.get(toolKey);
     if (!tool) return;
     if (tool.id === "code") wsRequestCodeFolder();
@@ -1686,6 +1693,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsResolveAgentTool(value) {
     if (!value || typeof value !== "string") return null;
+    if (value === "app:ghostty-shell" || value === "ghostty-shell") return "cli:shell";
     if (wsTools.has(value)) return value;
     if (wsTools.has("cli:" + value)) return "cli:" + value;
     if (wsTools.has("app:" + value)) return "app:" + value;
@@ -1714,8 +1722,20 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
         return;
       }
       const app = parsed.searchParams.get("app");
+      if (app === "app:ghostty-shell") {
+        wsOpenTool(
+          "cli:shell",
+          parsed.searchParams.get("session") || "shell",
+          parsed.searchParams.get("project") || null,
+        );
+        return;
+      }
       if (!app || !wsTools.has(app)) return;
-      wsOpenTool(app, parsed.searchParams.get("session") || null);
+      wsOpenTool(
+        app,
+        parsed.searchParams.get("session") || null,
+        parsed.searchParams.get("project") || null,
+      );
       return;
     }
     wsOpenPage(url);
@@ -2353,9 +2373,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const nav = document.getElementById("ws-nav");
     const cliKeys = cliOrder.filter((id) => cliTools.some((t) => t[0] === id)).map((id) => "cli:" + id);
     const appKeys = appOrder.filter((id) => guiApps.some((t) => t[0] === id)).map((id) => "app:" + id);
-    const shellAt = cliKeys.indexOf("cli:shell");
-    if (shellAt >= 0) cliKeys.splice(shellAt + 1, 0, "app:ghostty-shell");
-    else cliKeys.push("app:ghostty-shell");
     const groups = [
       ["ТЕРМИНАЛ", cliKeys],
       ["ОРКЕСТРАЦИЯ", ["app:tasks", "app:team"]],
@@ -2443,8 +2460,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const restored = wsRestorePanes();
     if (!restored) {
       const last = parsePaneKey(localStorage.getItem(WS_LAST_KEY));
-      if (last && wsTools.has(last.toolKey)) {
-        wsOpenTool(last.toolKey, last.session);
+      const lastToolKey = last ? wsResolveAgentTool(last.toolKey) : null;
+      if (last && lastToolKey) {
+        wsOpenTool(lastToolKey, last.session);
       } else {
         document.getElementById("ws-empty").hidden = false;
         document.getElementById("ws-panes").hidden = true;

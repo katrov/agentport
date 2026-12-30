@@ -205,9 +205,8 @@ setTimeout(() => {
             ROOT / "cli-proxy" / "static" / "ghostty" / "client.js"
         ).read_text(encoding="utf-8")
         self.assertIn("terminalNotificationUrl", client)
-        self.assertIn(
-            '"/?app=" + encodeURIComponent("app:ghostty-shell")', client
-        )
+        self.assertIn('encodeURIComponent("cli:shell")', client)
+        self.assertIn('"&session=" +', client)
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertIn('url.startsWith("/?")', index)
         self.assertIn('parsed.searchParams.get("app")', index)
@@ -248,19 +247,23 @@ setTimeout(() => {
             self.assertIn(marker, client)
 
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
-        self.assertIn('wsTools.set("app:ghostty-shell"', index)
+        self.assertNotIn('wsTools.set("app:ghostty-shell"', index)
         self.assertIn(
-            'href: cliBase + "static/ghostty/index.html?arg=shell"', index
+            'shellTool.href = cliBase + "static/ghostty/index.html?arg=shell"',
+            index,
         )
-        self.assertIn(
-            'cliKeys.splice(shellAt + 1, 0, "app:ghostty-shell")', index
-        )
+        self.assertIn('shellTool.name = "Чистый shell · Ghostty"', index)
+        self.assertIn('item.tool === "app:ghostty-shell"', index)
+        self.assertIn('toolKey === "app:ghostty-shell"', index)
+        self.assertIn('app === "app:ghostty-shell"', index)
+        self.assertIn('parsed.searchParams.get("project")', index)
         self.assertIn('agentportApi("/api/agent/open"', index)
         self.assertIn('type !== "agentport:terminal-open-url"', index)
         self.assertIn('type !== "agentport:terminal-notify"', index)
         self.assertIn('agentportApi("/api/agent/notify"', index)
         interface = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
-        self.assertIn('["app:ghostty-shell", "Чистый shell · Ghostty"]', interface)
+        self.assertIn('["cli:shell", "Чистый shell · Ghostty"]', interface)
+        self.assertNotIn('["app:ghostty-shell"', interface)
 
         node = shutil.which("node")
         if node:

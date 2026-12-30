@@ -133,10 +133,17 @@ function hideStatus() {
 
 const params = new URLSearchParams(window.location.search);
 const argValues = params.getAll("arg");
-const terminalLabel =
-  argValues.length > 1 ? argValues[1] : argValues[0] || "shell";
+const terminalSession = argValues.length > 1 ? argValues[1] : "shell";
+const terminalProject = argValues.length > 2 ? argValues[2] : "";
+const terminalLabel = terminalSession;
 const terminalNotificationUrl =
-  "/?app=" + encodeURIComponent("app:ghostty-shell");
+  "/?app=" +
+  encodeURIComponent("cli:shell") +
+  "&session=" +
+  encodeURIComponent(terminalSession) +
+  (terminalProject
+    ? "&project=" + encodeURIComponent(terminalProject)
+    : "");
 const wsOverride = params.get("ws");
 const hasTokenOverride = params.has("token");
 const tokenOverride = hasTokenOverride ? params.get("token") || "" : null;
