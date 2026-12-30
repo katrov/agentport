@@ -368,8 +368,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   };
 
   function iconSvg(id) {
-    const map = ICONS[id];
-    const colors = ICON_COLORS[id] || ["#c3c7d1", "#f6f7f9"];
+    const map = ICONS[id] || (id === "ghostty-shell" ? ICONS.shell : null);
+    const colors = ICON_COLORS[id] ||
+      (id === "ghostty-shell" ? ICON_COLORS.shell : null) ||
+      ["#c3c7d1", "#f6f7f9"];
     if (!map) return "";
     let rects = "";
     map.forEach((row, y) => {
@@ -663,6 +665,14 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       key: "app:" + id, id, name, hint, kind: "gui", href, service
     });
   }
+  // Экспериментальный фронтенд рядом с «Чистым shell»: тот же ttyd/tmux,
+  // но рендерер ghostty-web. Открывает основную tmux-сессию shell.
+  wsTools.set("app:ghostty-shell", {
+    key: "app:ghostty-shell", id: "ghostty-shell",
+    name: "Чистый shell · Ghostty",
+    hint: "экспериментальный рендерер ghostty-web", kind: "gui",
+    href: cliBase + "static/ghostty/index.html?arg=shell", service: null
+  });
   wsTools.set("app:git", {
     key: "app:git", id: "git", name: "Git и SSH",
     hint: "ключи и вход в GitHub / GitLab", kind: "gui", href: "/git.html", service: null
@@ -2332,6 +2342,9 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     const nav = document.getElementById("ws-nav");
     const cliKeys = cliOrder.filter((id) => cliTools.some((t) => t[0] === id)).map((id) => "cli:" + id);
     const appKeys = appOrder.filter((id) => guiApps.some((t) => t[0] === id)).map((id) => "app:" + id);
+    const shellAt = cliKeys.indexOf("cli:shell");
+    if (shellAt >= 0) cliKeys.splice(shellAt + 1, 0, "app:ghostty-shell");
+    else cliKeys.push("app:ghostty-shell");
     const groups = [
       ["ТЕРМИНАЛ", cliKeys],
       ["ОРКЕСТРАЦИЯ", ["app:tasks", "app:team"]],

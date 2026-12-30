@@ -1,0 +1,52 @@
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #1d1d22;
+  color: #f6f7f9;
+}
+
+#terminal {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  overflow: hidden;
+  outline: none;
+}
+
+#terminal canvas {
+  display: block;
+}
+
+#ghostty-status {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(29, 29, 34, 0.86);
+  color: #f6f7f9;
+  font: 14px/1.4 "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;
+  text-align: center;
+  pointer-events: none;
+}
+
+#ghostty-status[hidden] {
+  display: none;
+}
+
+body.bell::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: rgba(147, 200, 79, 0.12);
+}

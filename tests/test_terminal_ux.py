@@ -160,6 +160,49 @@ setTimeout(() => {
         self.assertIn('_agentport_ps1 "$st"', block)
         self.assertNotIn("_agentport_st=$?", bashrc)
 
+    def test_ghostty_web_client_is_served_next_to_shell(self):
+        base = ROOT / "cli-proxy" / "static" / "ghostty"
+        for name in (
+            "index.html",
+            "client.js",
+            "client.css",
+            "ghostty-web.js",
+            "ghostty-vt.wasm",
+            "LICENSE",
+        ):
+            path = base / name
+            self.assertTrue(path.is_file(), path)
+            self.assertGreater(path.stat().st_size, 0, path)
+
+        client = (base / "client.js").read_text(encoding="utf-8")
+        for marker in (
+            "Ghostty.load",
+            "new Terminal(",
+            "FitAddon",
+            'new WebSocket(wsUrl, ["tty"])',
+            "AuthToken",
+            "observeOsc52",
+            "applyPreferences",
+        ):
+            self.assertIn(marker, client)
+
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('wsTools.set("app:ghostty-shell"', index)
+        self.assertIn(
+            'href: cliBase + "static/ghostty/index.html?arg=shell"', index
+        )
+        self.assertIn(
+            'cliKeys.splice(shellAt + 1, 0, "app:ghostty-shell")', index
+        )
+        interface = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
+        self.assertIn('["app:ghostty-shell", "Чистый shell · Ghostty"]', interface)
+
+        node = shutil.which("node")
+        if node:
+            subprocess.run(
+                [node, "--check", str(base / "client.js")], check=True
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
