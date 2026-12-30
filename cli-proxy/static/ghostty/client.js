@@ -184,6 +184,220 @@ async function boot() {
   }
   window.addEventListener("resize", () => fitAddon.fit());
 
+  const terminalEl = document.getElementById("terminal");
+
+  function wasmMode(mode) {
+    try {
+      return !!(terminal.wasmTerm && terminal.wasmTerm.getMode(mode, false));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Ghostty WASM отвечает на DSR/DA-запросы (курсор, device attributes)
+  // самостоятельно; эти ответы надо вернуть в PTY, иначе часть TUI-программ
+  // не сможет определить размер/позицию курсора.
+  function flushResponses() {
+    const wasm = terminal.wasmTerm;
+    if (!wasm || typeof wasm.hasResponse !== "function") return;
+    try {
+      for (let i = 0; i < 64 && wasm.hasResponse(); i++) {
+        const response = wasm.readResponse();
+        if (!response) break;
+        sendInput(response);
+      }
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function cellPosition(event) {
+    const renderer = terminal.renderer;
+    const canvas = terminalEl.querySelector("canvas");
+    if (!renderer || !canvas) return null;
+    const metrics =
+      typeof renderer.getMetrics === "function"
+        ? renderer.getMetrics()
+        : { width: renderer.charWidth, height: renderer.charHeight };
+    const width = (metrics && metrics.width) || renderer.charWidth;
+    const height = (metrics && metrics.height) || renderer.charHeight;
+    if (!width || !height) return null;
+    const rect = canvas.getBoundingClientRect();
+    const column = Math.max(
+      1,
+      Math.min(
+        terminal.cols,
+        Math.floor((event.clientX - rect.left) / width) + 1,
+      ),
+    );
+    const row = Math.max(
+      1,
+      Math.min(
+        terminal.rows,
+        Math.floor((event.clientY - rect.top) / height) + 1,
+      ),
+    );
+    return { column, row };
+  }
+
+  function mouseModifiers(event) {
+    return (event.altKey ? 8 : 0) | (event.ctrlKey ? 16 : 0);
+  }
+
+  function sendMouse(button, column, row, release, motion, event) {
+    const modifiers = mouseModifiers(event);
+    if (wasmMode(1006)) {
+      const code = button + modifiers + (motion ? 32 : 0);
+      sendInput(
+        "\x1b[<" +
+          code +
+          ";" +
+          column +
+          ";" +
+          row +
+          (release ? "m" : "M"),
+      );
+      return;
+    }
+    // X10/legacy-кодирование: три байта после ESC [ M.
+    let code = button + modifiers + (motion ? 32 : 0);
+    if (release) code = 3 + modifiers;
+    if (column > 223 || row > 223) return;
+    sendInput(
+      "\x1b[M" +
+        String.fromCharCode(32 + code) +
+        String.fromCharCode(32 + column) +
+        String.fromCharCode(32 + row),
+    );
+  }
+
+  function mouseTrackingRuns(event) {
+    // Shift в обычных терминалах оставляет локальное выделение текста.
+    if (event.shiftKey) return false;
+    return !!(terminal.wasmTerm && terminal.wasmTerm.hasMouseTracking());
+  }
+
+  function mouseInside(event) {
+    return !!(event.target && terminalEl.contains(event.target));
+  }
+
+  let mouseButton = -1;
+
+  window.addEventListener(
+    "mousedown",
+    (event) => {
+      if (!mouseInside(event) || !mouseTrackingRuns(event)) return;
+      const pos = cellPosition(event);
+      if (!pos || event.button > 2) return;
+      mouseButton = event.button;
+      sendMouse(event.button, pos.column, pos.row, false, false, event);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      terminal.focus();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "mouseup",
+    (event) => {
+      const active = mouseButton >= 0;
+      if (!active && (!mouseInside(event) || !mouseTrackingRuns(event))) return;
+      const pos = cellPosition(event);
+      if (!pos) return;
+      const button = active ? mouseButton : event.button;
+      if (button < 0 || button > 2) return;
+      sendMouse(button, pos.column, pos.row, true, false, event);
+      mouseButton = -1;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "mousemove",
+    (event) => {
+      if (!mouseInside(event) && mouseButton < 0) return;
+      if (!mouseTrackingRuns(event)) return;
+      if (!wasmMode(1003) && !(wasmMode(1002) && mouseButton >= 0)) return;
+      const pos = cellPosition(event);
+      if (!pos) return;
+      sendMouse(
+        mouseButton >= 0 ? mouseButton : 3,
+        pos.column,
+        pos.row,
+        false,
+        true,
+        event,
+      );
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "wheel",
+    (event) => {
+      if (!mouseInside(event) || !mouseTrackingRuns(event)) return;
+      const pos = cellPosition(event);
+      if (!pos) return;
+      let button = 0;
+      if (event.deltaY < 0) button = 64;
+      else if (event.deltaY > 0) button = 65;
+      else if (event.deltaX < 0) button = 66;
+      else if (event.deltaX > 0) button = 67;
+      else return;
+      sendMouse(button, pos.column, pos.row, false, false, event);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true, passive: false },
+  );
+
+  for (const type of ["click", "dblclick", "contextmenu"]) {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (!mouseInside(event) || !mouseTrackingRuns(event)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      true,
+    );
+  }
+
+  window.addEventListener("blur", () => {
+    mouseButton = -1;
+  });
+
+  terminalEl.addEventListener(
+    "paste",
+    (event) => {
+      const text =
+        event.clipboardData && event.clipboardData.getData("text/plain");
+      if (!text) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      terminal.paste(text);
+    },
+    true,
+  );
+
+  let terminalHasFocus = false;
+  terminalEl.addEventListener("focusin", () => {
+    if (terminalHasFocus) return;
+    terminalHasFocus = true;
+    if (wasmMode(1004)) sendInput("\x1b[I");
+  });
+  terminalEl.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && terminalEl.contains(event.relatedTarget)) return;
+    if (!terminalHasFocus) return;
+    terminalHasFocus = false;
+    if (wasmMode(1004)) sendInput("\x1b[O");
+  });
+
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let socket = null;
@@ -256,6 +470,7 @@ async function boot() {
     } else {
       terminal.write(data);
     }
+    flushResponses();
   }
 
   function handleOsc52(bodyBytes) {

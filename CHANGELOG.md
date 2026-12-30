@@ -5,8 +5,10 @@
 - Workspace: добавлен экспериментальный инструмент «Чистый shell · Ghostty»
   рядом с обычным shell. Это отдельный фронтенд на ghostty-web 0.4.0
   (WASM-ядро Ghostty) поверх того же ttyd WebSocket и tmux: ввод/вывод,
-  resize, reconnect, шрифт/тема, OSC 52, выделение/копирование и ссылки.
-  Mouse reporting, ZMODEM/sixel и shell integration пока не перенесены.
+  resize, reconnect, шрифт/тема, OSC 52, выделение/копирование, ссылки,
+  mouse reporting (X10/1000/1002/1003, SGR 1006), bracketed paste, focus
+  events и ответы на DSR/DA. ZMODEM/sixel и shell integration пока не
+  перенесены.
 - Shell: добавлены `zoxide` (`z`/`zi`) и `direnv`, а `bat` доступен как
   команда `bat` (пакет Debian ставит `batcat`); хуки zoxide/direnv
   встраиваются в общий `PROMPT_COMMAND` так, чтобы не терять код возврата

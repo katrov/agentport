@@ -183,6 +183,9 @@ setTimeout(() => {
             "AuthToken",
             "observeOsc52",
             "applyPreferences",
+            "hasMouseTracking",
+            "readResponse",
+            "terminal.paste",
         ):
             self.assertIn(marker, client)
 
