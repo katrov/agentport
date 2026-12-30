@@ -1706,7 +1706,18 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
 
   function wsOpenNotificationTarget(url) {
     if (typeof url !== "string" || url === "/" || url.charAt(0) !== "/" || url.startsWith("//")) return;
-    if (url.startsWith("/?")) return;
+    if (url.startsWith("/?")) {
+      let parsed;
+      try {
+        parsed = new URL(url, location.origin);
+      } catch (e) {
+        return;
+      }
+      const app = parsed.searchParams.get("app");
+      if (!app || !wsTools.has(app)) return;
+      wsOpenTool(app, parsed.searchParams.get("session") || null);
+      return;
+    }
     wsOpenPage(url);
   }
 
@@ -2977,13 +2988,18 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       .slice(0, 120);
     const body = String(event.data.body || "").trim().slice(0, 2000);
     if (!title || !body) return;
+    const rawUrl = typeof event.data.url === "string" ? event.data.url : "";
+    const url =
+      rawUrl.length <= 512 && rawUrl.startsWith("/") && !rawUrl.startsWith("//")
+        ? rawUrl
+        : "/";
     agentportApi("/api/agent/notify", {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Agentport": "1"},
       body: JSON.stringify({
         title,
         body,
-        url: "/",
+        url,
         tag: "agentport-terminal",
       }),
     }, {silent: true}).catch(() => {});

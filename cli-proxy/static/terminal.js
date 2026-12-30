@@ -41,6 +41,23 @@
 
       if (typeof term.refresh === "function") term.refresh(0, term.rows - 1);
       if (typeof term.fit === "function") term.fit();
+
+      // Переход к предыдущему/следующему prompt (shell integration OSC 133)
+      // через нативные команды tmux. Prefix tmux по умолчанию C-b.
+      if (
+        !term.__agentportPromptJump &&
+        typeof term.attachCustomKeyEventHandler === "function" &&
+        typeof term.input === "function"
+      ) {
+        term.__agentportPromptJump = true;
+        term.attachCustomKeyEventHandler(function (event) {
+          if (event.type !== "keydown") return true;
+          if (!event.shiftKey || (!event.ctrlKey && !event.metaKey) || event.altKey) return true;
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return true;
+          term.input(event.key === "ArrowUp" ? "\x02P" : "\x02N", true);
+          return false;
+        });
+      }
     })();
   });
 })();

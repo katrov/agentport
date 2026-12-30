@@ -135,6 +135,8 @@ const params = new URLSearchParams(window.location.search);
 const argValues = params.getAll("arg");
 const terminalLabel =
   argValues.length > 1 ? argValues[1] : argValues[0] || "shell";
+const terminalNotificationUrl =
+  "/?app=" + encodeURIComponent("app:ghostty-shell");
 const wsOverride = params.get("ws");
 const hasTokenOverride = params.has("token");
 const tokenOverride = hasTokenOverride ? params.get("token") || "" : null;
@@ -701,6 +703,7 @@ async function boot() {
           code +
           ")" +
           (duration >= 200 ? " за " + (duration / 1000).toFixed(1) + " с" : ""),
+        url: terminalNotificationUrl,
       });
     }
   }
@@ -853,6 +856,7 @@ async function boot() {
         notifyParent({
           title: "Терминал · " + terminalLabel,
           body: "Звонок терминала",
+          url: terminalNotificationUrl,
         });
       }
     }

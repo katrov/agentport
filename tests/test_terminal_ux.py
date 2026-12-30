@@ -185,6 +185,23 @@ setTimeout(() => {
         ):
             self.assertIn(marker, conf)
 
+    def test_prompt_jump_shortcut_for_ttyd_and_notification_target(self):
+        terminal = (ROOT / "cli-proxy" / "static" / "terminal.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("attachCustomKeyEventHandler", terminal)
+        self.assertIn('"\\x02P"', terminal)
+        client = (
+            ROOT / "cli-proxy" / "static" / "ghostty" / "client.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("terminalNotificationUrl", client)
+        self.assertIn(
+            '"/?app=" + encodeURIComponent("app:ghostty-shell")', client
+        )
+        index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('url.startsWith("/?")', index)
+        self.assertIn('parsed.searchParams.get("app")', index)
+
     def test_ghostty_web_client_is_served_next_to_shell(self):
         base = ROOT / "cli-proxy" / "static" / "ghostty"
         for name in (
