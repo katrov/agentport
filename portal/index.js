@@ -624,7 +624,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     ["opencode", "OpenCode", "агент sst"],
     ["omp", "oh-my-pi", "агент oh-my-pi"],
     ["hermes", "Hermes", "агент Nous Research"],
-    ["shell", "Чистый shell", "без агента"],
+    ["shell", "Shell", "без агента"],
     ["nvim", "Neovim", "модальный редактор (git + LSP)"],
     ["helix", "Helix", "быстрый редактор (LSP из коробки)"],
     ["micro", "Micro", "простой редактор (Ctrl+S)"]
@@ -669,7 +669,7 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
   // обычным CLI-инструментом: у него те же сессии, проекты и экземпляры.
   const shellTool = wsTools.get("cli:shell");
   if (shellTool) {
-    shellTool.name = "Чистый shell · Ghostty";
+    shellTool.name = "Shell";
     shellTool.hint = "shell на ghostty-web";
     shellTool.href = cliBase + "static/ghostty/index.html?arg=shell";
   }

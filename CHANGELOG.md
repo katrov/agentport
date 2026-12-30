@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Workspace: основной инструмент «Чистый shell» переведён на ghostty-web
+- Workspace: основной инструмент «Shell» (бывший «Чистый shell») переведён на ghostty-web
   0.4.0 (WASM-ядро Ghostty) поверх того же ttyd WebSocket и tmux. Отдельный
   экспериментальный «Чистый shell · Ghostty» убран, а shell остаётся обычным
   CLI-инструментом: сессии, проекты и несколько экземпляров работают как

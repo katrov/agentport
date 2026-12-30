@@ -252,7 +252,7 @@ setTimeout(() => {
             'shellTool.href = cliBase + "static/ghostty/index.html?arg=shell"',
             index,
         )
-        self.assertIn('shellTool.name = "Чистый shell · Ghostty"', index)
+        self.assertIn('shellTool.name = "Shell"', index)
         self.assertIn('item.tool === "app:ghostty-shell"', index)
         self.assertIn('toolKey === "app:ghostty-shell"', index)
         self.assertIn('app === "app:ghostty-shell"', index)
@@ -262,7 +262,7 @@ setTimeout(() => {
         self.assertIn('type !== "agentport:terminal-notify"', index)
         self.assertIn('agentportApi("/api/agent/notify"', index)
         interface = (ROOT / "portal" / "interface.html").read_text(encoding="utf-8")
-        self.assertIn('["cli:shell", "Чистый shell · Ghostty"]', interface)
+        self.assertIn('["cli:shell", "Shell"]', interface)
         self.assertNotIn('["app:ghostty-shell"', interface)
 
         node = shutil.which("node")
