@@ -372,9 +372,10 @@ async function boot() {
     mouseButton = -1;
   });
 
-  terminalEl.addEventListener(
+  window.addEventListener(
     "paste",
     (event) => {
+      if (!mouseInside(event)) return;
       const text =
         event.clipboardData && event.clipboardData.getData("text/plain");
       if (!text) return;
