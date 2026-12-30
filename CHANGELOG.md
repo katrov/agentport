@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `check-env`: в список известных ключей добавлены `EDITORS`, `DEFAULT_EDITOR`,
+  `CODE_MEM`, `BROWSER_MEM` и `BROWSER_CPUS` — `update.sh` больше не пишет
+  «неизвестный ключ» для этих настроек.
 - Grok Build (бывший Cursor CLI): новый инструмент `grok` в AgentPort — установка
   официальным unified-installer'ом, выбор моделей, файловая авторизация
   `~/.grok/auth.json`, `--trust --always-approve` для управляемых сессий и
