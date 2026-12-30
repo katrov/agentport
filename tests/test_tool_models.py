@@ -31,6 +31,24 @@ class ToolModelsTest(unittest.TestCase):
             {"id": "bar", "label": "Bar"},
         ])
 
+    def test_grok_parser(self):
+        output = (
+            "You are logged in with cursor.com.\n\n"
+            "Default model: grok-4.7\n\n"
+            "Available models:\n"
+            "  - auto-smart\n"
+            "  * grok-4.7 (default)\n"
+            "  - composer-2.5\n"
+        )
+        with mock.patch.object(self.tm, "_run", return_value=output):
+            models = self.tm._grok_models()
+        self.assertEqual(models, [
+            {"id": "auto-smart", "label": "auto-smart"},
+            {"id": "grok-4.7", "label": "grok-4.7"},
+            {"id": "composer-2.5", "label": "composer-2.5"},
+        ])
+        self.assertIn("--model", self.tm.model_arguments("grok", "grok-4.7"))
+
     def test_codex_parser_filters_hidden_models(self):
         payload = {"models": [
             {"slug": "shown", "display_name": "Shown", "visibility": "list"},

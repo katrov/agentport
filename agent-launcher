@@ -75,7 +75,7 @@ case "$tool" in
     fi
     start "$editor_cmd"
     ;;
-  claude|codex|qwen|dsh|cursor-agent|kimi|devin|agy|glm|gigachat|opencode|omp)
+  claude|codex|qwen|dsh|cursor-agent|grok|kimi|devin|agy|glm|gigachat|opencode|omp)
     session="${session:-$tool}"
     if ! tmux has-session -t "$session" 2>/dev/null; then
       count=$(count_live "$tool")
@@ -113,6 +113,15 @@ case "$tool" in
         fi
         hint="Для входа в Cursor CLI выполните agent login или задайте CURSOR_API_KEY."
         ;;
+      grok)
+        # Grok Build хранит вход в ~/.grok/auth.json; ключи окружения тоже
+        # поддерживаются. Без авторизации сразу запускаем login.
+        if [ ! -s "$HOME/.grok/auth.json" ] && [ -z "${GROK_BUILD_API_KEY:-}" ] \
+            && [ -z "${GROK_API_KEY:-}" ]; then
+          run_cmd="grok login --device-auth && grok"
+        fi
+        hint="Для входа в Grok Build выполните grok login."
+        ;;
       claude) hint="Для входа выполните claude /login или задайте ANTHROPIC_API_KEY." ;;
       gigachat) hint="Нужен GIGACHAT_CREDENTIALS — Управление → Переменные окружения." ;;
       glm) hint="Нужен GLM_API_KEY — Управление → Переменные окружения." ;;
@@ -134,7 +143,7 @@ case "$tool" in
     ;;
   *)
     echo "Неизвестный инструмент: $tool"
-    echo "Доступно: claude codex qwen dsh cursor-agent kimi devin agy glm gigachat opencode omp hermes shell nvim helix micro"
+    echo "Доступно: claude codex qwen dsh cursor-agent grok kimi devin agy glm gigachat opencode omp hermes shell nvim helix micro"
     sleep 3
     session="${session:-shell}"
     start "bash"

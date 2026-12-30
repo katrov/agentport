@@ -273,10 +273,11 @@ EXPOSE 7681
 FROM base AS shell
 ARG TARGETARCH
 ARG CURSOR_VERSION=2026.12.15-99da7c2
+ARG GROK_VERSION=2.0.31
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/root/.cache/uv \
-    CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" \
+    CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" GROK_VERSION="$GROK_VERSION" \
     bash /opt/agentport/install-agents.sh /opt/agentport/tools.conf
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 

@@ -1,4 +1,7 @@
+import json
 import pathlib
+import shutil
+import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -10,6 +13,7 @@ class TerminalUxTest(unittest.TestCase):
         self.assertIn("location /static/", conf)
         self.assertIn("/static/terminal.css", conf)
         self.assertIn("/static/terminal.js", conf)
+        self.assertIn("/static/clipboard.js", conf)
         self.assertIn("JetBrainsMono-Regular.woff2", conf)
 
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
@@ -43,6 +47,62 @@ class TerminalUxTest(unittest.TestCase):
         self.assertIn("document.fonts.load", js)
         self.assertIn("window.term", js)
         self.assertIn("options.fontFamily", js)
+
+    def test_terminal_clipboard_bridge_handles_osc52(self):
+        js = (ROOT / "cli-proxy" / "static" / "clipboard.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("registerOscHandler(52", js)
+        self.assertIn("navigator.clipboard", js)
+        self.assertIn("decodeBase64", js)
+        self.assertIn("term.input", js)
+        conf = (ROOT / "cli-proxy" / "nginx.conf").read_text(encoding="utf-8")
+        self.assertIn('src="/static/clipboard.js"', conf)
+
+    def test_osc52_handler_writes_browser_clipboard_and_replies_to_query(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        script = ROOT / "cli-proxy" / "static" / "clipboard.js"
+        harness = r"""
+const fs = require("fs");
+let handler = null, copied = "", input = "";
+globalThis.window = {
+  isSecureContext: true,
+  setTimeout,
+  term: {
+    parser: { registerOscHandler(id, cb) { handler = cb; } },
+    input(data) { input = data; },
+  },
+};
+Object.defineProperty(globalThis, "navigator", {
+  value: { clipboard: {
+    writeText(text) { copied = text; return Promise.resolve(); },
+    readText() { return Promise.resolve("clip"); },
+  } },
+  configurable: true,
+});
+globalThis.document = {
+  createElement() { return { style: {}, focus() {}, select() {}, remove() {} }; },
+  body: { appendChild() {} },
+  execCommand() {},
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+handler("c;" + Buffer.from("Привет", "utf8").toString("base64"));
+setTimeout(() => {
+  const first = copied;
+  handler("c;?");
+  setTimeout(() => console.log(JSON.stringify({ copied: first, input })), 50);
+}, 50);
+"""
+        result = subprocess.run(
+            [node, "-e", harness, str(script)],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["copied"], "Привет")
+        self.assertEqual(data["input"], "\x1b]52;c;Y2xpcA==\x07")
 
     def test_ttyd_uses_bundled_font_and_native_cursor(self):
         entrypoint = (ROOT / "entrypoint.sh").read_text(encoding="utf-8")

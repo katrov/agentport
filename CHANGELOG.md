@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Grok Build (бывший Cursor CLI): новый инструмент `grok` в AgentPort — установка
+  официальным unified-installer'ом, выбор моделей, файловая авторизация
+  `~/.grok/auth.json`, `--trust --always-approve` для управляемых сессий и
+  поддержка в UI/лаунчере. Старый `cursor-agent` остаётся для совместимости.
+- Терминал: добавлен OSC 52-мост в `cli-proxy`, поэтому копирование из `tmux`
+  и Grok Build (`/copy`, Ctrl+O и т.п.) теперь попадает в буфер браузера, а
+  запросы на вставку получают ответ с содержимым буфера.
 - Micro: в базовом `settings.json` `truecolor` теперь строка `"on"` вместо
   bool — micro 2.0.15 ожидает `auto|on|off` и печатал ошибку типа при старте.
 - Neovim: конфиг переведён на актуальный API nvim-lspconfig 2.x

@@ -21,7 +21,7 @@ ERROR_TTL = 30
 
 # Инструменты, которым можно передать --model при запуске сессии.
 MODEL_TOOLS = {
-    "claude", "glm", "codex", "cursor-agent", "qwen",
+    "claude", "glm", "codex", "cursor-agent", "grok", "qwen",
     "kimi", "gigachat", "opencode", "omp",
 }
 
@@ -67,6 +67,18 @@ def _cursor_models():
         model_id, label = model_id.strip(), label.strip()
         if model_id:
             models.append({"id": model_id, "label": label or model_id})
+    return models
+
+
+def _grok_models():
+    out = _run(["grok", "models"])
+    models = []
+    for raw in out.splitlines():
+        line = _clean(raw)
+        match = re.match(r"^[*-]\s+(\S+)(?:\s+\(default\))?$", line)
+        if match:
+            mid = match.group(1)
+            models.append({"id": mid, "label": mid})
     return models
 
 
@@ -116,6 +128,8 @@ def _opencode_models():
 def _discover(tool):
     if tool == "cursor-agent":
         return _cursor_models(), "discovered"
+    if tool == "grok":
+        return _grok_models(), "discovered"
     if tool == "codex":
         return _codex_models(), "discovered"
     if tool == "opencode":

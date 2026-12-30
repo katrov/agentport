@@ -66,6 +66,24 @@ if [ "$(get cursor-agent)" = "1" ]; then
   chmod +x /opt/cursor-agent/cursor-agent 2>/dev/null || true
 fi
 
+# Grok Build (formerly Cursor CLI): official unified installer, pinned version.
+# Install into /opt so it survives the agenthome volume at /root; auth and
+# sessions still live in ~/.grok. The installer verifies its own SHA256.
+if [ "$(get grok)" = "1" ]; then
+  G="${GROK_VERSION:-2.0.31}"
+  if curl -fsSL "https://x.ai/cli/unified/install.sh" -o /tmp/grok-install.sh \
+      && GROK_HOME=/opt/grok bash /tmp/grok-install.sh "$G"; then
+    if [ -x /opt/grok/bin/agent-host ]; then
+      ln -sf /opt/grok/bin/grok /usr/local/bin/grok
+    else
+      echo "WARN: grok binary missing after install" >&2
+    fi
+  else
+    echo "WARN: grok download failed" >&2
+  fi
+  rm -f /tmp/grok-install.sh
+fi
+
 if [ "$(get devin)" = "1" ]; then
   curl -fsSL https://cli.devin.ai/install.sh | bash || echo "WARN: devin installer failed" >&2
 fi
@@ -137,7 +155,7 @@ if [ "$(get glm)" != "1" ]; then
 fi
 
 echo "--- selected agents ---"
-for c in claude codex qwen dsh cursor-agent kimi devin agy glm opencode omp gigachat; do
+for c in claude codex qwen dsh cursor-agent grok kimi devin agy glm opencode omp gigachat; do
   if command -v "$c" >/dev/null 2>&1; then
     printf '%-14s %s\n' "$c" "$(command -v "$c")"
   else

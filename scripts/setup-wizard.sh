@@ -190,7 +190,7 @@ wizard_host_stage() {
 }
 
 # ---------- агенты ----------
-AGENT_ORDER=(claude codex qwen dsh kimi opencode cursor-agent devin agy glm gigachat hermes omp)
+AGENT_ORDER=(claude codex qwen dsh kimi opencode cursor-agent grok devin agy glm gigachat hermes omp)
 declare -A AGENT_DESC=(
   [claude]="Claude Code (Anthropic)"
   [codex]="Codex (OpenAI)"
@@ -199,6 +199,7 @@ declare -A AGENT_DESC=(
   [kimi]="Kimi Code"
   [opencode]="OpenCode"
   [cursor-agent]="Cursor Agent"
+  [grok]="Grok Build (xAI, бывший Cursor CLI)"
   [devin]="Devin CLI"
   [agy]="Antigravity CLI"
   [glm]="GLM (Claude Code + Z.ai)"

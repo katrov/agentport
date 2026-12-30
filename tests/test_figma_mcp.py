@@ -140,6 +140,11 @@ class FigmaMcpConfigTest(unittest.TestCase):
                 'model = "gpt-5"\n[mcp_servers.other]\nurl = "http://other/mcp"\n',
                 encoding="utf-8",
             )
+            (home / ".grok").mkdir()
+            (home / ".grok" / "config.toml").write_text(
+                'model = "grok-4.7"\n[mcp_servers.other]\nurl = "http://other/mcp"\n',
+                encoding="utf-8",
+            )
             (home / ".qwen" / "settings.json").write_text(
                 json.dumps({"theme": "dark", "mcpServers": {"other": {"url": "http://other/mcp"}}}),
                 encoding="utf-8",
@@ -160,6 +165,7 @@ class FigmaMcpConfigTest(unittest.TestCase):
                     "XDG_CONFIG_HOME": str(home / ".config"),
                     "CODEX_HOME": str(home / ".codex"),
                     "KIMI_CODE_HOME": str(home / ".kimi-code"),
+                    "GROK_HOME": "",
                     "AGENTPORT_MCP_NO_CLI": "1",
                     "PI_CONFIG_DIR": "",
                     "PI_CODING_AGENT_DIR": "",
@@ -223,8 +229,13 @@ class FigmaMcpConfigTest(unittest.TestCase):
                 self.assertEqual(
                     codex["mcp_servers"][NAME], {"url": URL}
                 )
+                grok = tomllib.loads((home / ".grok" / "config.toml").read_text(encoding="utf-8"))
+                self.assertEqual(grok["model"], "grok-4.7")
+                self.assertIn("other", grok["mcp_servers"])
+                self.assertEqual(grok["mcp_servers"][NAME], {"url": URL})
             else:  # pragma: no cover
                 self.assertIn("[mcp_servers.figma-developer-mcp]", (home / ".codex" / "config.toml").read_text(encoding="utf-8"))
+                self.assertIn("[mcp_servers.figma-developer-mcp]", (home / ".grok" / "config.toml").read_text(encoding="utf-8"))
 
             # Повторный запуск не должен перезаписывать существующую запись.
             (home / ".claude.json").write_text(

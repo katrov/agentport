@@ -53,7 +53,7 @@ import tool_models  # noqa: E402
 
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
-    "cursor-agent": "cursor-agent", "kimi": "kimi", "devin": "devin",
+    "cursor-agent": "cursor-agent", "grok": "grok", "kimi": "kimi", "devin": "devin",
     "agy": "agy", "glm": "glm", "gigachat": "gigachat", "opencode": "opencode", "omp": "omp",
     "hermes": "hermes",
     "shell": "bash",
@@ -62,7 +62,7 @@ BINARIES = {
 }
 
 ALLOWED = {
-    "claude", "codex", "qwen", "dsh", "cursor-agent", "kimi",
+    "claude", "codex", "qwen", "dsh", "cursor-agent", "grok", "kimi",
     "devin", "agy", "glm", "opencode", "omp", "hermes", "shell",
     "nvim", "helix", "micro",
 }
@@ -133,6 +133,7 @@ RESUME = {
     "kimi": "kimi --continue",
     "hermes": "hermes --resume",
     "cursor-agent": "cursor-agent --continue",
+    "grok": "grok --continue",
     "omp": "omp --resume",
 }
 
@@ -507,6 +508,7 @@ TOOL_REQUIREMENTS = {
     "glm": ([("GLM_API_KEY", "Z.ai API key")], False),
     "claude": ([("ANTHROPIC_API_KEY", "API-ключ Anthropic (или вход через claude /login)")], False),
     "cursor-agent": ([("CURSOR_API_KEY", "CURSOR_API_KEY (или вход через agent login)")], False),
+    "grok": ([("GROK_BUILD_API_KEY", "Grok Build API-ключ (или вход через grok login)")], False),
 }
 
 
@@ -535,6 +537,11 @@ def _has_tool_auth(tool):
                    for k in ("accessToken", "refreshToken", "apiKey")):
                 return True
         return False
+    if tool == "grok":
+        if any(os.environ.get(v) for v in ("GROK_BUILD_API_KEY", "GROK_API_KEY")):
+            return True
+        grok_home = os.environ.get("GROK_HOME") or os.path.join(home, ".grok")
+        return bool(_read_json_file(os.path.join(grok_home, "auth.json")))
     if tool == "claude":
         if any(os.environ.get(v) for v in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")):
             return True
@@ -762,6 +769,10 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
             # Управляемые сессии Cursor должны работать без интерактивных
             # подтверждений доверия к workspace и каждого shell-вызова.
             invocation += " --trust --force"
+        if base == "grok" and role in ("lead", "worker", "reviewer"):
+            # Управляемая сессия Grok Build: доверяем рабочему каталогу и не
+            # останавливаемся на подтверждениях инструментов.
+            invocation += " --trust --always-approve"
     cmd = "bash -lc " + shlex.quote(invocation)
     env = dict(env or {})
     if model:
@@ -934,7 +945,8 @@ def lead_prompt(team):
 def _send_assignment(session, prompt):
     # CLI в интерактивной панели не подтверждает приём через send-keys.
     # Фактическое начало работы подтверждается отдельно через task accept.
-    time.sleep(1.2)
+    # Grok Build стартует TUI медленнее остальных CLI.
+    time.sleep(2.5 if session_base(session) == "grok" else 1.2)
     target = "=" + session + ":"
     if session not in running_sessions():
         raise RuntimeError(f"{session} exited before prompt delivery")
@@ -1146,7 +1158,7 @@ class TeamRuntime:
         requirement = missing_credentials().get(tool)
         if requirement and requirement.get("hard"):
             return False
-        if tool in ("claude", "cursor-agent"):
+        if tool in ("claude", "cursor-agent", "grok"):
             return _has_tool_auth(tool)
         return True
 

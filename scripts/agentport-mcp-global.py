@@ -312,6 +312,12 @@ def configure_codex() -> bool:
     return add_toml_mcp_server(base / "config.toml", URL)
 
 
+def configure_grok() -> bool:
+    grok_home = os.environ.get("GROK_HOME")
+    base = pathlib.Path(grok_home) if grok_home else _home() / ".grok"
+    return add_toml_mcp_server(base / "config.toml", URL)
+
+
 def configure_kimi() -> bool:
     value = os.environ.get("KIMI_CODE_HOME")
     base = pathlib.Path(value) if value else _home() / ".kimi-code"
@@ -402,6 +408,9 @@ def main() -> int:
 
     # Codex: ~/.codex/config.toml (или CODEX_HOME).
     configure_codex()
+
+    # Grok Build: ~/.grok/config.toml (или GROK_HOME).
+    configure_grok()
 
     # OMP: ~/.omp/agent/mcp.json.
     configure_omp()

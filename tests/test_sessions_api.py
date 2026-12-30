@@ -316,6 +316,42 @@ class SessionsApiTest(unittest.TestCase):
              "AGENTPORT_MODEL=auto", command), calls,
         )
 
+    def test_grok_managed_session_auto_approves(self):
+        calls = []
+
+        def fake_tmux(*args):
+            calls.append(args)
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
+             mock.patch.object(self.api, "running_sessions", return_value=[]):
+            self.api.start_session("grok", role="worker", model="grok-4.7")
+        command = "bash -lc " + self.api.shlex.quote(
+            self.api._connector_env_prefix("grok")
+            + "grok --model grok-4.7 --trust --always-approve"
+        )
+        self.assertIn(
+            ("new-session", "-d", "-s", "grok", "-e",
+             "AGENTPORT_MODEL=grok-4.7", command), calls)
+
+    def test_team_runtime_available_grok_file_auth(self):
+        with tempfile.TemporaryDirectory() as home:
+            base_env = {
+                "HOME": home,
+                "GROK_HOME": "",
+                "GROK_BUILD_API_KEY": "",
+                "GROK_API_KEY": "",
+            }
+            with mock.patch.dict(self.api.os.environ, base_env), \
+                 mock.patch.object(self.api, "available_tools", return_value=["grok"]):
+                runtime = self.api.TeamRuntime
+                self.assertFalse(runtime.available({"tool": "grok"}))
+                grok_dir = os.path.join(home, ".grok")
+                os.makedirs(grok_dir, exist_ok=True)
+                with open(os.path.join(grok_dir, "auth.json"), "w", encoding="utf-8") as fh:
+                    fh.write('{"token": "ok"}')
+                self.assertTrue(runtime.available({"tool": "grok"}))
+
     def test_team_runtime_allows_soft_missing_credentials(self):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(
                 self.api.os.environ,

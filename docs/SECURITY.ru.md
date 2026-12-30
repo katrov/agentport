@@ -104,7 +104,9 @@
 - Версии CLI-агентов (`@anthropic-ai/claude-code`, `@openai/codex`,
   `@qwen-code/qwen-code`, `@deepseek-ai/dsh`, `@moonshot-ai/kimi-code`,
   `opencode-ai`) и `web-push` закреплены; `ttyd` проверяется по SHA256;
-  tmux-плагины — по тегам. Обновление — отдельным PR, а не случайным `latest`.
+  Grok Build ставится официальным unified-installer'ом закреплённой версии
+  (установщик сам проверяет SHA256); tmux-плагины — по тегам. Обновление —
+  отдельным PR, а не случайным `latest`.
 - Базовые образы и upstream-образы закреплены digest'ами; Dependabot ведёт
   `github-actions`, `pip` (`requirements-ci.txt`), `npm` (`tests/e2e`),
   `docker` (Dockerfile'ы) и `docker-compose` (`compose.yaml`).

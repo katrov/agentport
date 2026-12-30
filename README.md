@@ -28,9 +28,9 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **Portal** — workspace with a sidebar and up to 4 panels, service and agent statuses, icon buttons for power, output and file upload in the panel header (labels in tooltips), drag-and-drop ordering of terminals and applications, and two-stage sidebar collapsing: first to icons, then to a narrow strip with a hover toolbar. Double-clicking the sidebar toggle hides it completely, and double-clicking it again while hidden expands it fully. In the collapsed sidebar, running sessions open in a popover on hover (tap on touch devices). Unused tools can be hidden in **Management → Interface settings** (stored in the browser); management actions live on the **Management** page. The header shows connection state as a compact dot, while the version and commit live on the **Management** page. Update/connection notifications appear as an icon at the bottom of the sidebar only while something is active; clicking it opens a popup with the message and actions, and notification targets open inside the workspace panel so the sidebar stays visible. The icon and its footer line are hidden when there are no active notifications. Changing the 1/2/3/4 layout does not reload open tools; on phones, multi-panel layouts show the active panel plus a tab strip.
 - **Git and SSH** — a dedicated screen for issuing an SSH key (with public-key copy) and signing in to the GitHub / GitLab CLI via device code or a hidden token from "Secrets and connectors".
 - **Agent statuses** — "working / waiting / ready" in the workspace and a browser notification when an agent waits for input (Claude hooks, Codex notify; for the rest, last activity).
-- **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/omp, plus a **Restore** button.
+- **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/grok/omp, plus a **Restore** button.
 - **PWA and notifications** — install the portal on iPhone/iPad/Android and desktop, an app badge with the number of waiting agents (`setAppBadge`), browser notifications for `waiting` / `done`, and Web Push (VAPID subscribe/send) when the tab is closed.
-- **Clipboard** — shared text between devices: `/clipboard.html` + `/api/clipboard`.
+- **Clipboard** — shared text between devices (`/clipboard.html` + `/api/clipboard`) plus an OSC 52 bridge in the web terminal, so `tmux` copy and Grok Build `/copy` reach the browser clipboard.
 - **Environment variables in the UI** — `/env.html`: view, create, edit and delete `.env`, and manage arbitrary global variables in `.env.global` for applications and the CLI; changed rows are highlighted, one "Save changes" button writes all edits as a batch, and "Reapply everything" regenerates configs and recreates services.
 - **Server status** — disk, memory, load, uptime and service health: `/status.html` + `/api/sys` + `/api/power/status`.
 - **Container logs** — `/logs.html`: container picker, highlighted search, time filter, follow (auto-refresh), pause and log download (`/api/power/containers`, `/api/power/logs`).
@@ -223,7 +223,7 @@ tmux-resurrect + tmux-continuum save the layout and scrollback every 5 minutes i
 restores the layout and starts previously running agents with resume commands:
 
 `claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`,
-`hermes --resume`, `cursor-agent --continue`, `omp --resume`.
+`hermes --resume`, `cursor-agent --continue`, `grok --continue`, `omp --resume`.
 
 Disable auto-restore with `AGENTPORT_AUTO_RESTORE=0` in the `shell` environment.
 
@@ -1030,7 +1030,8 @@ access to Figma without putting `FIGMA_API_KEY` into agent containers:
   untouched;
 - once the secret and connector are ready, the shell adds an entry named
   `figma-developer-mcp` to the user-level (global) configs of Claude Code,
-  Codex, OMP, Qwen, Cursor, Kimi Code, Devin, Antigravity, OpenCode and Hermes;
+  Codex, OMP, Qwen, Cursor, Grok Build, Kimi Code, Devin, Antigravity,
+  OpenCode and Hermes;
   DSH receives it through `--patch /opt/dsh/figma-mcp.patch.yml` for all AgentPort
   DSH projects and sessions;
 - `download_figma_images` writes into the shared `/figma-images` volume, which
@@ -1242,7 +1243,8 @@ Authorization is almost always designed for a remote browser:
 | Claude Code | `claude setup-token` - open URL and paste code |
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
-| Cursor Agent | `agent login` (legacy `cursor-agent login`) — open the link, CLI is waiting; or `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
+| Grok Build | `grok login` — open the link (or ask for a device code) and sign in; or `GROK_BUILD_API_KEY` |
+| Cursor Agent (legacy) | `agent login` (legacy `cursor-agent login`) — open the link, CLI is waiting; or `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` - select provider, OAuth or `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
@@ -1253,12 +1255,14 @@ Authorization is almost always designed for a remote browser:
 
 Tokens are stored in `/root` (volume `agenthome`).
 
-Cursor Agent is the **Cursor CLI** (package `agent-cli-runtime`, commands `agent`
-and `cursor-agent`), not Cursor IDE or the `cursor` command. It runs in a container
-with file-based storage (`AGENT_CLI_CREDENTIAL_STORE=file`), and tokens live at
-`~/.config/cursor/auth.json`. Old copies in `~/.local/share/cursor-agent/versions`
-and `~/.local/bin` no longer shadow the image version: the wrapper always runs the
-CLI from `/opt/cursor-agent`.
+**Grok Build** is the successor to the Cursor CLI (`grok`, formerly
+`cursor-agent`/`agent`), not Cursor IDE or the `cursor` command. AgentPort
+installs Grok Build from the official unified installer at a pinned version
+into `/opt/grok`; environment `PATH` finds `/usr/local/bin/grok`, while auth
+and sessions stay in `~/.grok`. The old Cursor CLI remains installed as
+`cursor-agent` for compatibility with existing teams and sessions. Its wrapper
+uses `/opt/cursor-agent`, with file-based storage
+(`AGENT_CLI_CREDENTIAL_STORE=file`) and tokens at `~/.config/cursor/auth.json`.
 
 ### SSH and Git CLI
 

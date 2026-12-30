@@ -45,9 +45,9 @@ Self-hosted браузерное рабочее место для AI-агент�
   телефоне многопанельные раскладки показывают активную панель и полосу вкладок.
 - **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного, вход в GitHub / GitLab CLI по device-code или по скрытому токену из «Секретов и подключений».
 - **Статусы агентов** — «работает / ждёт / готово» в workspace, браузерное уведомление, когда агент ждёт ответа (Claude — хуки, Codex — notify; для остальных — последняя активность).
-- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/omp, кнопка «Восстановить».
+- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/grok/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
-- **Буфер обмена** — общий текст между устройствами: `/clipboard.html` + `/api/clipboard`.
+- **Буфер обмена** — общий текст между устройствами (`/clipboard.html` + `/api/clipboard`) и OSC 52-мост в веб-терминале: копирование из `tmux` и Grok Build `/copy` попадает в буфер браузера.
 - **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`,
   а также произвольные глобальные переменные в `.env.global` для приложений и CLI;
   изменённые поля подсвечиваются, одна кнопка «Сохранить изменения» пишет все
@@ -255,7 +255,7 @@ agentport team show "$team"
 tmux-resurrect + tmux-continuum сохраняют раскладку и скроллбек каждые 5 минут в `agenthome`. Кнопка «Восстановить» (и авто-restore через 3 с после старта) поднимает раскладку и запускает ранее работавших агентов с resume-командами:
 
 `claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`,
-`hermes --resume`, `cursor-agent --continue`, `omp --resume`.
+`hermes --resume`, `cursor-agent --continue`, `grok --continue`, `omp --resume`.
 
 Отключить авто-restore: `AGENTPORT_AUTO_RESTORE=0` в окружении `shell`.
 
@@ -1062,7 +1062,7 @@ MCP-доступ к Figma без передачи `FIGMA_API_KEY` в агент�
 - пока секрет не задан, сервис ждёт и глобальные MCP-конфиги не меняются;
 - после появления секрета и регистрации коннектора shell один раз добавляет запись
   `figma-developer-mcp` в пользовательские (global) конфиги Claude Code, Codex,
-  OMP, Qwen, Cursor, Kimi Code, Devin, Antigravity, OpenCode и Hermes; DSH
+  OMP, Qwen, Cursor, Grok Build, Kimi Code, Devin, Antigravity, OpenCode и Hermes; DSH
   получает её через `--patch /opt/dsh/figma-mcp.patch.yml` во всех проектах и сессиях
   AgentPort DSH;
 - `download_figma_images` складывает файлы в общий том `/figma-images`; он же
@@ -1277,7 +1277,8 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | Claude Code | `claude setup-token` — открыть URL и вставить код |
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
-| Cursor Agent | `agent login` (legacy `cursor-agent login`) — открыть ссылку, CLI ждёт; или `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
+| Grok Build | `grok login` — открыть ссылку (или запросить device-code) и войти; или `GROK_BUILD_API_KEY` |
+| Cursor Agent (legacy) | `agent login` (legacy `cursor-agent login`) — открыть ссылку, CLI ждёт; или `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
@@ -1288,12 +1289,14 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 Токены сохраняются в `/root` (volume `agenthome`).
 
-Cursor Agent — это **Cursor CLI** (пакет `agent-cli-runtime`, команды `agent` и
-`cursor-agent`), а не Cursor IDE и не команда `cursor`. В контейнере он
-использует файловое хранилище (`AGENT_CLI_CREDENTIAL_STORE=file`), токены
-лежат в `~/.config/cursor/auth.json`. Старые копии из
-`~/.local/share/cursor-agent/versions` и `~/.local/bin` больше не перекрывают
-версию из образа: wrapper всегда запускает CLI из `/opt/cursor-agent`.
+**Grok Build** — преемник Cursor CLI (`grok`, бывшие `cursor-agent`/`agent`),
+а не Cursor IDE и не команда `cursor`. AgentPort ставит Grok Build официальным
+unified-installer'ом закреплённой версии в `/opt/grok`; в `PATH` находится
+`/usr/local/bin/grok`, а авторизация и сессии остаются в `~/.grok`. Старый
+Cursor CLI остаётся установленным как `cursor-agent` для совместимости с
+существующими командами и сессиями. Его wrapper использует `/opt/cursor-agent`,
+файловое хранилище (`AGENT_CLI_CREDENTIAL_STORE=file`) и токены в
+`~/.config/cursor/auth.json`.
 
 ### SSH и Git CLI
 

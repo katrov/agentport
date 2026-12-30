@@ -5,7 +5,7 @@
   const teamPath = teamId ? "/api/teams/" + encodeURIComponent(teamId) : "/api/teams";
   const taskPath = (task, action) => `/api/tasks/${encodeURIComponent(task.id)}/${action}`;
   const toolLabels = {
-    claude: "Claude Code", codex: "Codex", qwen: "Qwen Code", "cursor-agent": "Cursor Agent",
+    claude: "Claude Code", codex: "Codex", qwen: "Qwen Code", "cursor-agent": "Cursor Agent", grok: "Grok Build",
     kimi: "Kimi Code", devin: "Devin CLI", agy: "Antigravity CLI", glm: "GLM", gigachat: "GigaChat",
     opencode: "OpenCode", omp: "oh-my-pi", hermes: "Hermes", dsh: "DeepSeek Harness"
   };

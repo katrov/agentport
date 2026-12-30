@@ -105,7 +105,9 @@
 - CLI agent versions (`@anthropic-ai/claude-code`, `@openai/codex`,
   `@qwen-code/qwen-code`, `@deepseek-ai/dsh`, `@moonshot-ai/kimi-code`,
   `opencode-ai`) and `web-push` are pinned; `ttyd` is verified by SHA256;
-  tmux plugins are pinned by tag. Updates are separate PRs, not random `latest` pulls.
+  Grok Build is installed from the official unified installer at a pinned
+  version (the installer verifies its own SHA256); tmux plugins are pinned by
+  tag. Updates are separate PRs, not random `latest` pulls.
 - Base and upstream images are pinned by digest; Dependabot manages
   `github-actions`, `pip` (`requirements-ci.txt`), `npm` (`tests/e2e`), `docker`
   (Dockerfiles) and `docker-compose` (`compose.yaml`).
