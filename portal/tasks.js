@@ -14,7 +14,7 @@
   ];
   const toolNames = {
     claude: "Claude Code", codex: "Codex", qwen: "Qwen Code", dsh: "DeepSeek Harness",
-    "cursor-agent": "Cursor Agent", grok: "Grok Build", kimi: "Kimi Code", devin: "Devin CLI", agy: "Antigravity CLI",
+    grok: "Grok Build", kimi: "Kimi Code", devin: "Devin CLI", agy: "Antigravity CLI",
     glm: "GLM", gigachat: "GigaChat", opencode: "OpenCode", omp: "oh-my-pi", hermes: "Hermes",
   };
   const dates = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });

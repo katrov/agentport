@@ -46,26 +46,6 @@ if [ -n "$EXTRA_NPM" ]; then
   npm i -g --no-fund --no-audit $EXTRA_NPM || echo "WARN: npm packages install failed" >&2
 fi
 
-if [ "$(get cursor-agent)" = "1" ]; then
-  case "$ARCH" in
-    arm64) A=arm64 ;;
-    *)     A=x64 ;;
-  esac
-  V="${CURSOR_VERSION:-2026.12.15-99da7c2}"
-  mkdir -p /opt/cursor-agent
-  # Ставим напрямую в /opt, а не в /root: в рантайме /root перекрывается
-  # volume agenthome, и установленные туда бинарники пропадают.
-  if curl -fsSL "https://downloads.cursor.com/lab/${V}/linux/${A}/agent-cli-package.tar.gz" \
-      | tar xzf - -C /opt/cursor-agent --strip-components=1; then
-    if [ ! -x /opt/cursor-agent/cursor-agent ]; then
-      echo "WARN: cursor-agent binary missing after download" >&2
-    fi
-  else
-    echo "WARN: cursor-agent download failed" >&2
-  fi
-  chmod +x /opt/cursor-agent/cursor-agent 2>/dev/null || true
-fi
-
 # Grok Build (formerly Cursor CLI): official unified installer, pinned version.
 # Install into /opt so it survives the agenthome volume at /root; auth and
 # sessions still live in ~/.grok. The installer verifies its own SHA256.
@@ -75,6 +55,9 @@ if [ "$(get grok)" = "1" ]; then
       && GROK_HOME=/opt/grok bash /tmp/grok-install.sh "$G"; then
     if [ -x /opt/grok/bin/agent-host ]; then
       ln -sf /opt/grok/bin/grok /usr/local/bin/grok
+      # Grok's installer also adds a cursor-agent compatibility symlink; we
+      # intentionally expose only Grok Build in AgentPort.
+      rm -f /root/.local/bin/cursor-agent
     else
       echo "WARN: grok binary missing after install" >&2
     fi
@@ -142,20 +125,12 @@ fi
 
 mv /root/.local/bin/* /usr/local/bin/ 2>/dev/null || true
 
-# Cursor CLI кладёт версии в /root, который в рантайме перекрывается volume.
-# Wrapper выбирает самую новую версию между образом и volume; исходник лежит
-# в bin/cursor-agent-wrapper и тестируется отдельно.
-if [ "$(get cursor-agent)" = "1" ]; then
-  install -m 0755 /opt/agentport/cursor-agent-wrapper /usr/local/bin/cursor-agent
-  ln -sf /usr/local/bin/cursor-agent /usr/local/bin/agent
-fi
-
 if [ "$(get glm)" != "1" ]; then
   rm -f /usr/local/bin/glm
 fi
 
 echo "--- selected agents ---"
-for c in claude codex qwen dsh cursor-agent grok kimi devin agy glm opencode omp gigachat; do
+for c in claude codex qwen dsh grok kimi devin agy glm opencode omp gigachat; do
   if command -v "$c" >/dev/null 2>&1; then
     printf '%-14s %s\n' "$c" "$(command -v "$c")"
   else

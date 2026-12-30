@@ -14,7 +14,7 @@ class GrokBuildConfigTest(unittest.TestCase):
         self.assertIn("GROK_HOME=/opt/grok", installer)
         self.assertIn("/opt/grok/bin/grok /usr/local/bin/grok", installer)
         self.assertIn(
-            "for c in claude codex qwen dsh cursor-agent grok kimi",
+            "for c in claude codex qwen dsh grok kimi",
             installer,
         )
 
@@ -22,13 +22,39 @@ class GrokBuildConfigTest(unittest.TestCase):
         template = (ROOT / "tools.conf.example").read_text(encoding="utf-8")
         wizard = (ROOT / "scripts" / "setup-wizard.sh").read_text(encoding="utf-8")
         self.assertIn("grok=1", template)
-        self.assertIn("cursor-agent grok", wizard)
+        self.assertIn("kimi opencode grok", wizard)
         self.assertIn("[grok]=", wizard)
 
     def test_launcher_knows_grok(self):
         launcher = (ROOT / "agent-launcher").read_text(encoding="utf-8")
-        self.assertIn("cursor-agent|grok", launcher)
+        self.assertIn("dsh|grok", launcher)
         self.assertIn("grok login --device-auth", launcher)
+
+    def test_legacy_cursor_agent_is_removed(self):
+        for name in (
+            "sessions/api.py",
+            "sessions/tool_models.py",
+            "portal/index.js",
+            "portal/interface.html",
+            "portal/tasks.js",
+            "portal/sessions.html",
+            "portal/team-dashboard.js",
+            "agent-launcher",
+            "Dockerfile",
+            "scripts/setup-wizard.sh",
+            "scripts/agentport-mcp-global.py",
+            "tools.conf.example",
+        ):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertNotIn("cursor-agent", text, name)
+            self.assertNotIn("CURSOR_VERSION", text, name)
+        installer = (ROOT / "scripts" / "install-agents.sh").read_text(encoding="utf-8")
+        for needle in ("downloads.cursor.com", "/opt/cursor-agent", "cursor-agent-wrapper", "CURSOR_VERSION"):
+            self.assertNotIn(needle, installer)
+        entrypoint = (ROOT / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertNotIn("setup_cursor_agent", entrypoint)
+        self.assertFalse((ROOT / "bin" / "cursor-agent-wrapper").exists())
+        self.assertFalse((ROOT / "tests" / "test_cursor_agent.py").exists())
 
     def test_ui_lists_grok(self):
         files = (

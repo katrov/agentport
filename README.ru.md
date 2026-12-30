@@ -16,7 +16,7 @@ Self-hosted браузерное рабочее место для AI-агент�
 ## Что умеет
 
 - **Улучшенный shell** — ble.sh (подсветка/автодополнение), общая история на 100k, fzf (Ctrl-R история, Ctrl-T файлы, Alt-C cd), bash-completion, git-prompt, удобные алиасы; tmux 3.8 с большим scrollback, синхронизированным выводом (без мерцания TUI) и тёмной темой ttyd.
-- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
+- **CLI-агенты в браузере** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Grok Build, Devin, Antigravity CLI, GLM, чистый shell. Каждый живёт в своей tmux-сессии и переживает закрытие вкладки.
 - **Агентский интерфейс** — CLI `agentport` и автоматически установленный skill: агент может открыть URL, снять скриншот общего Chromium, показать уведомление, открыть/переключить панель и страницу проекта, загрузить файл и управлять сессиями других агентов.
 - **Общее окружение** — shell, DSH, Hermes и VS Code работают в одном образе и делят `HOME`, `/workspace`, tmux, PID namespace и `localhost`: логин в CLI, запущенный в одном инструменте, виден остальным, а dev-сервер на `localhost` открывается в браузере и доступен всем агентам.
 - **GUI-приложения** — удалённый XFCE-рабочий стол (Selkies) с Chromium, по умолчанию 1280×800 и русской локалью; отдельный браузер открывается single-app сеансом Selkies без рабочего стола. Chromium в обоих режимах использует плавную прокрутку колесом.
@@ -45,7 +45,7 @@ Self-hosted браузерное рабочее место для AI-агент�
   телефоне многопанельные раскладки показывают активную панель и полосу вкладок.
 - **Git и SSH** — отдельный экран: выпуск SSH-ключа с копированием публичного, вход в GitHub / GitLab CLI по device-code или по скрытому токену из «Секретов и подключений».
 - **Статусы агентов** — «работает / ждёт / готово» в workspace, браузерное уведомление, когда агент ждёт ответа (Claude — хуки, Codex — notify; для остальных — последняя активность).
-- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/cursor-agent/grok/omp, кнопка «Восстановить».
+- **Восстановление** — tmux-resurrect и tmux-continuum: автосейв каждые 5 минут, восстановление раскладки и resume-команды для claude/codex/opencode/kimi/hermes/grok/omp, кнопка «Восстановить».
 - **PWA и уведомления** — установка портала на iPhone/iPad/Android и десктоп, бейдж с числом ждущих агентов (`setAppBadge`), browser-уведомления на `waiting`/`done`; Web Push (VAPID, подписка и отправка) — уведомления при закрытой вкладке.
 - **Буфер обмена** — общий текст между устройствами (`/clipboard.html` + `/api/clipboard`) и OSC 52-мост в веб-терминале: копирование из `tmux` и Grok Build `/copy` попадает в буфер браузера.
 - **Переменные в UI** — `/env.html`: просмотр, создание, редактирование и удаление `.env`,
@@ -255,7 +255,7 @@ agentport team show "$team"
 tmux-resurrect + tmux-continuum сохраняют раскладку и скроллбек каждые 5 минут в `agenthome`. Кнопка «Восстановить» (и авто-restore через 3 с после старта) поднимает раскладку и запускает ранее работавших агентов с resume-командами:
 
 `claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`,
-`hermes --resume`, `cursor-agent --continue`, `grok --continue`, `omp --resume`.
+`hermes --resume`, `grok --continue`, `omp --resume`.
 
 Отключить авто-restore: `AGENTPORT_AUTO_RESTORE=0` в окружении `shell`.
 
@@ -1278,7 +1278,6 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
 | Grok Build | `grok login` — открыть ссылку (или запросить device-code) и войти; или `GROK_BUILD_API_KEY` |
-| Cursor Agent (legacy) | `agent login` (legacy `cursor-agent login`) — открыть ссылку, CLI ждёт; или `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` — выбор провайдера, OAuth или `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
@@ -1289,14 +1288,10 @@ BACKUP_PASSPHRASE='длинный пароль' CONFIRM=1 ./restore.sh backups/2
 
 Токены сохраняются в `/root` (volume `agenthome`).
 
-**Grok Build** — преемник Cursor CLI (`grok`, бывшие `cursor-agent`/`agent`),
-а не Cursor IDE и не команда `cursor`. AgentPort ставит Grok Build официальным
-unified-installer'ом закреплённой версии в `/opt/grok`; в `PATH` находится
-`/usr/local/bin/grok`, а авторизация и сессии остаются в `~/.grok`. Старый
-Cursor CLI остаётся установленным как `cursor-agent` для совместимости с
-существующими командами и сессиями. Его wrapper использует `/opt/cursor-agent`,
-файловое хранилище (`AGENT_CLI_CREDENTIAL_STORE=file`) и токены в
-`~/.config/cursor/auth.json`.
+**Grok Build** — терминальный агент xAI (`grok`), преемник Cursor CLI.
+AgentPort ставит его официальным unified-installer'ом закреплённой версии в
+`/opt/grok`; в `PATH` находится `/usr/local/bin/grok`, авторизация и сессии
+остаются в `~/.grok`. Старый Cursor Agent больше не поставляется.
 
 ### SSH и Git CLI
 
@@ -1654,7 +1649,6 @@ agentport skill                                 # инструкция для а
 - **`git pull`: `Permission denied` / файлы принадлежат root** — установка, `reset-2fa` или редактор работали под sudo. Выполни `make fix-perms` (вернёт владельца), затем `git pull`. Не запускай `git`, редактор и правку файлов под sudo; `./install.sh`/`./update.sh` сами повышают права только там, где нужно, и в конце возвращают владельца.
 - **`docker compose`: «variable is not set»** — нет `.env` или запускаешь не из каталога проекта. Запусти `./install.sh` (создаст `.env`) или `./scripts/migrate.sh` (дополнит существующий), проверь `./scripts/check-env.sh`. `make` на голой Ubuntu ставится отдельно (`sudo apt install make`); команды можно запускать и напрямую.
 - **нет QR при регистрации TOTP** — шаг с кодом в Authelia 4.39 не пропускается. Код не на почту, а в `authelia/notifications.txt` (`./scripts/2fa-code.sh`). После ввода кода появится QR. Если файла нет — `docker compose logs authelia --tail=30` и `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **Cursor Agent сразу выходит в shell** — это Cursor CLI (`agent`/`cursor-agent`), а не Cursor IDE. Выполни `agent login` (ссылка откроется в общем браузере) или задай `CURSOR_API_KEY`; проверь `agent about` и `which -a cursor-agent`. Если `agent` зависает без вывода, в старом volume могла остаться самодельная рекурсивная обёртка: `docker compose exec shell sh -lc 'mv ~/.local/share/cursor-agent/versions ~/.local/share/cursor-agent/versions.broken'`.
 - **статус «—»** — у агента нет хуков. Смотрите последнюю активность в workspace; для Codex проверьте `notify` в `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push не приходит** — разрешите уведомления (🔔), `shell` должен быть собран с `web-push`; проверьте `/root/.agentport/vapid.json` и `docker compose logs shell | grep -i push`.
 - **restore не вернул агента** — `docker compose logs shell | grep audit` (строки `action=restore`), том `agenthome` не должен быть пересоздан.

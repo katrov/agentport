@@ -74,18 +74,18 @@ class SessionsApiTest(unittest.TestCase):
 
     def test_restore_starts_missing_with_resume(self):
         calls = []
-        with mock.patch.object(self.api, "_read_saved", return_value=["claude", "cursor-agent"]), \
+        with mock.patch.object(self.api, "_read_saved", return_value=["claude", "grok"]), \
              mock.patch.object(self.api, "restore_layout", return_value=False), \
              mock.patch.object(self.api, "running_sessions", return_value=[]), \
              mock.patch.object(self.api, "start_session",
                                side_effect=lambda name, resume=False, **kwargs: calls.append((name, resume))), \
              mock.patch.object(self.api, "_persist_running", return_value=None):
             self.api.restore_sessions()
-        self.assertEqual(calls, [("claude", True), ("cursor-agent", True)])
+        self.assertEqual(calls, [("claude", True), ("grok", True)])
 
     def test_resume_map(self):
         self.assertEqual(self.api.RESUME["claude"], "claude --resume")
-        self.assertEqual(self.api.RESUME["cursor-agent"], "cursor-agent --continue")
+        self.assertEqual(self.api.RESUME["grok"], "grok --continue")
         self.assertEqual(self.api.RESUME["omp"], "omp --resume")
 
     def test_allocate_lead_session_avoids_foreign_session(self):
@@ -143,15 +143,14 @@ class SessionsApiTest(unittest.TestCase):
     def test_missing_credentials(self):
         with mock.patch.dict(self.api.os.environ,
                              {"GIGACHAT_CREDENTIALS": "", "GLM_API_KEY": "",
-                              "ANTHROPIC_API_KEY": "", "CURSOR_API_KEY": ""}):
+                              "ANTHROPIC_API_KEY": ""}):
             result = self.api.missing_credentials()
         self.assertIn("gigachat", result)
         self.assertTrue(result["gigachat"]["hard"])
         self.assertEqual(result["gigachat"]["missing"][0]["var"], "GIGACHAT_CREDENTIALS")
         self.assertIn("claude", result)
         self.assertFalse(result["claude"]["hard"])
-        self.assertIn("cursor-agent", result)
-        self.assertFalse(result["cursor-agent"]["hard"])
+        self.assertNotIn("cursor-agent", result)
 
     def test_credentials_present(self):
         with mock.patch.dict(self.api.os.environ,
@@ -162,7 +161,7 @@ class SessionsApiTest(unittest.TestCase):
     def test_running_sessions_skips_dead_panes(self):
         def fake_tmux(*args):
             return mock.Mock(returncode=0,
-                             stdout="claude\t0\ncursor-agent-2\t1\ncodex\t0\ncodex\t1\n")
+                             stdout="claude\t0\ngrok-2\t1\ncodex\t0\ncodex\t1\n")
 
         with mock.patch.object(self.api, "tmux", side_effect=fake_tmux):
             self.assertEqual(self.api.running_sessions(), ["claude", "codex"])
@@ -222,7 +221,8 @@ class SessionsApiTest(unittest.TestCase):
     def test_session_ok_multiple_instances(self):
         self.assertTrue(self.api.session_ok("claude"))
         self.assertTrue(self.api.session_ok("claude-2"))
-        self.assertTrue(self.api.session_ok("cursor-agent-3"))
+        self.assertTrue(self.api.session_ok("grok-3"))
+        self.assertFalse(self.api.session_ok("cursor-agent-3"))
         self.assertFalse(self.api.session_ok("claude-2-3"))
         self.assertFalse(self.api.session_ok("rm -rf"))
 
@@ -297,25 +297,6 @@ class SessionsApiTest(unittest.TestCase):
         )
         self.assertEqual(start_session.call_args.kwargs["role"], "reviewer")
 
-    def test_cursor_managed_session_auto_approves(self):
-        calls = []
-
-        def fake_tmux(*args):
-            calls.append(args)
-            return mock.Mock(returncode=0)
-
-        with mock.patch.object(self.api, "tmux", side_effect=fake_tmux), \
-             mock.patch.object(self.api, "running_sessions", return_value=[]):
-            self.api.start_session("cursor-agent", role="worker", model="auto")
-        command = "bash -lc " + self.api.shlex.quote(
-            self.api._connector_env_prefix("cursor-agent")
-            + "cursor-agent --model auto --trust --force"
-        )
-        self.assertIn(
-            ("new-session", "-d", "-s", "cursor-agent", "-e",
-             "AGENTPORT_MODEL=auto", command), calls,
-        )
-
     def test_grok_managed_session_auto_approves(self):
         calls = []
 
@@ -357,15 +338,13 @@ class SessionsApiTest(unittest.TestCase):
                 self.api.os.environ,
                 {"HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
                  "GIGACHAT_CREDENTIALS": "", "ANTHROPIC_API_KEY": "",
-                 "CLAUDE_CODE_OAUTH_TOKEN": "", "CURSOR_API_KEY": "",
-                 "CURSOR_AUTH_TOKEN": "", "CURSOR_API_KEY_FILE": ""},
+                 "CLAUDE_CODE_OAUTH_TOKEN": ""},
         ), mock.patch.object(
             self.api, "available_tools",
-            return_value=["claude", "cursor-agent", "gigachat", "shell", "omp"],
+            return_value=["claude", "gigachat", "shell", "omp"],
         ):
             runtime = self.api.TeamRuntime
             self.assertFalse(runtime.available({"tool": "claude"}))
-            self.assertFalse(runtime.available({"tool": "cursor-agent"}))
             self.assertTrue(runtime.available({"tool": "omp"}))
             self.assertFalse(runtime.available({"tool": "gigachat"}))
             self.assertFalse(runtime.available({"tool": "shell"}))
@@ -378,27 +357,12 @@ class SessionsApiTest(unittest.TestCase):
                 "GIGACHAT_CREDENTIALS": "",
                 "ANTHROPIC_API_KEY": "",
                 "CLAUDE_CODE_OAUTH_TOKEN": "",
-                "CURSOR_API_KEY": "",
-                "CURSOR_AUTH_TOKEN": "",
-                "CURSOR_API_KEY_FILE": "",
             }
             with mock.patch.dict(self.api.os.environ, base_env), mock.patch.object(
                 self.api, "available_tools",
-                return_value=["claude", "cursor-agent", "gigachat"],
+                return_value=["claude", "gigachat"],
             ):
                 runtime = self.api.TeamRuntime
-                # Пустой/невалидный auth-файл не считается логином.
-                cursor_dir = os.path.join(home, ".cursor")
-                os.makedirs(cursor_dir, exist_ok=True)
-                with open(os.path.join(cursor_dir, "auth.json"), "w", encoding="utf-8") as fh:
-                    fh.write("{}")
-                self.assertFalse(runtime.available({"tool": "cursor-agent"}))
-
-                # Файловый логин Cursor (~/.cursor/auth.json).
-                with open(os.path.join(cursor_dir, "auth.json"), "w", encoding="utf-8") as fh:
-                    fh.write('{"accessToken": "tok-123"}')
-                self.assertTrue(runtime.available({"tool": "cursor-agent"}))
-
                 # Файловый логин Claude (~/.claude/.credentials.json).
                 claude_dir = os.path.join(home, ".claude")
                 os.makedirs(claude_dir, exist_ok=True)
@@ -411,14 +375,12 @@ class SessionsApiTest(unittest.TestCase):
 
             with mock.patch.dict(
                 self.api.os.environ,
-                {**base_env, "ANTHROPIC_API_KEY": "sk-ant", "CURSOR_API_KEY": "cur-key",
-                 "GIGACHAT_CREDENTIALS": "giga-key"},
+                {**base_env, "ANTHROPIC_API_KEY": "sk-ant", "GIGACHAT_CREDENTIALS": "giga-key"},
             ), mock.patch.object(
                 self.api, "available_tools",
-                return_value=["claude", "cursor-agent", "gigachat"],
+                return_value=["claude", "gigachat"],
             ):
                 self.assertTrue(self.api.TeamRuntime.available({"tool": "claude"}))
-                self.assertTrue(self.api.TeamRuntime.available({"tool": "cursor-agent"}))
                 self.assertTrue(self.api.TeamRuntime.available({"tool": "gigachat"}))
 
     def test_stop_team_sessions_kills_only_team_sessions(self):

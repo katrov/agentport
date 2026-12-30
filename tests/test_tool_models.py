@@ -22,15 +22,6 @@ class ToolModelsTest(unittest.TestCase):
     def setUp(self):
         self.tm._cache.clear()
 
-    def test_cursor_parser(self):
-        output = "Available models\n\nfoo - Foo\nbar - Bar\n"
-        with mock.patch.object(self.tm, "_run", return_value=output):
-            models = self.tm._cursor_models()
-        self.assertEqual(models, [
-            {"id": "foo", "label": "Foo"},
-            {"id": "bar", "label": "Bar"},
-        ])
-
     def test_grok_parser(self):
         output = (
             "You are logged in with cursor.com.\n\n"

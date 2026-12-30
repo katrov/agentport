@@ -248,7 +248,6 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY tools.conf* /opt/agentport/
 RUN [ -f /opt/agentport/tools.conf ] || cp /opt/agentport/tools.conf.example /opt/agentport/tools.conf
 COPY scripts/install-agents.sh /opt/agentport/install-agents.sh
-COPY bin/cursor-agent-wrapper /opt/agentport/cursor-agent-wrapper
 COPY scripts/lib /opt/agentport/lib
 COPY glm /usr/local/bin/glm
 RUN chmod +x /opt/agentport/install-agents.sh
@@ -272,12 +271,11 @@ EXPOSE 7681
 # shell: все выбранные агенты, БЕЗ hermes
 FROM base AS shell
 ARG TARGETARCH
-ARG CURSOR_VERSION=2026.12.15-99da7c2
 ARG GROK_VERSION=2.0.31
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/root/.cache/uv \
-    CURSOR_VERSION="$CURSOR_VERSION" TARGETARCH="$TARGETARCH" GROK_VERSION="$GROK_VERSION" \
+    TARGETARCH="$TARGETARCH" GROK_VERSION="$GROK_VERSION" \
     bash /opt/agentport/install-agents.sh /opt/agentport/tools.conf
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 

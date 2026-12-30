@@ -121,7 +121,6 @@ class FigmaMcpConfigTest(unittest.TestCase):
             (home / ".config" / "devin").mkdir(parents=True)
             (home / ".gemini" / "config").mkdir(parents=True)
             (home / ".qwen").mkdir()
-            (home / ".cursor").mkdir()
             (home / ".kimi-code").mkdir()
             (home / ".config" / "opencode").mkdir(parents=True)
             # agy создаёт пустой mcp_config.json; это не должно считаться битым JSON.
@@ -196,9 +195,6 @@ class FigmaMcpConfigTest(unittest.TestCase):
             omp = read_json(".omp/agent/mcp.json")
             self.assertIn("other", omp["mcpServers"])
             self.assertEqual(omp["mcpServers"][NAME], {"type": "http", "url": URL})
-
-            cursor = read_json(".cursor/mcp.json")
-            self.assertEqual(cursor["mcpServers"][NAME], {"url": URL})
 
             kimi = read_json(".kimi-code/mcp.json")
             self.assertEqual(kimi["mcpServers"][NAME], {"url": URL})
@@ -285,12 +281,6 @@ class FigmaMcpConfigTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(bad.read_text(encoding="utf-8"), "{not json")
-            self.assertEqual(
-                json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))[
-                    "mcpServers"
-                ][NAME],
-                {"url": URL},
-            )
 
     @unittest.skipUnless(shutil.which("yq"), "yq is required for Hermes YAML merge")
     def test_hermes_existing_yaml_is_merged(self):

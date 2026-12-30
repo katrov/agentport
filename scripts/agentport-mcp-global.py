@@ -420,9 +420,6 @@ def main() -> int:
         home / ".qwen" / "settings.json", {"httpUrl": URL}
     )
 
-    # Cursor Agent: ~/.cursor/mcp.json (см. agent mcp --help).
-    add_json_mcp_server(home / ".cursor" / "mcp.json", {"url": URL})
-
     # Kimi Code: ~/.kimi-code/mcp.json.
     configure_kimi()
 

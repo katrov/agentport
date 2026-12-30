@@ -53,7 +53,7 @@ import tool_models  # noqa: E402
 
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
-    "cursor-agent": "cursor-agent", "grok": "grok", "kimi": "kimi", "devin": "devin",
+    "grok": "grok", "kimi": "kimi", "devin": "devin",
     "agy": "agy", "glm": "glm", "gigachat": "gigachat", "opencode": "opencode", "omp": "omp",
     "hermes": "hermes",
     "shell": "bash",
@@ -62,7 +62,7 @@ BINARIES = {
 }
 
 ALLOWED = {
-    "claude", "codex", "qwen", "dsh", "cursor-agent", "grok", "kimi",
+    "claude", "codex", "qwen", "dsh", "grok", "kimi",
     "devin", "agy", "glm", "opencode", "omp", "hermes", "shell",
     "nvim", "helix", "micro",
 }
@@ -132,7 +132,6 @@ RESUME = {
     "opencode": "opencode --continue",
     "kimi": "kimi --continue",
     "hermes": "hermes --resume",
-    "cursor-agent": "cursor-agent --continue",
     "grok": "grok --continue",
     "omp": "omp --resume",
 }
@@ -507,7 +506,6 @@ TOOL_REQUIREMENTS = {
     "gigachat": ([("GIGACHAT_CREDENTIALS", "GigaChat Authorization Key")], True),
     "glm": ([("GLM_API_KEY", "Z.ai API key")], False),
     "claude": ([("ANTHROPIC_API_KEY", "API-ключ Anthropic (или вход через claude /login)")], False),
-    "cursor-agent": ([("CURSOR_API_KEY", "CURSOR_API_KEY (или вход через agent login)")], False),
     "grok": ([("GROK_BUILD_API_KEY", "Grok Build API-ключ (или вход через grok login)")], False),
 }
 
@@ -524,19 +522,6 @@ def _read_json_file(path):
 def _has_tool_auth(tool):
     """Есть ли у инструмента ключ в окружении или файловый логин."""
     home = os.path.expanduser("~")
-    if tool == "cursor-agent":
-        if any(os.environ.get(v) for v in ("CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CURSOR_API_KEY_FILE")):
-            return True
-        xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
-        for path in (
-            os.path.join(xdg, "cursor", "auth.json"),
-            os.path.join(home, ".cursor", "auth.json"),
-        ):
-            data = _read_json_file(path)
-            if any(isinstance(data.get(k), str) and data.get(k).strip()
-                   for k in ("accessToken", "refreshToken", "apiKey")):
-                return True
-        return False
     if tool == "grok":
         if any(os.environ.get(v) for v in ("GROK_BUILD_API_KEY", "GROK_API_KEY")):
             return True
@@ -765,10 +750,6 @@ def start_session(name, resume=False, project=None, user="-", team=None, task=No
         invocation = _connector_env_prefix(base) + tool
         for arg in tool_models.model_arguments(base, model):
             invocation += " " + shlex.quote(arg)
-        if base == "cursor-agent" and role in ("lead", "worker", "reviewer"):
-            # Управляемые сессии Cursor должны работать без интерактивных
-            # подтверждений доверия к workspace и каждого shell-вызова.
-            invocation += " --trust --force"
         if base == "grok" and role in ("lead", "worker", "reviewer"):
             # Управляемая сессия Grok Build: доверяем рабочему каталогу и не
             # останавливаемся на подтверждениях инструментов.
@@ -953,8 +934,8 @@ def _send_assignment(session, prompt):
     result = tmux("send-keys", "-l", "-t", target, " ".join(prompt.splitlines()))
     if result is None or result.returncode:
         raise RuntimeError(f"cannot deliver prompt to {session}")
-    # Cursor Agent вставляет длинный текст в строку ввода асинхронно; Enter,
-    # отправленный сразу следом, теряется и задача остаётся в claimed.
+    # TUI-агенты вставляют длинный текст в строку ввода асинхронно; Enter,
+    # отправленный сразу следом, может потеряться и задача останется в claimed.
     time.sleep(1.0)
     result = tmux("send-keys", "-t", target, "Enter")
     if result is None or result.returncode:
@@ -1158,7 +1139,7 @@ class TeamRuntime:
         requirement = missing_credentials().get(tool)
         if requirement and requirement.get("hard"):
             return False
-        if tool in ("claude", "cursor-agent", "grok"):
+        if tool in ("claude", "grok"):
             return _has_tool_auth(tool)
         return True
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Каталог моделей по инструментам AgentPort.
 
-Для инструментов с собственным списком моделей (Cursor, Codex, OpenCode)
+Для инструментов с собственным списком моделей (Grok, Codex, OpenCode)
 список запрашивается у CLI и кешируется. Для остальных возвращается
 только «по умолчанию». Значение модели — это то, что принимает `--model`
 соответствующего инструмента.
@@ -21,7 +21,7 @@ ERROR_TTL = 30
 
 # Инструменты, которым можно передать --model при запуске сессии.
 MODEL_TOOLS = {
-    "claude", "glm", "codex", "cursor-agent", "grok", "qwen",
+    "claude", "glm", "codex", "grok", "qwen",
     "kimi", "gigachat", "opencode", "omp",
 }
 
@@ -51,23 +51,6 @@ def _run(args, timeout=25, env=None):
 def _clean(value):
     value = ANSI_RE.sub("", str(value or ""))
     return value.replace("\u200b", "").strip()
-
-
-def _cursor_models():
-    out = _run(["cursor-agent", "--list-models"])
-    models = []
-    for raw in out.splitlines():
-        line = _clean(raw)
-        if not line or line.lower().startswith("available models"):
-            continue
-        if " - " in line:
-            model_id, label = line.split(" - ", 1)
-        else:
-            model_id, label = line, line
-        model_id, label = model_id.strip(), label.strip()
-        if model_id:
-            models.append({"id": model_id, "label": label or model_id})
-    return models
 
 
 def _grok_models():
@@ -126,8 +109,6 @@ def _opencode_models():
 
 
 def _discover(tool):
-    if tool == "cursor-agent":
-        return _cursor_models(), "discovered"
     if tool == "grok":
         return _grok_models(), "discovered"
     if tool == "codex":

@@ -16,7 +16,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 ## Features
 
 - **Improved shell** — ble.sh (syntax highlighting and completion), shared 100k-line history, fzf (Ctrl-R history, Ctrl-T files, Alt-C cd), bash-completion, git-prompt and handy aliases; tmux 3.8 with large scrollback, synchronized output (no TUI flicker) and a dark ttyd theme.
-- **CLI agents in the browser** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Cursor Agent, Devin, Antigravity CLI, GLM and a plain shell. Each runs in its own tmux session and survives closing the tab.
+- **CLI agents in the browser** — Claude Code, Codex, Qwen, Kimi, OpenCode, oh-my-pi, Hermes, GigaChat, Grok Build, Devin, Antigravity CLI, GLM and a plain shell. Each runs in its own tmux session and survives closing the tab.
 - **Agent interface** — the `agentport` CLI and an auto-installed skill let agents open URLs, take screenshots from the shared Chromium, notify the user, open/focus workspace panels and project pages, upload files and control other agent sessions.
 - **Shared environment** — shell, DSH, Hermes and VS Code run in the same image and share `HOME`, `/workspace`, tmux, the PID namespace and `localhost`: a CLI login started in one tool is visible to the others, and a dev server on `localhost` opens in the browser and is reachable by all agents.
 - **GUI applications** — a remote XFCE desktop (Selkies) with Chromium, 1280×800 and Russian locale by default; the separate browser opens as a single-app Selkies session without a desktop. Both Chromium instances use smooth wheel scrolling.
@@ -28,7 +28,7 @@ tool portal, terminals with root inside the container, GUI applications and agen
 - **Portal** — workspace with a sidebar and up to 4 panels, service and agent statuses, icon buttons for power, output and file upload in the panel header (labels in tooltips), drag-and-drop ordering of terminals and applications, and two-stage sidebar collapsing: first to icons, then to a narrow strip with a hover toolbar. Double-clicking the sidebar toggle hides it completely, and double-clicking it again while hidden expands it fully. In the collapsed sidebar, running sessions open in a popover on hover (tap on touch devices). Unused tools can be hidden in **Management → Interface settings** (stored in the browser); management actions live on the **Management** page. The header shows connection state as a compact dot, while the version and commit live on the **Management** page. Update/connection notifications appear as an icon at the bottom of the sidebar only while something is active; clicking it opens a popup with the message and actions, and notification targets open inside the workspace panel so the sidebar stays visible. The icon and its footer line are hidden when there are no active notifications. Changing the 1/2/3/4 layout does not reload open tools; on phones, multi-panel layouts show the active panel plus a tab strip.
 - **Git and SSH** — a dedicated screen for issuing an SSH key (with public-key copy) and signing in to the GitHub / GitLab CLI via device code or a hidden token from "Secrets and connectors".
 - **Agent statuses** — "working / waiting / ready" in the workspace and a browser notification when an agent waits for input (Claude hooks, Codex notify; for the rest, last activity).
-- **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/cursor-agent/grok/omp, plus a **Restore** button.
+- **Recovery** — tmux-resurrect and tmux-continuum: autosave every 5 minutes, restore panel layouts and resume commands for claude/codex/opencode/kimi/hermes/grok/omp, plus a **Restore** button.
 - **PWA and notifications** — install the portal on iPhone/iPad/Android and desktop, an app badge with the number of waiting agents (`setAppBadge`), browser notifications for `waiting` / `done`, and Web Push (VAPID subscribe/send) when the tab is closed.
 - **Clipboard** — shared text between devices (`/clipboard.html` + `/api/clipboard`) plus an OSC 52 bridge in the web terminal, so `tmux` copy and Grok Build `/copy` reach the browser clipboard.
 - **Environment variables in the UI** — `/env.html`: view, create, edit and delete `.env`, and manage arbitrary global variables in `.env.global` for applications and the CLI; changed rows are highlighted, one "Save changes" button writes all edits as a batch, and "Reapply everything" regenerates configs and recreates services.
@@ -223,7 +223,7 @@ tmux-resurrect + tmux-continuum save the layout and scrollback every 5 minutes i
 restores the layout and starts previously running agents with resume commands:
 
 `claude --resume`, `codex resume`, `opencode --continue`, `kimi --continue`,
-`hermes --resume`, `cursor-agent --continue`, `grok --continue`, `omp --resume`.
+`hermes --resume`, `grok --continue`, `omp --resume`.
 
 Disable auto-restore with `AGENTPORT_AUTO_RESTORE=0` in the `shell` environment.
 
@@ -1244,7 +1244,6 @@ Authorization is almost always designed for a remote browser:
 | Codex | `codex login --device-auth` |
 | Kimi | `kimi login` — device-code |
 | Grok Build | `grok login` — open the link (or ask for a device code) and sign in; or `GROK_BUILD_API_KEY` |
-| Cursor Agent (legacy) | `agent login` (legacy `cursor-agent login`) — open the link, CLI is waiting; or `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | OpenCode | `opencode auth login` |
 | oh-my-pi | `omp login` - select provider, OAuth or `--api-key` |
 | Qwen | `qwen --openai-api-key ...` |
@@ -1255,14 +1254,10 @@ Authorization is almost always designed for a remote browser:
 
 Tokens are stored in `/root` (volume `agenthome`).
 
-**Grok Build** is the successor to the Cursor CLI (`grok`, formerly
-`cursor-agent`/`agent`), not Cursor IDE or the `cursor` command. AgentPort
-installs Grok Build from the official unified installer at a pinned version
-into `/opt/grok`; environment `PATH` finds `/usr/local/bin/grok`, while auth
-and sessions stay in `~/.grok`. The old Cursor CLI remains installed as
-`cursor-agent` for compatibility with existing teams and sessions. Its wrapper
-uses `/opt/cursor-agent`, with file-based storage
-(`AGENT_CLI_CREDENTIAL_STORE=file`) and tokens at `~/.config/cursor/auth.json`.
+**Grok Build** is xAI's terminal coding agent (`grok`), the successor to the
+Cursor CLI. AgentPort installs it from the official unified installer at a
+pinned version into `/opt/grok`; `PATH` finds `/usr/local/bin/grok`, while auth
+and sessions stay in `~/.grok`. The legacy Cursor Agent is not shipped.
 
 ### SSH and Git CLI
 
@@ -1619,7 +1614,6 @@ From inside the API container - `http://127.0.0.1:8092/api/sessions`; outside:
 - **`git pull`: `Permission denied` / files owned by root** - installation, `reset-2fa` or editor worked under sudo. Run `make fix-perms` (restores ownership), then `git pull`. Do not run `git`, an editor or file edits under sudo; `./install.sh`/`./update.sh` elevate privileges only where needed and restore ownership at the end.
 - **`docker compose`: “variable is not set”** - no `.env` or you are not launching from the project directory. Run `./install.sh` (will create `.env`) or `./scripts/migrate.sh` (will add to the existing one), check `./scripts/check-env.sh`. `make` is installed separately on bare Ubuntu (`sudo apt install make`); commands can also be run directly.
 - **no QR when registering TOTP** - the code step is not skipped in Authelia 4.39. The code is not sent to your email address, but to `authelia/notifications.txt` (`./scripts/2fa-code.sh`). After entering the code, a QR will appear. If there is no file - `docker compose logs authelia --tail=30` and `docker compose exec authelia sh -c 'id; ls -la /config'`.
-- **Cursor Agent immediately exits to the shell** - this is Cursor CLI (`agent`/`cursor-agent`), not Cursor IDE. Execute `agent login` (the link will open in a shared browser) or ask `CURSOR_API_KEY`; check `agent about` and `which -a cursor-agent`. If `agent` hangs without output, a homemade recursive wrapper could remain in the old volume: `docker compose exec shell sh -lc 'mv ~/.local/share/cursor-agent/versions ~/.local/share/cursor-agent/versions.broken'`.
 - **status “—”** — the agent has no hooks. See the latest activity in the workspace; for Codex, check `notify` to `~/.codex/config.toml` (`["agentport-status", "done"]`).
 - **push does not arrive** - allow notifications (🔔), `shell` must be combined with `web-push`; check `/root/.agentport/vapid.json` and `docker compose logs shell | grep -i push`.
 - **restore did not return agent** - `docker compose logs shell | grep audit` (lines `action=restore`), volume `agenthome` should not be recreated.

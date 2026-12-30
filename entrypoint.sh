@@ -14,20 +14,12 @@ if [ -f /etc/agentport/shell/workspace-CLAUDE.md ] && [ ! -e /workspace/CLAUDE.m
   chmod 644 /workspace/CLAUDE.md
 fi
 
-# Cursor CLI из официального installer живёт в ~/.local/bin (volume agenthome).
-# Эти ссылки раньше перекрывали wrapper из образа по PATH; направляем их на
-# каноническую команду, а выбор версии делает /usr/local/bin/cursor-agent.
-setup_cursor_agent() {
-  _wrapper=/usr/local/bin/cursor-agent
-  [ -x "$_wrapper" ] || return 0
-  for _name in cursor-agent agent; do
-    _path="/root/.local/bin/$_name"
-    if [ -e "$_path" ] || [ -L "$_path" ]; then
-      ln -sfn "$_wrapper" "$_path" 2>/dev/null || true
-    fi
-  done
-}
-setup_cursor_agent
+# Cursor Agent удалён из AgentPort; чистим старые совместимые ссылки из
+# persistent-home. Ссылку agent трогаем только если она вела на старый wrapper.
+rm -f /root/.local/bin/cursor-agent 2>/dev/null || true
+if [ -L /root/.local/bin/agent ] && [ "$(readlink /root/.local/bin/agent)" = "/usr/local/bin/cursor-agent" ]; then
+  rm -f /root/.local/bin/agent 2>/dev/null || true
+fi
 
 # Улучшенный shell: подключить конфиг к ~/.bashrc в томе, не затирая пользовательский
 if [ -f /etc/agentport/shell/bashrc ]; then

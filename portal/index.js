@@ -76,16 +76,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       "..##..#.",
       "........"
     ],
-    "cursor-agent": [
-      "##......",
-      "###.....",
-      "####....",
-      "#####...",
-      "######..",
-      "###.....",
-      "#.#.....",
-      "........"
-    ],
     "grok": [
       "..####..",
       ".#....#.",
@@ -322,7 +312,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     "claude": ["#d97757", "#f3b39c"],
     "codex": ["#9aa4b2", "#f6f7f9"],
     "qwen": ["#6ea8fe", "#b9d2ff"],
-    "cursor-agent": ["#c3c7d1", "#93c84f"],
     "grok": ["#c3c7d1", "#e2f2c4"],
     "kimi": ["#a78bfa", "#d8ccff"],
     "devin": ["#7fb238", "#c8e6a0"],
@@ -624,7 +613,6 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
     ["claude", "Claude Code", "агент Anthropic"],
     ["codex", "Codex", "агент OpenAI"],
     ["qwen", "Qwen Code", "агент Qwen"],
-    ["cursor-agent", "Cursor Agent", "CLI от Cursor"],
     ["grok", "Grok Build", "CLI от xAI (бывший Cursor)"],
     ["kimi", "Kimi Code", "агент Moonshot"],
     ["devin", "Devin CLI", "агент Cognition"],
