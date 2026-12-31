@@ -34,6 +34,13 @@ class PortalJsTest(unittest.TestCase):
         for js in sorted((ROOT / "portal").glob("*.js")):
             subprocess.run([node, "--check", str(js)], check=True)
 
+    def test_tasks_poll_when_event_stream_disconnects(self):
+        text = (ROOT / "portal" / "tasks.js").read_text(encoding="utf-8")
+        self.assertIn("schedulePoll", text)
+        self.assertIn("pollDelay = 1000", text)
+        self.assertIn("Math.min(pollDelay * 2, 30000)", text)
+        self.assertIn('stream.addEventListener("resync"', text)
+
     def test_project_modal_exists_before_workspace_script(self):
         html = (ROOT / "portal" / "index.html").read_text(encoding="utf-8")
         self.assertLess(

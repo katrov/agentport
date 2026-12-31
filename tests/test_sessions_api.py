@@ -38,6 +38,10 @@ class SessionsApiTest(unittest.TestCase):
     def setUp(self):
         with self.api.STATUS_LOCK:
             self.api.STATUSES.clear()
+        with self.api.EVENT_LOCK:
+            self.api.EVENT_SUBSCRIBERS.clear()
+            self.api.EVENT_HISTORY.clear()
+            self.api.EVENT_NEXT_ID = 0
         for path in (self.api.STATE_FILE, self.api.VAPID_FILE, self.api.SUBS_FILE):
             try:
                 os.remove(path)
@@ -118,6 +122,42 @@ class SessionsApiTest(unittest.TestCase):
             self.assertEqual(event["kind"], "status")
             self.assertEqual(event["name"], "codex")
             self.assertEqual(event["state"], "waiting")
+        finally:
+            with self.api.EVENT_LOCK:
+                if events in self.api.EVENT_SUBSCRIBERS:
+                    self.api.EVENT_SUBSCRIBERS.remove(events)
+
+    def test_team_view_redacts_webhook_secret(self):
+        view = self.api._public_team({"id": "tm-1", "webhook_secret": "hidden", "slug": "demo"})
+        self.assertNotIn("webhook_secret", view)
+        self.assertTrue(view["webhook_secret_configured"])
+        empty = self.api._public_team({"id": "tm-2", "webhook_secret": ""})
+        self.assertFalse(empty["webhook_secret_configured"])
+
+    def test_review_requires_human_or_assigned_member(self):
+        handler = object.__new__(self.api.Handler)
+        handler.headers = {"Remote-User": "qa"}
+        task = {"team_id": "tm-1", "reviewer_id": "mb-1", "reviewer_session": "reviewer"}
+        with mock.patch.object(self.api.orchestrator, "get_team", return_value={"human_review": False}), \
+             mock.patch.object(self.api.orchestrator, "members", return_value=[{"id": "mb-1", "name": "qa"}]):
+            self.assertTrue(handler._review_authorized(task))
+            handler.headers["Remote-User"] = "intruder"
+            self.assertFalse(handler._review_authorized(task))
+        handler.headers = {"Remote-User": "human"}
+        with mock.patch.object(self.api.orchestrator, "get_team", return_value={"human_review": True}), \
+             mock.patch.object(self.api.orchestrator, "members", return_value=[]):
+            self.assertTrue(handler._review_authorized(task))
+
+    def test_emit_assigns_ids_and_overflow_requests_resync(self):
+        events = queue.Queue(maxsize=1)
+        with self.api.EVENT_LOCK:
+            self.api.EVENT_SUBSCRIBERS.append(events)
+        try:
+            self.api.emit("orchestration", {"task": "a"})
+            self.api.emit("orchestration", {"task": "b"})
+            event = events.get_nowait()
+            self.assertTrue(event["resync"])
+            self.assertGreater(event["event_id"], 0)
         finally:
             with self.api.EVENT_LOCK:
                 if events in self.api.EVENT_SUBSCRIBERS:

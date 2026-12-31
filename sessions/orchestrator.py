@@ -30,6 +30,7 @@ PORT_BASE = 42000
 PORT_STRIDE = 100
 INTEGRATION_MERGE_TIMEOUT = 180
 TASK_WORKTREE_RETAIN_SECONDS = 86400
+TASK_LEASE_SECONDS = 300
 MAX_ATTEMPTS_DEFAULT = 2
 MAX_RUN_BUDGET_SECONDS = 604800
 RETRY_BACKOFF_BASE = 30
@@ -127,6 +128,11 @@ CREATE TABLE IF NOT EXISTS tasks (
   progress TEXT DEFAULT '',
   run_id TEXT DEFAULT '',
   retry_at INTEGER DEFAULT 0,
+  lease_until INTEGER DEFAULT 0,
+  heartbeat_at INTEGER DEFAULT 0,
+  execution_log TEXT DEFAULT '',
+  tokens_used INTEGER DEFAULT 0,
+  cost_micros INTEGER DEFAULT 0,
   attempt INTEGER NOT NULL DEFAULT 0,
   started_at INTEGER DEFAULT 0,
   review_status TEXT DEFAULT 'approved',
@@ -203,6 +209,11 @@ _LOCK = threading.Lock()
 _STOP = threading.Event()
 _WORKER = None
 _BACKUP_THREAD = None
+
+# Serializes integration workers with database replacement. A worker may keep
+# a task snapshot while doing git operations, so SQLite locks alone are not
+# enough to make restore safe.
+_ORCHESTRATION_LOCK = threading.RLock()
 
 
 def _now():
@@ -362,7 +373,10 @@ def _migrate(conn):
     task_cols = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
     for name, spec in (("role", "TEXT DEFAULT ''"), ("priority", "INTEGER DEFAULT 2"),
                        ("member_id", "TEXT DEFAULT ''"), ("progress", "TEXT DEFAULT ''"),
-                       ("run_id", "TEXT DEFAULT ''"), ("retry_at", "INTEGER DEFAULT 0")):
+                       ("run_id", "TEXT DEFAULT ''"), ("retry_at", "INTEGER DEFAULT 0"),
+                       ("lease_until", "INTEGER DEFAULT 0"), ("heartbeat_at", "INTEGER DEFAULT 0"),
+                       ("execution_log", "TEXT DEFAULT ''"), ("tokens_used", "INTEGER DEFAULT 0"),
+                       ("cost_micros", "INTEGER DEFAULT 0")):
         if name not in task_cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {spec}")
     if "parent_id" not in task_cols:
@@ -442,10 +456,18 @@ def project_manifest(project):
                 "path": os.path.join(root, directory),
             })
     elif os.path.isdir(os.path.join(root, ".git")):
+        branch = _git(root, "symbolic-ref", "--short", "HEAD")
+        default_branch = branch.stdout.strip() if branch.returncode == 0 else ""
+        if not default_branch:
+            remote_head = _git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+            default_branch = remote_head.stdout.strip().rsplit("/", 1)[-1] if remote_head.returncode == 0 else ""
+        if not default_branch:
+            branches = _git(root, "branch", "--format=%(refname:short)")
+            default_branch = next((line.strip() for line in branches.stdout.splitlines() if line.strip()), "main")
         repos.append({
             "id": project,
             "dir": ".",
-            "branch": "main",
+            "branch": default_branch,
             "path": root,
         })
     validate = ""
@@ -751,7 +773,9 @@ def message(team_id, text, *, kind="message", task_id="", attempt=None):
             task = _one(conn, "SELECT status,attempt FROM tasks WHERE id=? AND team_id=?", (task_id, team_id))
             if not task or task["status"] != "working" or (attempt is not None and task["attempt"] != attempt):
                 raise ValueError("task is not working or attempt is stale")
-            conn.execute("UPDATE tasks SET progress=?,updated_at=? WHERE id=?", (text, _now(), task_id))
+            now = _now()
+            conn.execute("UPDATE tasks SET progress=?,heartbeat_at=?,lease_until=?,updated_at=? WHERE id=?",
+                         (text, now, now + TASK_LEASE_SECONDS, now, task_id))
         eid = _event(conn, team_id, kind, text, task_id)
         return _one(conn, "SELECT * FROM orchestration_events WHERE id=?", (eid,))
 
@@ -1010,6 +1034,11 @@ def create_task(team_id, title, brief="", repos=None, write_scopes=None, *, depe
     if plan and not role:
         role = "Планировщик"
     selected, scopes = _resolve_task_repos(team, repos, write_scopes)
+    try:
+        from policies import check_task
+    except ModuleNotFoundError:
+        from sessions.policies import check_task
+    check_task(team_id, role, priority, scopes)
     projects = team["projects"]
     now = _now()
     task_id = _new_id("tk-")
@@ -1073,6 +1102,10 @@ def update_task(task_id, title=None, brief=None, repos=None, write_scopes=None,
         deps = None
         if depends_on is not None:
             deps = list(dict.fromkeys(depends_on))
+            # parent_id is an implicit dependency created by create_task and
+            # must remain present when a draft's explicit dependencies change.
+            if fresh["parent_id"]:
+                deps = list(dict.fromkeys([fresh["parent_id"], *deps]))
             for dep in deps:
                 if not _one(conn, "SELECT id FROM tasks WHERE team_id=? AND id=?", (fresh["team_id"], dep)):
                     raise ValueError(f"unknown dependency: {dep}")
@@ -1419,6 +1452,11 @@ def _assign(task_id, session, tool, model, launch, member_id, run_id, attempt):
         if blocked:
             raise ValueError("blocked by: " + ", ".join(blocked))
         team_id = task["team_id"]
+        try:
+            from policies import check_assignment
+        except ModuleNotFoundError:
+            from sessions.policies import check_assignment
+        check_assignment(team_id, tool, task.get("role") or "")
         run = _run(conn, team_id)
         if run_id and (not run or run["id"] != run_id or run["status"] != "running" or task["run_id"] != run_id):
             raise ValueError("run not active")
@@ -1442,8 +1480,8 @@ def _assign(task_id, session, tool, model, launch, member_id, run_id, attempt):
             raise ValueError("scope conflict: " + ", ".join(conflicts))
         conn.execute(
             "UPDATE tasks SET status='claimed', owner_session=?, tool=?, model=?, member_id=?, progress='', "
-            "attempt=attempt+1, started_at=0, retry_at=0, updated_at=? WHERE id=?",
-            (session, tool, model, member_id, _now(), task_id),
+            "attempt=attempt+1, started_at=0, retry_at=0, heartbeat_at=?, lease_until=?, updated_at=? WHERE id=?",
+            (session, tool, model, member_id, _now(), _now() + TASK_LEASE_SECONDS, _now(), task_id),
         )
         task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
         conn.commit()
@@ -1561,7 +1599,7 @@ def _transition(task_id, status, *, attempt=None, summary="", stop=None, retry_a
             if summary:
                 kind = "queued" if current["status"] == "draft" else "reopen"
                 _event(conn, current["team_id"], kind, summary[:1200], task_id)
-            _reset_dependents(conn, task_id, current["team_id"], now)
+            _reset_dependents(conn, task_id, current["team_id"], now, stop=stop)
         conn.commit()
         return get_task(task_id)
     finally:
@@ -1580,32 +1618,81 @@ def reset_failed_tasks(team_id):
     return {"team_id": team_id, "reset": len(reset_ids), "tasks": reset_ids}
 
 
-def _reset_dependents(conn, task_id, team_id, now):
+def _reset_dependents(conn, task_id, team_id, now, *, stop=None):
     """Возврат родителя в очередь делает его потомков устаревшими (снова queued)."""
     rows = conn.execute("""
         WITH RECURSIVE children(id) AS (
           SELECT d.task_id FROM task_dependencies d WHERE d.depends_on=?
           UNION SELECT d.task_id FROM task_dependencies d JOIN children c ON d.depends_on=c.id
         )
-        SELECT t.id, t.status FROM tasks t JOIN children c ON c.id=t.id
+        SELECT t.* FROM tasks t JOIN children c ON c.id=t.id
     """, (task_id,)).fetchall()
     for row in rows:
         child_id, status = row["id"], row["status"]
         if status in ("cancelled", "failed"):
             continue
+        active = status in ("claimed", "working", "integrating")
+        if active and stop:
+            stop(dict(row))
+        if active:
+            _record_attempt(conn, row, "cancelled", "", row["started_at"], now,
+                            "parent reopened")
+        # Invalidate every stale worker snapshot, even if the task is assigned
+        # again immediately after being returned to the queue.
+        attempt_sql = ", attempt=attempt+1" if active else ""
         conn.execute(
             "UPDATE tasks SET status='queued', owner_session='', progress='', retry_at=0, "
             "review_status='approved', review_result='', reviewed_at=0, reviewer='', "
-            "reviewer_id='', reviewer_session='', updated_at=? WHERE id=?",
+            "reviewer_id='', reviewer_session='', updated_at=?" + attempt_sql + " WHERE id=?",
             (now, child_id),
         )
+        if active and status == "integrating":
+            conn.execute(
+                "UPDATE integration_queue SET status='cancelled', updated_at=? WHERE task_id=?",
+                (now, child_id),
+            )
         _event(conn, team_id, "dependent-reset", "Родитель изменился; задача возвращена в очередь", child_id)
 
 
 def accept_task(task_id, attempt):
     if attempt is None:
         raise ValueError("task attempt required")
-    return _transition(task_id, "working", attempt=attempt)
+    _transition(task_id, "working", attempt=attempt)
+    with _transaction() as conn:
+        now = _now()
+        conn.execute("UPDATE tasks SET heartbeat_at=?,lease_until=?,updated_at=? WHERE id=? AND attempt=?",
+                     (now, now + TASK_LEASE_SECONDS, now, task_id, attempt))
+    return get_task(task_id)
+
+
+def heartbeat_task(task_id, attempt, *, log="", tokens_used=None, cost_micros=None):
+    if attempt is None:
+        raise ValueError("task attempt required")
+    if not isinstance(log, str) or len(log) > 4000:
+        raise ValueError("bad execution log")
+    with _transaction() as conn:
+        task = _one(conn, "SELECT * FROM tasks WHERE id=?", (task_id,))
+        if not task or task["status"] != "working" or task["attempt"] != attempt:
+            raise ValueError("task is not working or attempt is stale")
+        now = _now()
+        fields = ["heartbeat_at=?", "lease_until=?", "updated_at=?"]
+        args = [now, now + TASK_LEASE_SECONDS, now]
+        if log:
+            fields.append("execution_log=?")
+            args.append(log)
+        if tokens_used is not None:
+            if type(tokens_used) is not int or tokens_used < 0:
+                raise ValueError("bad tokens_used")
+            fields.append("tokens_used=?")
+            args.append(tokens_used)
+        if cost_micros is not None:
+            if type(cost_micros) is not int or cost_micros < 0:
+                raise ValueError("bad cost_micros")
+            fields.append("cost_micros=?")
+            args.append(cost_micros)
+        args.append(task_id)
+        conn.execute("UPDATE tasks SET " + ",".join(fields) + " WHERE id=?", args)
+    return get_task(task_id)
 
 
 def complete_task(task_id, status="done", summary="", attempt=None):
@@ -1655,7 +1742,10 @@ def review_task(task_id, decision, summary="", attempt=None, reviewer=""):
 
 def reopen_task(task_id, stop=None, attempt=None, reason=""):
     with _exclusive_launch(task_id):
-        return _transition(task_id, "queued", stop=stop, attempt=attempt, summary=reason or "")
+        # Do not reset descendants while an integration worker is mutating an
+        # integration worktree; wait for that worker to finish first.
+        with _ORCHESTRATION_LOCK:
+            return _transition(task_id, "queued", stop=stop, attempt=attempt, summary=reason or "")
 
 
 def cancel_task(task_id, stop=None, attempt=None):
@@ -1791,7 +1881,7 @@ def _run_task_tests(task, team):
     return ""
 
 
-def _run_integration(task_id):
+def _run_integration_impl(task_id):
     conn = db()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -1816,10 +1906,10 @@ def _run_integration(task_id):
         if (team.get("test_command") or "").strip():
             failure = _run_task_tests(task, team)
             if failure:
-                _finish(task_id, "failed", "tests failed:\n" + failure[-2000:])
+                _finish(task_id, "failed", "tests failed:\n" + failure[-2000:], expected_attempt=task["attempt"])
                 return
         elif team.get("require_tests") and not any(validators.values()):
-            _finish(task_id, "failed", "require_tests: задайте test_command в настройках команды")
+            _finish(task_id, "failed", "require_tests: задайте test_command в настройках команды", expected_attempt=task["attempt"])
             return
         scopes = {key: [_normalize_scope(s, task["project"]).split(":", 1)[1]
                        for s in json.loads(task["write_scopes"] or "[]")
@@ -1840,7 +1930,7 @@ def _run_integration(task_id):
                 _git(it_path, "merge", "--abort")
                 log_lines.append("merge timed out")
                 _rollback(by_id, merged, prev_shas)
-                _finish(task_id, "failed", "merge timeout:\n" + "\n".join(log_lines))
+                _finish(task_id, "failed", "merge timeout:\n" + "\n".join(log_lines), expected_attempt=task["attempt"])
                 return
             if res.returncode != 0:
                 conflicted = _git_output(it_path, "diff", "--name-only", "--diff-filter=U").splitlines()
@@ -1849,7 +1939,7 @@ def _run_integration(task_id):
                 if conflicted:
                     log_lines.append("конфликты в: " + ", ".join(conflicted))
                 _rollback(by_id, merged, prev_shas)
-                _finish(task_id, "conflict", "merge conflict:\n" + "\n".join(log_lines), conflicted)
+                _finish(task_id, "conflict", "merge conflict:\n" + "\n".join(log_lines), conflicted, expected_attempt=task["attempt"])
                 return
             merged.append(key)
             log_lines.append(f"merged {key}: {src_branch}")
@@ -1859,7 +1949,7 @@ def _run_integration(task_id):
                 for name in files:
                     if name and not any(fnmatch.fnmatchcase(name, glob) for glob in allowed):
                         _rollback(by_id, merged, prev_shas)
-                        _finish(task_id, "failed", f"merge touched files outside write scopes: {key}:{name}")
+                        _finish(task_id, "failed", f"merge touched files outside write scopes: {key}:{name}", expected_attempt=task["attempt"])
                         return
         for key in keys:
             repo = by_id[key]
@@ -1874,13 +1964,18 @@ def _run_integration(task_id):
             if res.returncode != 0:
                 log_lines.append(res.stdout[-600:] + res.stderr[-600:])
                 _rollback(by_id, merged, prev_shas)
-                _finish(task_id, "failed", "validation failed:\n" + "\n".join(log_lines))
+                _finish(task_id, "failed", "validation failed:\n" + "\n".join(log_lines), expected_attempt=task["attempt"])
                 return
             log_lines.append(f"validated {key}")
-        _finish(task_id, "integrated", "ok\n" + "\n".join(log_lines))
+        _finish(task_id, "integrated", "ok\n" + "\n".join(log_lines), expected_attempt=task["attempt"])
     except Exception as exc:  # noqa: BLE001
         _rollback(by_id, merged, prev_shas)
-        _finish(task_id, "failed", f"integration error: {exc}")
+        _finish(task_id, "failed", f"integration error: {exc}", expected_attempt=task["attempt"])
+
+
+def _run_integration(task_id):
+    with _ORCHESTRATION_LOCK:
+        return _run_integration_impl(task_id)
 
 
 def _rollback(by_id, merged, prev_shas):
@@ -1893,14 +1988,17 @@ def _rollback(by_id, merged, prev_shas):
             _git(it_path, "reset", "--hard", prev_shas[key])
 
 
-def _finish(task_id, status, log, conflicts=()):
+def _finish(task_id, status, log, conflicts=(), *, expected_attempt=None):
     conn = db()
     try:
+        task = _one(conn, "SELECT team_id,attempt,status FROM tasks WHERE id=?", (task_id,))
+        if (not task or task["status"] != "integrating"
+                or (expected_attempt is not None and task["attempt"] != expected_attempt)):
+            return
         conn.execute(
             "UPDATE integration_queue SET status=?, log=?, updated_at=? WHERE task_id=?",
             (status, log, _now(), task_id),
         )
-        task = _one(conn, "SELECT team_id FROM tasks WHERE id=?", (task_id,))
         conn.execute(
             "UPDATE tasks SET status=?, conflicts=?, updated_at=? WHERE id=?",
             (status, "\n".join(conflicts), _now(), task_id),
@@ -2053,7 +2151,7 @@ def backup_info():
     }
 
 
-def create_backup():
+def _create_backup_impl():
     """Создаёт консистентный снэпшот teams.db в teams.db.bak через VACUUM INTO."""
     target = DB_PATH + ".bak"
     tmp = target + ".tmp"
@@ -2069,7 +2167,12 @@ def create_backup():
     return backup_info()
 
 
-def restore_backup(raw_bytes):
+def create_backup():
+    with _ORCHESTRATION_LOCK:
+        return _create_backup_impl()
+
+
+def _restore_backup_impl(raw_bytes):
     """Валидирует загруженный SQLite-файл и атомарно заменяет teams.db."""
     if not raw_bytes or len(raw_bytes) < 16 or not raw_bytes.startswith(b"SQLite format 3\x00"):
         raise ValueError("Файл не является базой данных SQLite")
@@ -2118,6 +2221,12 @@ def restore_backup(raw_bytes):
             except OSError:
                 pass
     return backup_info()
+
+
+def restore_backup(raw_bytes):
+    """Restore while no integration worker can mutate the database."""
+    with _ORCHESTRATION_LOCK:
+        return _restore_backup_impl(raw_bytes)
 
 
 def _backup_loop(interval=3600):

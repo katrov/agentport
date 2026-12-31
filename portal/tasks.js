@@ -551,18 +551,34 @@
   $("refresh").onclick = () => refresh();
   if (window.EventSource) {
     const stream = new EventSource("/api/sessions/events");
-    let timer;
-    stream.addEventListener("orchestration", () => {
+    let timer, pollTimer, pollDelay = 1000;
+    const schedulePoll = () => {
+      if (pollTimer) return;
+      pollTimer = setTimeout(async () => {
+        pollTimer = null;
+        if (stream.readyState !== 1) {
+          await refresh(false);
+          pollDelay = Math.min(pollDelay * 2, 30000);
+          schedulePoll();
+        }
+      }, pollDelay);
+    };
+    const liveUpdate = () => {
       if (!timer) timer = setTimeout(() => { timer = null; refresh(); }, 180);
-    });
+    };
+    stream.addEventListener("orchestration", liveUpdate);
+    stream.addEventListener("resync", liveUpdate);
     stream.onopen = () => {
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      pollDelay = 1000;
       $("live-state").textContent = "Обновляется автоматически";
       $("live-state").classList.add("connected");
-      if (loaded) refresh();
+      refresh(false);
     };
     stream.onerror = () => {
       $("live-state").textContent = "Восстанавливаем связь…";
       $("live-state").classList.remove("connected");
+      schedulePoll();
     };
   } else {
     $("live-state").textContent = "Обновление каждые 10 с";

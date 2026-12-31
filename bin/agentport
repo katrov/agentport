@@ -43,15 +43,21 @@ agentport — рабочее место агента и управление с�
       [--webhook-url <url>] [--webhook-secret <secret>]
       [--test-command <cmd>] [--require-tests true|false] [--human-review true|false]
   agentport team run|pause|resume <team>    запуск, пауза, продолжение работы
+  agentport team policy <team> [--allowed-tools csv] [--allowed-roles csv]
+      [--max-priority 0..3] [--required-scopes csv]
   agentport team message <team> --message <text>  написать лиду
   agentport task list|show|assign|accept|done|fail|cancel|reopen|enqueue|review|prune|attempts|reset-failed|update|publish|draft   задачи
   agentport task create --team <team> --title <title> [--brief <text>] [--repos <csv>]
       [--scopes <csv>] [--depends-on <id,id,...>] [--role <role>] [--priority 0..3]
       [--base-branch <branch>] [--draft] [--parent <id>] [--plan]
   agentport task progress|ask <task> --message <text>  отчёт или вопрос лиду
+  agentport task heartbeat <task> [--log <text>] [--tokens <n>] [--cost-micros <n>]
   Пример: agentport task create --team t1 --title «Проверка» --depends-on a,b --role qa --priority 0
   agentport workspace <task>                worktree задачи
   agentport integration queue               очередь интеграции
+  agentport workflow list|show|create|run|runs|cancel  декларативные workflow
+  agentport delivery publish|list|refresh   branch/PR delivery
+  agentport schedule list|create|enable|disable  workflow schedules
   agentport models <tool> [--refresh]       доступные модели инструмента
 
   agentport open <url>                      открыть URL в общем браузере
@@ -152,8 +158,12 @@ teams_get() {
 
 teams_post() {
   local path="$1" json="$2" out code body
-  out="$(curl -sS -m 15 -w '\n%{http_code}' -X POST -H "X-Agentport: 1" \
-    -H "Content-Type: application/json" --data-binary "$json" "$TEAMS_API$path")" || {
+  local -a headers=(-H "X-Agentport: 1" -H "Content-Type: application/json")
+  if [ -n "${AGENTPORT_REVIEWER_SESSION:-}" ]; then
+    headers+=(-H "X-Agentport-Session: ${AGENTPORT_REVIEWER_SESSION}")
+  fi
+  out="$(curl -sS -m 15 -w '\n%{http_code}' -X POST "${headers[@]}" \
+    --data-binary "$json" "$TEAMS_API$path")" || {
     echo "API недоступен: $TEAMS_API" >&2; exit 1
   }
   code="${out##*$'\n'}"
@@ -326,6 +336,23 @@ cmd_team() {
       json="$("$JQ" -nc "${fields[@]}" '$ARGS.named')"
       teams_post "/api/teams/$id/update" "$json" | "$JQ" '.team'
       ;;
+    policy)
+      local id="${1:?agentport team policy <team>}" tools="" roles="" priority=3 scopes=""
+      shift || true
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --allowed-tools) tools="${2:?}"; shift 2 ;;
+          --allowed-roles) roles="${2:?}"; shift 2 ;;
+          --max-priority) priority="${2:?}"; shift 2 ;;
+          --required-scopes) scopes="${2:?}"; shift 2 ;;
+          *) cli_error "team policy: неизвестный аргумент $1" ;;
+        esac
+      done
+      local json
+      json="$($JQ -nc --arg tools "$tools" --arg roles "$roles" --arg scopes "$scopes" --argjson priority "$priority" \
+        '{policy:{allowed_tools:($tools|split(",")|map(select(length>0))),allowed_roles:($roles|split(",")|map(select(length>0))),required_scopes:($scopes|split(",")|map(select(length>0))),max_priority:$priority}}')"
+      teams_post "/api/teams/$id/policy" "$json" | "$JQ" '.policy'
+      ;;
     run|pause|resume)
       [[ $# == 1 && -n $1 ]] || cli_error "agentport team $sub <team>"
       teams_post "/api/teams/$1/$sub" '{}' | "$JQ" '.run'
@@ -354,7 +381,7 @@ cmd_task() {
     review)
       [[ ${AGENTPORT_TEAM_ROLE:-} != worker ]] || cli_error 'Review выполняет пользователь, не worker'
       ;;
-    accept|assign|cancel|reopen|progress|ask|done|fail|enqueue)
+    accept|assign|cancel|reopen|progress|ask|done|fail|enqueue|heartbeat)
       if [[ $sub == accept || ${AGENTPORT_TEAM_ROLE:-} == worker || -n ${AGENTPORT_TASK_ID:-} || -n ${AGENTPORT_TASK_ATTEMPT:-} ]]; then
         [[ -n ${1:-} && $1 == "${AGENTPORT_TASK_ID:-}" ]] || cli_error 'Не текущая задача воркера'
         attempt="${AGENTPORT_TASK_ATTEMPT:-}"
@@ -501,6 +528,24 @@ cmd_task() {
       json="$(message_json "$attempt" "$@")"
       teams_post "/api/tasks/$id/$sub" "$json" | "$JQ" '.task'
       ;;
+    heartbeat)
+      local id="${1:?agentport task heartbeat <id>}" log="" tokens="" cost=""
+      shift || true
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --log) log="${2:?}"; shift 2 ;;
+          --tokens) tokens="${2:?}"; shift 2 ;;
+          --cost-micros) cost="${2:?}"; shift 2 ;;
+          *) cli_error "task heartbeat: неизвестный аргумент $1" ;;
+        esac
+      done
+      local json
+      json="$($JQ -nc --arg log "$log" --argjson attempt "$attempt" --arg tokens "$tokens" --arg cost "$cost" '
+        {log:$log,attempt:$attempt}
+        + (if $tokens != "" then {tokens_used:($tokens|tonumber)} else {} end)
+        + (if $cost != "" then {cost_micros:($cost|tonumber)} else {} end)')"
+      teams_post "/api/tasks/$id/heartbeat" "$json" | "$JQ" '.task'
+      ;;
     review)
       local id="${1:?agentport task review <id>}" decision="" summary=""
       shift || true
@@ -566,6 +611,147 @@ cmd_integration() {
   teams_get "/api/integration/queue" | "$JQ" -r '
     (.queue // [])[] | [.task_id, .status, .attempt, .updated_at] | @tsv' \
     | { echo "TASK	STATUS	ATTEMPT	UPDATED"; cat; } | table
+}
+
+cmd_schedule() {
+  need_jq
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    list)
+      teams_get "/api/schedules" | "$JQ" '.schedules // []'
+      ;;
+    create)
+      local workflow="${1:?schedule create <workflow-id>}" interval="" first=""
+      shift || true
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --every) interval="${2:?}"; shift 2 ;;
+          --at) first="${2:?}"; shift 2 ;;
+          *) cli_error "schedule create: неизвестный аргумент $1" ;;
+        esac
+      done
+      [ -n "$interval" ] || cli_error 'schedule create: нужен --every (секунды)'
+      local json
+      json="$($JQ -nc --arg workflow_id "$workflow" --arg interval "$interval" --arg first "$first" '
+        {workflow_id:$workflow_id,interval_seconds:($interval|tonumber)}
+        + (if $first != "" then {first_run_at:($first|tonumber)} else {} end)')"
+      teams_post "/api/schedules" "$json" | "$JQ" '.schedule'
+      ;;
+    enable|disable)
+      [[ $# == 1 ]] || cli_error "schedule $sub <id>"
+      teams_post "/api/schedules/$1/$sub" '{}' | "$JQ" '.schedule'
+      ;;
+    help|-h|--help) usage ;;
+    *) cli_error 'schedule: см. agentport --help' ;;
+  esac
+}
+
+cmd_delivery() {
+  need_jq
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    list)
+      local task="${1:-}" path="/api/deliveries"
+      [ -z "$task" ] || path="/api/tasks/$task"
+      teams_get "$path" | "$JQ" 'if .deliveries then .deliveries else . end'
+      ;;
+    publish)
+      local task="${1:?delivery publish <task>}" provider="" repo="" base="" title="" body="" draft=false
+      shift || true
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --provider) provider="${2:?}"; shift 2 ;;
+          --repo) repo="${2:?}"; shift 2 ;;
+          --base) base="${2:?}"; shift 2 ;;
+          --title) title="${2:?}"; shift 2 ;;
+          --body) body="${2:?}"; shift 2 ;;
+          --draft) draft=true; shift ;;
+          *) cli_error "delivery publish: неизвестный аргумент $1" ;;
+        esac
+      done
+      [ -n "$provider" ] && [ -n "$repo" ] || cli_error 'delivery publish: нужны --provider и --repo'
+      local json
+      json="$($JQ -nc --arg provider "$provider" --arg repo_id "$repo" --arg base "$base" \
+        --arg title "$title" --arg body "$body" --argjson draft "$draft" \
+        '{provider:$provider,repo_id:$repo_id,base_branch:$base,title:$title,body:$body,draft:$draft}')"
+      teams_post "/api/tasks/$task/delivery" "$json" | "$JQ" '.delivery'
+      ;;
+    refresh)
+      [[ $# == 1 ]] || cli_error 'delivery refresh <id>'
+      teams_post "/api/deliveries/$1/refresh" '{}' | "$JQ" '.delivery'
+      ;;
+    help|-h|--help) usage ;;
+    *) cli_error 'delivery: см. agentport --help' ;;
+  esac
+}
+
+cmd_workflow() {
+  need_jq
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    list)
+      local team=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --team) team="${2:?}"; shift 2 ;;
+          *) cli_error "workflow list: неизвестный аргумент $1" ;;
+        esac
+      done
+      local q=""
+      [ -z "$team" ] || q="?team=$(urlencode "$team")"
+      teams_get "/api/workflows$q" | "$JQ" '.workflows // []'
+      ;;
+    show)
+      [[ $# == 1 ]] || cli_error 'workflow show <id>'
+      teams_get "/api/workflows/$1" | "$JQ" '.'
+      ;;
+    create)
+      local team="" name="" definition="" file=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --team) team="${2:?}"; shift 2 ;;
+          --name) name="${2:?}"; shift 2 ;;
+          --definition) definition="${2:?}"; shift 2 ;;
+          --file) file="${2:?}"; shift 2 ;;
+          *) cli_error "workflow create: неизвестный аргумент $1" ;;
+        esac
+      done
+      [ -n "$file" ] && definition="$(cat "$file")"
+      [ -n "$team" ] && [ -n "$name" ] && [ -n "$definition" ] ||
+        cli_error 'workflow create: нужны --team --name и --definition/--file'
+      local json
+      json="$($JQ -nc --arg team "$team" --arg name "$name" --argjson definition "$definition" \
+        '{team_id:$team,name:$name,definition:$definition}')"
+      teams_post "/api/workflows" "$json" | "$JQ" '.workflow'
+      ;;
+    run)
+      local id="${1:?workflow run <id>}" input='{}'
+      shift || true
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --input) input="${2:?}"; shift 2 ;;
+          *) cli_error "workflow run: неизвестный аргумент $1" ;;
+        esac
+      done
+      local json
+      json="$($JQ -nc --argjson input "$input" '{input:$input}')"
+      teams_post "/api/workflows/$id/run" "$json" | "$JQ" '.run'
+      ;;
+    runs)
+      local id="${1:-}" path="/api/workflow-runs"
+      [ -z "$id" ] || path="/api/workflows/$id/runs"
+      teams_get "$path" | "$JQ" '.runs // []'
+      ;;
+    cancel)
+      [[ $# == 1 ]] || cli_error 'workflow cancel <run-id>'
+      teams_post "/api/workflow-runs/$1/cancel" '{}' | "$JQ" '.run'
+      ;;
+    help|-h|--help) usage ;;
+    *) cli_error 'workflow: см. agentport --help' ;;
+  esac
 }
 
 cmd_models() {
@@ -996,6 +1182,9 @@ case "$cmd" in
   task) cmd_task "$@" ;;
   workspace) cmd_workspace "$@" ;;
   integration) cmd_integration "$@" ;;
+  workflow) cmd_workflow "$@" ;;
+  delivery) cmd_delivery "$@" ;;
+  schedule) cmd_schedule "$@" ;;
   models) cmd_models "$@" ;;
   capabilities) cmd_capabilities ;;
   skill) cmd_skill "$@" ;;

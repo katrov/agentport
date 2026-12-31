@@ -75,6 +75,15 @@ class Scheduler:
         now = int(time.time()) if now is None else now
         self._publish()
         self._prune_worktrees(now)
+        try:
+            # Workflow state is durable in SQLite; a failed workflow tick must
+            # not stop ordinary team scheduling.
+            import workflow_engine
+            workflow_engine.tick()
+            import workflow_schedules
+            workflow_schedules.tick()
+        except (OSError, sqlite3.Error, RuntimeError, ValueError):
+            LOG.exception('workflow tick failed')
         with closing(store.db()) as conn:
             runs = store._rows(conn, 'SELECT * FROM team_runs WHERE finished_at IS NULL')
             active = store._rows(conn, "SELECT * FROM tasks WHERE status IN ('claimed','working') AND owner_session!=''")
@@ -118,6 +127,18 @@ class Scheduler:
                     return
                 reason = 'Исполнитель не подтвердил задачу за 3 минуты'
             else:
+                if task['status'] == 'working' and task.get('lease_until') and now >= task['lease_until']:
+                    stopper = getattr(self.runtime, 'stop_worker', None)
+                    if stopper:
+                        stopper(task)
+                    with store._exclusive_launch(tid):
+                        store._transition(
+                            tid, 'failed', attempt=attempt,
+                            summary='Истёк lease исполнителя; heartbeat не получен',
+                            stop_reason='Истёк lease исполнителя',
+                            expected_status=task['status'],
+                        )
+                    return
                 team = store.get_team(task['team_id'])
                 budget = int(team.get('budget_seconds') or 0) if team else 0
                 if budget and task.get('started_at') and now - task['started_at'] >= budget:

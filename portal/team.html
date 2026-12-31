@@ -64,6 +64,7 @@
         <button type="button" class="dash-tab" role="tab" id="tab-events" aria-controls="events" aria-selected="false" tabindex="-1">События</button>
         <button type="button" class="dash-tab" role="tab" id="tab-worktrees" aria-controls="worktrees" aria-selected="false" tabindex="-1">Рабочие области</button>
         <button type="button" class="dash-tab" role="tab" id="tab-integration" aria-controls="integration" aria-selected="false" tabindex="-1">Интеграция</button>
+         <button type="button" class="dash-tab" role="tab" id="tab-workflows" aria-controls="workflows" aria-selected="false" tabindex="-1">Workflow</button>
       </nav>
       <section id="tasks" class="card dash-pane is-active">
         <div class="card__head">
@@ -101,6 +102,10 @@
       </section>
       <section id="integration" class="card dash-pane" hidden>
         <h2>Интеграция</h2><div class="table-scroll" id="integration-table"></div>
+      </section>
+      <section id="workflows" class="card dash-pane" hidden>
+        <div class="card__head"><h2>Workflow runs</h2><button class="btn" id="workflow-refresh">Обновить</button></div>
+        <div id="workflow-list"></div>
       </section>
     </div>
   </main>

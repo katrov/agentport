@@ -719,6 +719,28 @@
       <tbody>${rows.map(q => `<tr><td>${esc(q.task_title)}</td><td>${pill(q.status)}</td><td>${q.attempt}</td><td>${logCell(q.log)}</td></tr>`).join("")}</tbody>
       </table>` : empty("Очередь пуста. Готовые задачи можно отправить в интеграцию с доски.");
   }
+  function renderWorkflows(rows) {
+    const box = $("workflow-list");
+    if (!box) return;
+    box.innerHTML = rows.length ? rows.map(item => {
+      const workflow = item.workflow;
+      const runs = item.runs || [];
+      return `<article class="event"><div class="event__meta"><strong>${esc(workflow.name)}</strong> · ${workflow.definition.stages.length} stages</div>
+        <div class="hint">${runs.length ? runs.slice(0, 3).map(run => `${pill(run.status)} ${esc(run.id)} · ${time(run.started_at)}`).join("<br>") : "Запусков ещё нет."}</div>
+        <div class="actions"><button class="btn btn--accent" data-workflow-run="${esc(workflow.id)}">Запустить</button></div></article>`;
+    }).join("") : empty("Workflow пока нет. Создайте его через agentport workflow create.");
+    box.querySelectorAll("[data-workflow-run]").forEach(button => {
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await api(`/api/workflows/${encodeURIComponent(button.dataset.workflowRun)}/run`, {input:{}});
+          agentportSnackbar("Workflow запущен");
+          scheduleRefresh(0);
+        } catch (error) { agentportSnackbar(error.message, true); }
+        finally { button.disabled = false; }
+      };
+    });
+  }
   function formatDuration(seconds) {
     const s = Math.max(0, Math.round(Number(seconds) || 0));
     if (s < 60) return `${s} с`;
@@ -776,14 +798,20 @@
         renderTasks();
         renderEvents();
         $("dashboard").hidden = false;
-        const [trees, queue, statsRes] = await Promise.all([
+        const [trees, queue, statsRes, workflowData] = await Promise.all([
           api(teamPath + "/worktrees"),
           api(teamPath + "/integration"),
           api(teamPath + "/stats"),
+          api(`/api/workflows?team=${encodeURIComponent(team.id)}`),
         ]);
+        const workflows = await Promise.all((workflowData.workflows || []).map(async workflow => {
+          const detail = await api(`/api/workflows/${encodeURIComponent(workflow.id)}`);
+          return {workflow, runs: detail.runs || []};
+        }));
         renderWorktrees(trees.worktrees);
         renderQueue(queue.queue);
         renderStats(statsRes.stats);
+        renderWorkflows(workflows);
         if (detailTaskId) loadTaskDetail(detailTaskId, true);
       }
       $("load-error").hidden = true;

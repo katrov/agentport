@@ -36,6 +36,7 @@ import sys
 import threading
 import time
 import urllib.request
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
@@ -47,9 +48,13 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+import delivery  # noqa: E402
 import orchestrator  # noqa: E402
+import policies  # noqa: E402
 import team_runtime  # noqa: E402
 import tool_models  # noqa: E402
+import workflow_engine  # noqa: E402
+import workflow_schedules  # noqa: E402
 
 BINARIES = {
     "claude": "claude", "codex": "codex", "qwen": "qwen", "dsh": "dsh",
@@ -459,6 +464,7 @@ def agent_capabilities():
             "agentport models <tool>",
             "agentport workspace <task>",
             "agentport integration queue",
+            "agentport workflow list|show|create|run|runs|cancel",
         ],
         "skill": AGENT_SKILL_PATH if os.path.isfile(AGENT_SKILL_PATH) else None,
     }
@@ -644,22 +650,47 @@ def statuses_snapshot():
         return {name: dict(value) for name, value in STATUSES.items()}
 
 
-# SSE-подписчики: каждый — queue.Queue, куда падают события статусов/сессий.
+# SSE subscribers are bounded queues. Keep a short replay window so a client
+# can resume after reconnect, and turn overflow into an explicit full sync.
 EVENT_SUBSCRIBERS: list[queue.Queue] = []
+EVENT_HISTORY = deque(maxlen=500)
+EVENT_NEXT_ID = 0
 EVENT_LOCK = threading.Lock()
 
 
+def _resync_event(event_id):
+    return {"kind": "orchestration", "ts": int(time.time()), "event_id": event_id, "resync": True}
+
+
+def _queue_resync(subscriber, event_id):
+    try:
+        while True:
+            subscriber.get_nowait()
+    except queue.Empty:
+        pass
+    try:
+        subscriber.put_nowait(_resync_event(event_id))
+    except queue.Full:
+        pass
+
+
 def emit(kind, payload=None):
+    global EVENT_NEXT_ID
     event = {"kind": kind, "ts": int(time.time())}
     if payload:
         event.update(payload)
     with EVENT_LOCK:
+        EVENT_NEXT_ID += 1
+        event["event_id"] = EVENT_NEXT_ID
+        EVENT_HISTORY.append(event)
         subscribers = list(EVENT_SUBSCRIBERS)
-    for subscriber in subscribers:
-        try:
-            subscriber.put_nowait(event)
-        except Exception:
-            pass
+        for subscriber in subscribers:
+            try:
+                subscriber.put_nowait(event)
+            except queue.Full:
+                _queue_resync(subscriber, EVENT_NEXT_ID)
+            except Exception:
+                pass
 
 
 def session_mouse(name):
@@ -1244,6 +1275,20 @@ def _stop_team_sessions(team_id):
 scheduler = team_runtime.Scheduler(TeamRuntime())
 
 
+def _public_team(team):
+    """Return a team API view without ever disclosing the webhook secret."""
+    if not team:
+        return team
+    view = dict(team)
+    secret = view.pop("webhook_secret", None)
+    view["webhook_secret_configured"] = bool(secret)
+    return view
+
+
+def _public_teams(teams):
+    return [_public_team(team) for team in teams]
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
@@ -1357,7 +1402,43 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(tool_models.models_for(tool))
                 return
             if path == "/api/teams":
-                self._send({"teams": orchestrator.list_teams()})
+                self._send({"teams": _public_teams(orchestrator.list_teams())})
+                return
+            if path == "/api/workflows":
+                team_id = (q.get("team") or [None])[0]
+                self._send({"workflows": workflow_engine.list_workflows(team_id)})
+                return
+            if path == "/api/workflow-runs":
+                self._send({"runs": workflow_engine.list_runs()})
+                return
+            if path == "/api/schedules":
+                self._send({"schedules": workflow_schedules.list_schedules()})
+                return
+            if path.startswith("/api/schedules/"):
+                schedule = workflow_schedules.get(path[len("/api/schedules/"):])
+                if not schedule:
+                    self._send({"error": "schedule not found"}, 404)
+                    return
+                self._send({"schedule": schedule})
+                return
+            if path.startswith("/api/workflows/"):
+                rest = path[len("/api/workflows/"):]
+                if rest.endswith("/runs"):
+                    workflow_id = rest[:-len("/runs")].rstrip("/")
+                    self._send({"runs": workflow_engine.list_runs(workflow_id=workflow_id)})
+                    return
+                workflow = workflow_engine.get_workflow(rest)
+                if not workflow:
+                    self._send({"error": "workflow not found"}, 404)
+                    return
+                self._send({"workflow": workflow, "runs": workflow_engine.list_runs(workflow_id=rest)})
+                return
+            if path.startswith("/api/workflow-runs/"):
+                run = workflow_engine.get_run(path[len("/api/workflow-runs/"):])
+                if not run:
+                    self._send({"error": "workflow run not found"}, 404)
+                    return
+                self._send({"run": run})
                 return
             if path == "/api/teams/backup":
                 self._send(orchestrator.backup_info())
@@ -1388,12 +1469,15 @@ class Handler(BaseHTTPRequestHandler):
                 if len(bits) >= 2 and bits[1] == "stats":
                     self._send({"stats": orchestrator.team_stats(team_id)})
                     return
+                if len(bits) >= 2 and bits[1] == "policy":
+                    self._send({"policy": policies.get(team_id)})
+                    return
                 team = orchestrator.get_team(team_id)
                 if not team:
                     self._send({"error": "team not found"}, 404)
                     return
                 self._send({
-                    "team": team,
+                    "team": _public_team(team),
                     "tasks": orchestrator.list_tasks(team_id=team["id"]),
                     "members": orchestrator.members(team_id),
                     "events": orchestrator.events(team_id),
@@ -1422,6 +1506,7 @@ class Handler(BaseHTTPRequestHandler):
                     "task": task,
                     "worktrees": orchestrator.workspaces_for_task(task["id"]),
                     "attempts": orchestrator.task_attempts(task["id"]),
+                    "deliveries": delivery.list_deliveries(task["id"]),
                     "events": orchestrator.events(task["team_id"], task["id"]),
                 })
                 return
@@ -1433,6 +1518,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/integration/queue":
                 self._send({"queue": orchestrator.integration_queue()})
                 return
+            if path == "/api/deliveries":
+                self._send({"deliveries": delivery.list_deliveries()})
+                return
+            if path.startswith("/api/deliveries/"):
+                item = delivery.list_deliveries()
+                delivery_id = path[len("/api/deliveries/"):]
+                found = next((row for row in item if row["id"] == delivery_id), None)
+                if not found:
+                    self._send({"error": "delivery not found"}, 404)
+                    return
+                self._send({"delivery": found})
+                return
             if path == "/api/repos":
                 project = (q.get("project") or [""])[0]
                 self._send({"repos": orchestrator.sync_repos(project) if project else []})
@@ -1441,6 +1538,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"error": str(exc)}, 500)
             return
         self.send_error(404)
+
+    def _review_authorized(self, task):
+        """Allow human review or the member/session assigned as reviewer."""
+        user = (self.headers.get("Remote-User") or "").strip()
+        if not user or user == "-":
+            return False
+        team = orchestrator.get_team(task["team_id"]) or {}
+        # human_review deliberately keeps the existing human decision flow:
+        # any authenticated portal user may make that decision.
+        if team.get("human_review"):
+            return True
+        identity = user.casefold()
+        for member in orchestrator.members(task["team_id"]):
+            if identity in {str(member.get("id", "")).casefold(),
+                            str(member.get("name", "")).casefold()}:
+                if member.get("id") == task.get("reviewer_id"):
+                    return True
+        session = (self.headers.get("X-Agentport-Session") or "").strip()
+        return bool(session and session == task.get("reviewer_session"))
+
 
     def _orch_post(self, path, q):
         norm_path = path.rstrip("/") or path
@@ -1478,6 +1595,45 @@ class Handler(BaseHTTPRequestHandler):
         path = norm_path
         parts = path.split("/")
         try:
+            if len(parts) == 5 and parts[1:3] == ["api", "deliveries"] and parts[4] == "refresh":
+                self._send({"delivery": delivery.refresh(parts[3])})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "tasks"] and parts[4] == "delivery":
+                task = orchestrator.get_task(parts[3])
+                if not task:
+                    raise KeyError("task not found")
+                item = delivery.publish(
+                    parts[3], body.get("repo_id", ""), body.get("provider", ""),
+                    body.get("base_branch", ""), body.get("title", ""), body.get("body", ""),
+                    bool(body.get("draft", False)),
+                )
+                self._send({"delivery": item})
+                return
+            if path == "/api/workflows":
+                workflow = workflow_engine.create_workflow(
+                    body.get("team_id", ""), body.get("name", ""), body.get("definition"),
+                    body.get("enabled", True),
+                )
+                self._send({"workflow": workflow})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "workflows"] and parts[4] == "run":
+                run = workflow_engine.run_workflow(parts[3], body.get("input", {}))
+                self._send({"run": run})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "workflow-runs"] and parts[4] == "cancel":
+                run = workflow_engine.cancel_run(parts[3])
+                self._send({"run": run})
+                return
+            if path == "/api/schedules":
+                schedule = workflow_schedules.create(
+                    body.get("workflow_id", ""), body.get("interval_seconds"), body.get("first_run_at"),
+                )
+                self._send({"schedule": schedule})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "schedules"] and parts[4] in ("enable", "disable"):
+                schedule = workflow_schedules.set_enabled(parts[3], parts[4] == "enable")
+                self._send({"schedule": schedule})
+                return
             if path == "/api/teams":
                 projects = body.get("projects")
                 if projects is None:
@@ -1494,7 +1650,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("slug", ""), projects,
                     body.get("goal", ""), lead_session, lead_tool, lead_model,
                 )
-                self._send({"team": team})
+                self._send({"team": _public_team(team)})
                 return
             if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "lead":
                 session = (body.get("session") or "").strip()
@@ -1508,7 +1664,10 @@ class Handler(BaseHTTPRequestHandler):
                 team = orchestrator.set_lead(
                     parts[3], session, tool, model,
                 )
-                self._send({"team": team})
+                self._send({"team": _public_team(team)})
+                return
+            if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "policy":
+                self._send({"policy": policies.set_policy(parts[3], body.get("policy", body))})
                 return
             if len(parts) == 5 and parts[1:3] == ["api", "teams"] and parts[4] == "update":
                 team = orchestrator.update_team(
@@ -1520,7 +1679,7 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("test_command"), body.get("require_tests"),
                     body.get("human_review"),
                 )
-                self._send({"team": team})
+                self._send({"team": _public_team(team)})
                 return
             if len(parts) == 5 and parts[1:3] == ["api", "teams"]:
                 team_id, action = parts[3], parts[4]
@@ -1604,6 +1763,11 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if action == "accept":
                     task = orchestrator.accept_task(task_id, body.get("attempt"))
+                elif action == "heartbeat":
+                    task = orchestrator.heartbeat_task(
+                        task_id, body.get("attempt"), log=body.get("log", ""),
+                        tokens_used=body.get("tokens_used"), cost_micros=body.get("cost_micros"),
+                    )
                 elif action == "update":
                     task = orchestrator.update_task(
                         task_id, body.get("title"), body.get("brief"), body.get("repos"),
@@ -1619,6 +1783,11 @@ class Handler(BaseHTTPRequestHandler):
                         task_id, body.get("status", "done"), body.get("summary", ""), body.get("attempt"),
                     )
                 elif action == "review":
+                    current = orchestrator.get_task(task_id)
+                    if not current:
+                        raise KeyError("task not found")
+                    if not self._review_authorized(current):
+                        raise PermissionError("reviewer is not authorized")
                     task = orchestrator.review_task(
                         task_id, body.get("decision", ""), body.get("summary", ""), body.get("attempt"),
                         self.headers.get("Remote-User") or "-",
@@ -1645,6 +1814,9 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError as exc:
             self._send({"error": str(exc)}, 404)
             return
+        except PermissionError as exc:
+            self._send({"error": str(exc)}, 403)
+            return
         except ValueError as exc:
             self._send({"error": str(exc)}, 400)
             return
@@ -1665,8 +1837,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Accel-Buffering", "no")
         self.end_headers()
         subscriber = queue.Queue(maxsize=200)
+        try:
+            cursor = int(self.headers.get("Last-Event-ID", "0") or 0)
+        except ValueError:
+            cursor = 0
+        query_cursor = (self._qs().get("since") or [""])[0]
+        if query_cursor:
+            try:
+                cursor = max(cursor, int(query_cursor))
+            except ValueError:
+                pass
         with EVENT_LOCK:
+            history = list(EVENT_HISTORY)
             EVENT_SUBSCRIBERS.append(subscriber)
+            if cursor and history:
+                first_id = history[0]["event_id"]
+                replay = ([_resync_event(EVENT_NEXT_ID)] if cursor < first_id - 1
+                          else [event for event in history if event["event_id"] > cursor])
+                if len(replay) >= subscriber.maxsize:
+                    _queue_resync(subscriber, EVENT_NEXT_ID)
+                else:
+                    for event in replay:
+                        subscriber.put_nowait(event)
         try:
             self.wfile.write(b"event: hello\ndata: {}\n\n")
             self.wfile.flush()
@@ -1677,7 +1869,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue
-                data = f"event: {event.get('kind', 'message')}\ndata: {json.dumps(event)}\n\n"
+                data = f"id: {event.get('event_id', '')}\nevent: {event.get('kind', 'message')}\ndata: {json.dumps(event)}\n\n"
                 self.wfile.write(data.encode("utf-8"))
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
@@ -1698,7 +1890,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(agent_capabilities())
             return
         if path.startswith(("/api/teams", "/api/tasks", "/api/workspaces",
-                            "/api/integration", "/api/repos", "/api/models")):
+                            "/api/integration", "/api/repos", "/api/models",
+                            "/api/workflows", "/api/workflow-runs", "/api/deliveries",
+                            "/api/schedules")):
             self._orch_get(path, self._qs())
             return
         if path in ("/", "/api/sessions", "/api/sessions/"):
@@ -1789,7 +1983,8 @@ class Handler(BaseHTTPRequestHandler):
             self._agent_post(path)
             return
         if path.startswith(("/api/teams", "/api/tasks", "/api/workspaces",
-                            "/api/integration", "/api/repos")):
+                            "/api/integration", "/api/repos", "/api/workflows",
+                            "/api/workflow-runs", "/api/deliveries", "/api/schedules")):
             self._orch_post(path, self._qs())
             scheduler.wake.set()
             return

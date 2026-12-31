@@ -4,6 +4,7 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -116,6 +117,11 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(updated["priority"], 1)
         self.assertEqual(json.loads(updated["repos"]), ["app/app"])
         self.assertEqual(json.loads(updated["write_scopes"]), ["app/app:src/**"])
+        # Editing explicit dependencies must not remove the implicit parent edge.
+        parent = self.api.create_task(team["id"], "Parent", draft=True)
+        child = self.api.create_task(team["id"], "Child", parent_id=parent["id"], draft=True)
+        self.api.update_task(child["id"], depends_on=[])
+        self.assertEqual(self.api.get_task(child["id"])["depends_on"], [parent["id"]])
         published = self.api.publish_task(draft["id"])
         self.assertEqual(published["status"], "queued")
         with self.assertRaisesRegex(ValueError, "только черновик"):
@@ -527,6 +533,13 @@ class OrchestratorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.api.enqueue(c)
 
+    def test_manifest_free_repo_infers_default_branch(self):
+        make_repo(self.projects, "trunkrepo")
+        repo = pathlib.Path(self.projects, "trunkrepo")
+        self.assertEqual(git(str(repo), "branch", "-m", "main", "trunk").returncode, 0)
+        repos, _ = self.api.project_manifest("trunkrepo")
+        self.assertEqual(repos[0]["branch"], "trunk")
+
     def test_base_branch_overrides_repo_branch(self):
         repo_path = self.api.sync_repos("app")[0]["path"]
         git(repo_path, "checkout", "-b", "feature")
@@ -613,9 +626,38 @@ class OrchestratorTest(unittest.TestCase):
         self.api.accept_task(child, child_task["attempt"])
         self.assertEqual(self.api.get_task(child)["status"], "working")
         # Возврат родителя в очередь каскадно возвращает потомка в очередь.
-        self.api.reopen_task(parent)
+        stopped = []
+        self.api.reopen_task(parent, stop=lambda task: stopped.append(task["id"]))
         self.assertEqual(self.api.get_task(parent)["status"], "queued")
-        self.assertEqual(self.api.get_task(child)["status"], "queued")
+        reset = self.api.get_task(child)
+        self.assertEqual(reset["status"], "queued")
+        self.assertIn(child, stopped)
+        self.assertGreater(reset["attempt"], child_task["attempt"])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.api.complete_task(child, attempt=child_task["attempt"])
+
+    def test_restore_waits_for_orchestration_worker(self):
+        team = self.api.create_team("restore-lock", "app")
+        raw = pathlib.Path(self.db).read_bytes()
+        done = threading.Event()
+        errors = []
+
+        def restore():
+            try:
+                self.api.restore_backup(raw)
+            except Exception as exc:  # pragma: no cover - assertion below reports it
+                errors.append(exc)
+            finally:
+                done.set()
+
+        with self.api._ORCHESTRATION_LOCK:
+            thread = threading.Thread(target=restore)
+            thread.start()
+            self.assertFalse(done.wait(0.1))
+        thread.join(5)
+        self.assertTrue(done.is_set())
+        self.assertEqual(errors, [])
+        self.assertEqual(self.api.get_team(team["id"])["id"], team["id"])
 
     def test_assign_reviewer_and_reset(self):
         team = self.api.create_team("rev-flow", "app")

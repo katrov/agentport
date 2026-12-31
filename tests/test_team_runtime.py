@@ -167,6 +167,23 @@ class TeamRuntimeTest(unittest.TestCase):
         self.assertIn('лимит времени', failed['result'])
         self.host.stop_worker.assert_called_once_with(mock.ANY)
 
+    def test_task_lease_expiry_stops_worker(self):
+        tid = self.task('lease')
+        store.control_run(self.team, 'run')
+        self.scheduler.tick()
+        task = store.get_task(tid)
+        store.accept_task(tid, task['attempt'])
+        task = store.get_task(tid)
+        self.host.snapshot.return_value = {
+            'codex': {'role': 'worker', 'state': 'working', 'activity': 0,
+                      'team': self.team, 'task': tid, 'attempt': task['attempt']},
+        }
+        self.scheduler.tick(task['lease_until'] + 1)
+        failed = store.get_task(tid)
+        self.assertEqual(failed['status'], 'failed')
+        self.assertIn('lease', failed['result'])
+        self.host.stop_worker.assert_called_once_with(mock.ANY)
+
     def test_run_budget_marks_attempt_failed_and_stops_worker(self):
         tid = self.task('run-budget')
         store.update_team(self.team, run_budget_seconds=1)
