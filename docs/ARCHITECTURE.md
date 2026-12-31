@@ -2,70 +2,75 @@
 
 **English** · [Русский](ARCHITECTURE.ru.md)
 
-Layers (bottom to top):
+The diagram and the overall picture are in the [README](../README.md#architecture); this
+document lists the layers from the bottom up.
 
-1. **Host adapter** — `scripts/lib/platform.sh`: Linux/WSL/macOS (Docker Desktop),
-   CA, hosts, sudo and open.
-2. **Docker/Compose** — `compose.yaml`: caddy, auth-proxy, cli-proxy, authelia,
-   docker-proxy, shell, power, dsh, files, hermes, desktop, browser, browser-cdp and
-   the `agent-net` network anchor; volumes `agenthome`, `workspace`, `caddy_data`,
-   `desktop_home`, `browserhome`, `codehome` (legacy `dshhome`/`hermeshome` remain
-   for migration), `tmuxrun`, `auditlog` (shared action log for
-   power/git/projects/sessions).
-3. **Entry** — Caddy (443) → auth-proxy → Authelia (2FA) → forward_auth.
-   Networks: `net_edge` (caddy + cli-proxy + agent-net), `net_front` (caddy +
-   files/desktop), `net_auth` (internal), `net_power` (internal). Agent containers
-   join `agent-net` via `network_mode`, so they share one network namespace and one
-   `localhost`.
-4. **Agent pod** — shell/ttyd/tmux, DSH, Hermes and VS Code use one image
-   (`shell`/`shell-hermes`) and one `agenthome`; shell/dsh/hermes/code additionally
-   share the PID namespace and tmux socket (`tmuxrun`). A server started on
-   `localhost:<port>` in any tool is reachable by the others and by the browser.
-   The browser and CDP bridge are on the pod network but have separate file systems;
-   agents reach CDP at `127.0.0.1:9222`.
-5. **Portal** — `/` workspace (sidebar and panels), `/controls.html`,
-   `/projects.html`, `/team.html`, `/tasks.html`, `/env.html`, `/status.html`, `/2fa.html`, `/clipboard.html`,
-   `/git.html`, `/sessions.html`, `/logs.html`, `/diagnostics.html`,
-   `/backups.html`, `/services.html`, `/notifications.html`, `/network.html`,
-   `/docker.html`, `/update.html`, `/interface.html`, `/ops.html`; shared `app.css`,
-   `theme.js`, `i18n.js`/`i18n-en.js`, and `ui.js` (including custom selects). Live
-   updates use SSE (`/api/power/events`, `/api/sessions/events`); maintenance goes
-   through the `power` API (`/api/power/*`), sessions and Web Push through the `shell`
-   API (`/api/sessions/*`, `/api/push/*`). Shared Origin/CSRF checks and audit writing
-   live in `shared/agentport_http.py`.
-   The `shell` API also exposes `/api/agent/*` (`open`, `notify`, `ui`,
-   `capabilities`); agents use the `agentport` CLI and the auto-installed `agentport` skill to open the shared browser, notify the user and drive workspace panels/project pages. Team/task pages (`/team.html`, `/tasks.html`) consume the orchestration API (`/api/teams`, `/api/tasks`, `/api/integration/queue`).
-6. **Orchestration** — `sessions/orchestrator.py` stores teams, tasks, dependencies, isolated worktrees and the integration queue in SQLite; `sessions/team_runtime.py` schedules workers, retries lost attempts and publishes run events.
-7. **Agents** — CLI in shell, GUI (desktop/XFCE), a separate browser (Selkies + CDP), DSH, Hermes and VS Code.
-8. **Projects** — `/workspace/projects/<slug>`, API `projects/api.py`
-   (port 8095, `/api/projects`), page `/projects.html`.
-9. **Data** — workspace (files), agenthome (SSH, sessions, tmux-resurrect,
-   CLI/DSH/Hermes configs) and codehome (VS Code settings).
+1. **Host adapter** — `scripts/lib/platform.sh`: Linux, WSL and macOS (Docker Desktop),
+   CA, hosts, sudo, opening URLs.
+2. **Docker/Compose** — `compose.yaml`:
+   - entry: `caddy`, `auth-proxy`, `authelia`, `cli-proxy`;
+   - agent pod: the `agent-net` anchor, `shell`, `dsh`, `hermes`, `code`, `browser`,
+     `browser-cdp`;
+   - applications: `files`, `desktop`;
+   - management: `power`, `docker-proxy`, `git-auth-helper`;
+   - secrets: `connector-broker`, `figma-developer-mcp`.
+
+   Profiles: `gui` (desktop, browser, browser-cdp), `hermes`, `connectors`. Volumes: `agenthome`,
+   `workspace`, `codehome`, `tmuxrun`, `sshkeys`, `desktop_home`, `browserhome`,
+   `figma_images`, `caddy_data`, `caddy_config`, `authelia_data`, `auditlog`; the legacy
+   `dshhome`/`hermeshome` remain for migration.
+3. **Entry and networks** — Caddy (443) → auth-proxy → Authelia (2FA) → `forward_auth`.
+   `net_edge` (caddy, cli-proxy, agent-net, git-auth-helper), `net_front` (caddy, files,
+   desktop), the internal networks `net_auth` (caddy, auth-proxy, authelia), `net_power`
+   (caddy, power, docker-proxy, git-auth-helper), `net_secrets` (agent-net,
+   connector-broker), `net_mcp` (connector-broker, figma-developer-mcp), and
+   `net_upstream` for the broker's way out to external APIs.
+4. **Agent pod** — `shell`, `dsh`, `hermes` and `code` use one image
+   (`shell`/`shell-hermes`), one `agenthome`, and join `agent-net` via `network_mode`:
+   a shared network namespace and `localhost`, a shared PID namespace and tmux socket
+   (`tmuxrun`). The browser and the CDP bridge are on the pod network but have separate
+   file systems; agents reach CDP at `127.0.0.1:9222`.
+5. **Terminal** — ttyd runs `agent-launcher` (a tool allowlist), which attaches the
+   client to a tmux session. `cli-proxy` (nginx) serves the Shell client on ghostty-web
+   (`static/ghostty/`) and injects `static/terminal.js|css` into the agents' ttyd client;
+   logic shared by both clients lives in `static/shared/` (`term-core.js`, `clipboard.js`).
+6. **Portal** — `/` (workspace: sidebar and panels) and management pages
+   (`portal/*.html`, listed in the [README](../README.md#pages)); shared `app.css`,
+   `theme.js`, `i18n.js`/`i18n-en.js`, `ui.js`. Live updates use SSE
+   (`/api/power/events`, `/api/sessions/events`).
+7. **APIs** — in `shell`: `sessions/api.py` (8092: sessions, clipboard, Web Push,
+   `/api/agent/*`, orchestration), `git/api.py` (8094), `projects/api.py` (8095); in
+   `power`: `power/api.py` (8093: services, logs, env, backups, update, secrets and
+   connectors); `connectors/broker.py` (8096). Origin/CSRF checks and audit writing
+   are shared in `shared/agentport_http.py`; rate limiting lives in each API.
+8. **Orchestration** — `sessions/orchestrator.py` stores teams, tasks, dependencies,
+   isolated worktrees and the integration queue in SQLite; `sessions/team_runtime.py`
+   schedules workers, retries lost attempts and publishes run events.
+9. **Agent interface** — the `agentport` CLI and the auto-installed skill: open the
+   shared browser, notify the user, drive panels and other agents' sessions.
+10. **Data** — `workspace` (files and projects in `/workspace/projects/<slug>`),
+    `agenthome` (SSH, CLI/DSH/Hermes logins and configs, tmux-resurrect), `codehome`
+    (VS Code settings).
 
 ## Cross-platform
 
-- Linux is first-class.
-- WSL2 uses the Linux path with Docker Desktop.
-- macOS uses Docker Desktop: the CA goes to Keychain, and hosts/URL edits go through
-  adapters. The Linux desktop remains Linux-only; on macOS use native VS Code plus SSH,
-  or `code-server` in the browser.
+- Linux is the primary platform; WSL2 follows the Linux path with Docker Desktop.
+- macOS uses Docker Desktop: the CA goes to Keychain, hosts and URLs go through adapters.
+  The `desktop` GUI image is x86_64 Linux only; on macOS use VS Code in the browser
+  (`code.DOMAIN`) or native VS Code over Remote SSH.
 
 ## Fail-safe
 
-- `restart: unless-stopped`, healthchecks and `make doctor`.
-- Portal: `302`/`200` smoke checks; ttyd shows `Connection closed` instead of a bare shell.
-- Updates preserve live tmux sessions (`FORCE=1` forces recreation); `scripts/pod-sync.sh`
+- `restart: unless-stopped`, healthchecks, `make doctor`.
+- Updates protect live tmux sessions (`FORCE=1` forces recreation); `scripts/pod-sync.sh`
   reconnects the pod to a recreated anchor.
 - `update.sh` makes a backup and rolls back if the health check fails; the
   `scripts/update-health.sh` helper is not part of compose and survives pod recreation.
-- Workspace panels replace unavailable tools with a loading placeholder while a shell
-  or service restarts and recreate the iframe when the backend is ready. A temporary
-  portal API/SSE outage only overlays the loading placeholder, keeping the loaded iframe
-  (VS Code state survives a browser tab switch); SSE errors are confirmed by an API
-  probe before the workspace is marked offline. VS Code's last opened folder is read
-  from its browser IndexedDB through a same-origin bridge served on the code host, so
-  `?folder=` is restored when the iframe is recreated. The workspace header exposes
-  connection state as a dot;
-  update/connection notifications live behind an icon at the bottom of the sidebar
-  (opening a popup). Version/commit live on the Management page, while management
-  pages keep persistent load/error states.
+- Sessions are restored by tmux-resurrect/continuum and the agents' resume commands.
+- A workspace panel shows a placeholder while a service restarts and recreates the
+  iframe when the backend is ready. On a short API/SSE outage the placeholder only
+  overlays the loaded iframe; an SSE error is confirmed by an API probe before the
+  workspace goes offline. VS Code's last folder is read from its IndexedDB through a
+  same-origin bridge on the code host and restored via `?folder=`.
+- The Shell client reconnects on its own with growing pauses (up to 10 minutes) and
+  starts over after the device wakes up or the network returns.

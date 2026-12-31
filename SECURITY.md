@@ -34,7 +34,7 @@ Include reproduction steps, the version (commit), and what exactly is affected.
   and documentation are covered by read-only mounts.
 - Caddy strips client-supplied `Remote-*` headers before `forward_auth`; mutating
   APIs require `X-Agentport: 1` and validate `Origin`/`Sec-Fetch-Site`.
-- Secrets (`.env`, `authelia/`, `.env.global`) are not committed and should be
+- Secrets (`.env`, `authelia/`, `.env.global`, `secrets/`) are not committed and should be
   `chmod 600`. `tools.conf` is local and gitignored.
 - Backups are local and **unencrypted** by default; encryption is available only
   for CLI runs of `backup.sh` with `BACKUP_PASSPHRASE`. The `backups/` directory

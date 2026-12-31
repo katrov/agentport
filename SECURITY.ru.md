@@ -34,7 +34,7 @@ agentport даёт браузерный доступ к терминалу с ro
   документация перекрыты read-only маунтами.
 - Caddy удаляет клиентские `Remote-*` до `forward_auth`, а мутирующие API
   требуют `X-Agentport: 1` и проверяют `Origin`/`Sec-Fetch-Site`.
-- Секреты (`.env`, `authelia/`, `.env.global`) не коммитятся и должны иметь
+- Секреты (`.env`, `authelia/`, `.env.global`, `secrets/`) не коммитятся и должны иметь
   `chmod 600`. `tools.conf` локальный и игнорируется.
 - Бэкапы по умолчанию локальные и **не шифруются**; шифрование доступно только
   для CLI-запуска `backup.sh` с `BACKUP_PASSPHRASE`. Каталог `backups/` содержит

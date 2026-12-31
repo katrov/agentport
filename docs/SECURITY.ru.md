@@ -82,9 +82,10 @@
   `X-Frame-Options`/CSP снимаются ради iframe. В Caddy `Remote-User`,
   `Remote-Groups`, `Remote-Name`, `Remote-Email` удаляются из входящего запроса
   до `forward_auth`, затем Caddy копирует их из ответа Authelia.
-- **API-запросы**: мутирующие endpoint'ы требуют `X-Agentport: 1` и, если браузер
-  прислал `Origin`/`Sec-Fetch-Site`, проверяют same-origin. Проверка добавлена
-  во все API (`power`, `sessions`, `agent`, `git`, `projects`).
+- **Буфер обмена в терминале**: запись по OSC 52 (копирование из tmux и агентов)
+  разрешена; чтение буфера программой (`ESC ] 52 ; c ; ?`) требует подтверждения
+  пользователя — и в Shell, и в ttyd-клиенте агентов. Иначе любой вывод в
+  терминале (`cat` файла, удалённый сервер по ssh) мог бы молча получить буфер.
 - **SSH**: ключ хранится в volume `agenthome` и раздаётся root-контейнерам
   (`shell`, `dsh`, `hermes`, VS Code). GUI и браузер работают от uid 1000 и
   читают копию из общего volume `sshkeys`; `ssh/authorized_keys` не коммитится.
@@ -94,10 +95,6 @@
   Шифрование доступно в CLI при заданном `BACKUP_PASSPHRASE`; UI-бэкап запускает
   `backup.sh` без шифрования (осознанно). Каталог `backups/` содержит секреты.
   `backup.sh` пишет `SHA256SUMS`, `restore.sh` проверяет суммы до восстановления.
-- **Аудит**: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
-  `/var/log/agentport/audit.log`; каталог смонтирован из named volume `auditlog`
-  в power и shell, поэтому лог переживает пересоздание контейнеров. Для
-  долговременного хранения его всё равно стоит забирать наружу.
 
 ## Supply chain и CI
 
@@ -116,16 +113,20 @@
 - CI: ruff, mypy, coverage-гейт, тесты, shellcheck, actionlint, hadolint, compose
   config, Dockerfile check, secret-scan gitleaks; security workflow запускает Trivy для репозитория,
   upstream-образов и собранных образов с отправкой SARIF в GitHub Security.
-- Остаточное: openvscode-server, ble.sh, glab и Cursor скачиваются без
-  checksum; у Cursor версия закреплена, у Devin/Antigravity используются
-  upstream-установщики latest. Эти артефакты стоит проверять при обновлении
-  образа и по возможности перевести на checksum/фиксированные версии.
+- Остаточное: openvscode-server, ble.sh и glab скачиваются по закреплённой
+  версии, но без checksum; Devin и Antigravity ставятся upstream-установщиками
+  latest. Эти артефакты стоит проверять при обновлении образа и по возможности
+  перевести на checksum/фиксированные версии.
 
 ## Сеть и изоляция
 
-- `net_edge` — caddy + cli-proxy + якорь `agent-net`; `net_front` — caddy + files/desktop;
-  `net_auth` (internal) — caddy + auth-proxy + authelia; `net_power` (internal) —
-  caddy + power + docker-proxy. Агенты не видят Authelia/files/desktop/power напрямую.
+- `net_edge` — caddy + cli-proxy + якорь `agent-net` + git-auth-helper;
+  `net_front` — caddy + files/desktop; `net_auth` (internal) — caddy + auth-proxy +
+  authelia; `net_power` (internal) — caddy + power + docker-proxy + git-auth-helper.
+  Агенты не видят Authelia/files/desktop/power напрямую.
+- Секреты: `net_secrets` (internal) — якорь `agent-net` + connector-broker;
+  `net_mcp` (internal) — connector-broker + figma-developer-mcp; `net_upstream` —
+  выход брокера и Figma MCP к внешним API. Агенты достают только брокер.
 - **Общий localhost**: shell, DSH, Hermes, VS Code, браузер и CDP-мост
   подключаются к `agent-net` через `network_mode`. Это даёт им один localhost
   (dev-серверы видны браузеру и всем агентам), но и означает, что процессы
@@ -161,7 +162,9 @@
   пишет в `/workspace`. UI-команды работают только при уже открытом workspace.
 - Аудит: `power`/`git`/`projects`/`sessions` пишут `user=… action=…` в
   `/var/log/agentport/audit.log` (пользователь — `Remote-User` от Caddy);
-  общий писатель — `shared/agentport_http.py`, файл лежит в volume `auditlog`.
+  общий писатель — `shared/agentport_http.py`. Файл лежит в named volume
+  `auditlog` (смонтирован в power и shell) и переживает пересоздание
+  контейнеров; для долговременного хранения его стоит забирать наружу.
 - Authelia cookie: `same_site: lax`; сессия 1h, inactivity 5m — в
   `authelia/configuration.yml.tpl`.
 
