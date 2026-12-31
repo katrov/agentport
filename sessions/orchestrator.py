@@ -23,7 +23,7 @@ from sessions.dependency_git import prepare_base
 
 PROJECTS_DIR = os.environ.get("AGENTPORT_PROJECTS", "/workspace/projects")
 WORK_ROOT = os.environ.get("AGENTPORT_WORK_ROOT", "/workspace/work")
-DB_PATH = os.environ.get("AGENTPORT_TEAMS_DB", "/root/.agentport/teams.db")
+DB_PATH = os.environ.get("AGENTPORT_TEAMS_DB", os.path.expanduser("~/.agentport/teams.db"))
 MANIFEST_NAME = "agentport.json"
 INTEGRATION_DIR = "__integration__"
 PORT_BASE = 42000

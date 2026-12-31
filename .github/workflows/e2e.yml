@@ -20,36 +20,22 @@ on:
       - "shared/**"
       - "Dockerfile"
       - ".github/workflows/e2e.yml"
-  push:
+  workflow_run:
+    workflows: ["images"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "portal/**"
-      - "compose.yaml"
-      - "compose.public.yaml"
-      - "compose.localhost.yaml"
-      - "Caddyfile"
-      - "Caddyfile.localhost"
-      - "sessions/**"
-      - "power/**"
-      - "connectors/**"
-      - "bin/**"
-      - "git/**"
-      - "projects/**"
-      - "tests/e2e/**"
-      - "scripts/**"
-      - "shared/**"
-      - ".github/workflows/e2e.yml"
-      - "Dockerfile"
-      - "desktop/**"
   workflow_dispatch:
   schedule:
     - cron: "0 5 * * 1"
 
 jobs:
   smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: .env
         run: |
           cat > .env <<'ENV'
@@ -69,7 +55,7 @@ jobs:
           TZ=UTC
           LOCAL=1
           CADDY_GLOBAL=local_certs
-          COMPOSE_FILE=compose.yaml:compose.public.yaml
+          COMPOSE_FILE=compose.yaml:compose.public.yaml:tests/e2e/compose.ci.yaml
           TWO_FACTOR=0
           GUI=0
           HERMES=0
@@ -102,7 +88,9 @@ jobs:
           cd tests/e2e
           npm ci
           npx playwright install --with-deps chromium
-          AGENTPORT_URL=https://agentport.localhost AGENTPORT_USER=admin AGENTPORT_PASSWORD=ci-password npm test
+          AGENTPORT_URL=https://agentport.localhost:8443 \
+          AGENTPORT_AUTH_URL=https://auth.agentport.localhost:8443 \
+          AGENTPORT_USER=admin AGENTPORT_PASSWORD=ci-password npm test
       - name: logs
         if: failure()
         run: docker compose logs --tail=80 caddy auth-proxy authelia shell power

@@ -7,7 +7,8 @@ test.describe("integration", () => {
   });
 
   test("login, API, CSRF", async ({ page }) => {
-    const login = await page.request.post("https://auth.agentport.localhost/api/firstfactor", {
+    const authUrl = process.env.AGENTPORT_AUTH_URL || "https://auth.agentport.localhost";
+    const login = await page.request.post(`${authUrl}/api/firstfactor`, {
     data: {
       username: process.env.AGENTPORT_USER || "admin",
       password: process.env.AGENTPORT_PASSWORD || "",
