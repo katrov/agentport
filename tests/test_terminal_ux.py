@@ -1,17 +1,271 @@
 import json
+import os
 import pathlib
+import re
+import select
 import shutil
 import subprocess
+import tempfile
+import time
 import unittest
 
+try:
+    import pty
+except ImportError:  # Windows
+    pty = None
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+STATIC = ROOT / "cli-proxy" / "static"
+
+
+def _bash_supports_shell_integration():
+    bash = shutil.which("bash")
+    if not bash or pty is None:
+        return False
+    result = subprocess.run(
+        [bash, "-c", 'echo "${BASH_VERSINFO[0]}"'],
+        capture_output=True, text=True, timeout=10,
+    )
+    return result.returncode == 0 and result.stdout.strip().isdigit() and int(
+        result.stdout.strip()
+    ) >= 5
+
+
+def _run_interactive_bash(rcfile, steps, timeout=20.0):
+    """Запускает интерактивный bash в pty и возвращает весь его вывод.
+
+    steps — пары (ввод, regex): после ввода ждём, пока regex найдётся в
+    выводе, появившемся после этого ввода (None — короткая пауза).
+    """
+    with tempfile.TemporaryDirectory() as home:
+        env = {
+            key: value for key, value in os.environ.items()
+            if key not in ("TMUX", "TMUX_PANE", "PROMPT_COMMAND", "PS0", "PS1")
+        }
+        env.update(
+            HOME=home, HISTFILE="/dev/null", TERM="xterm-256color",
+            _ZO_DATA_DIR=home,
+        )
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(home)
+            os.execvpe(
+                "bash", ["bash", "--noprofile", "--rcfile", str(rcfile), "-i"], env
+            )
+        output = b""
+
+        def read_until(pattern, limit, start):
+            nonlocal output
+            end = time.time() + limit
+            while time.time() < end:
+                ready, _, _ = select.select([fd], [], [], 0.05)
+                if ready:
+                    try:
+                        chunk = os.read(fd, 65536)
+                    except OSError:
+                        return False
+                    if not chunk:
+                        return False
+                    output += chunk
+                if pattern is not None and re.search(pattern, output[start:]):
+                    return True
+            return pattern is None
+
+        try:
+            ready = read_until(rb"\x1b\]133;B\x07", timeout, 0)
+            read_until(None, 1.0, 0)  # ble.sh дорисовывает prompt
+            for text, pattern in steps:
+                start = len(output)
+                os.write(fd, text.encode() + b"\r")
+                if not read_until(pattern, timeout if pattern else 0.8, start):
+                    break
+        finally:
+            captured = output  # без маркеров от завершающего exit
+            try:
+                os.write(fd, b"exit\r")
+                read_until(None, 0.3, 0)
+            except OSError:
+                pass
+            os.close(fd)
+            try:
+                os.waitpid(pid, 0)
+            except ChildProcessError:
+                pass
+        return ready, captured
+
+
+def _tmux_supports_project_conf():
+    """tmux.conf рассчитан на версию tmux из образа; на более старой не проверяем."""
+    if pty is None or not shutil.which("tmux"):
+        return False
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    pinned = re.search(r"ARG TMUX_VERSION=(\d+)\.(\d+)", dockerfile)
+    version = subprocess.run(
+        ["tmux", "-V"], capture_output=True, text=True, timeout=10
+    ).stdout
+    installed = re.search(r"(\d+)\.(\d+)", version)
+    return bool(pinned and installed) and tuple(map(int, installed.groups())) >= tuple(
+        map(int, pinned.groups())
+    )
+
+
+def _tmux_after_events(conf_text, command, events, state_format, ready):
+    """Шлёт ввод в клиент tmux (pty) и возвращает состояние после каждого шага.
+
+    Сервер отдельный (-L, свой TMUX_TMPDIR) и без плагинов resurrect/continuum,
+    чтобы тест не трогал сессии пользователя. command — программа в панели,
+    state_format — формат tmux для состояния, ready(tmux) — готовность стенда.
+    Последним элементом возвращается текст панели.
+    """
+    import fcntl
+    import struct
+    import termios
+
+    with tempfile.TemporaryDirectory() as tmp:
+        conf = pathlib.Path(tmp) / "tmux.conf"
+        conf.write_text(
+            "\n".join(
+                line for line in conf_text.splitlines() if "tmux-plugins" not in line
+            ) + "\n",
+            encoding="utf-8",
+        )
+        env = {
+            key: value for key, value in os.environ.items()
+            if key not in ("TMUX", "TMUX_PANE")
+        }
+        env.update(TMUX_TMPDIR=tmp, TERM="xterm-256color", HOME=tmp)
+        base = ["tmux", "-L", f"agentport-test-{os.getpid()}", "-f", str(conf)]
+
+        def tmux(*args):
+            return subprocess.run(
+                base + list(args), env=env, capture_output=True, text=True, timeout=10
+            ).stdout.strip()
+
+        started = subprocess.run(
+            base + ["new-session", "-d", "-s", "t", "-x", "100", "-y", "30", command],
+            env=env, capture_output=True, text=True, timeout=10,
+        )
+        if started.returncode != 0:
+            raise AssertionError(started.stderr)
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execvpe("tmux", base + ["attach", "-t", "t"], env)
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+
+        def drain(seconds):
+            end = time.time() + seconds
+            while time.time() < end:
+                readable, _, _ = select.select([fd], [], [], 0.05)
+                if readable:
+                    try:
+                        if not os.read(fd, 65536):
+                            return
+                    except OSError:
+                        return
+
+        def state():
+            return tmux("display-message", "-p", "-t", "t", state_format)
+
+        states = []
+        try:
+            end = time.time() + 10
+            while time.time() < end:
+                drain(0.2)
+                if tmux("list-clients", "-t", "t") and ready(tmux):
+                    break
+            else:
+                raise AssertionError("tmux test stand is not ready")
+            for event in events:
+                before = state()
+                os.write(fd, event)
+                end = time.time() + 1.5
+                while time.time() < end:
+                    drain(0.1)
+                    if state() != before:
+                        break
+                states.append(state())
+            states.append(tmux("capture-pane", "-p", "-t", "t"))
+        finally:
+            tmux("kill-server")
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            try:
+                os.waitpid(pid, 0)
+            except ChildProcessError:
+                pass
+        return states
 
 
 class TerminalUxTest(unittest.TestCase):
+    def test_tmux_first_wheel_event_scrolls_history(self):
+        """Первый щелчок колеса листает историю, а не только входит в copy-mode."""
+        conf = (ROOT / "tmux.conf").read_text(encoding="utf-8")
+        self.assertIn("bind-key -T root WheelUpPane", conf)
+        if not _tmux_supports_project_conf():
+            self.skipTest("needs a pty and tmux not older than in the image")
+        wheel_up = b"\x1b[<64;10;10M"
+        wheel_down = b"\x1b[<65;10;10M"
+        states = _tmux_after_events(
+            conf,
+            "sh -c 'seq 1 300; exec cat'",
+            [wheel_up, wheel_up, wheel_down, wheel_down],
+            "#{pane_in_mode} #{scroll_position}",
+            lambda tmux: tmux(
+                "display-message", "-p", "-t", "t", "#{?#{>=:#{history_size},200},1,}"
+            ) == "1",
+        )
+        # Пять строк на событие; вернувшись в конец, панель выходит из copy-mode.
+        self.assertEqual(states[:-1], ["1 5", "1 10", "1 5", "0"], states)
+
+    def test_tmux_right_click_menu_stays_open(self):
+        """Меню tmux не закрывается от обычного правого клика (нажал и отпустил).
+
+        Так его открывает и пункт «Правый клик в программу» в Shell. Пункт меню
+        «Mark» (клавиша m) срабатывает, только пока меню открыто; иначе m уходит
+        в программу как обычный ввод.
+        """
+        conf = (ROOT / "tmux.conf").read_text(encoding="utf-8")
+        self.assertIn("display-menu -O -T", conf)
+        if not _tmux_supports_project_conf() or not shutil.which("sed"):
+            self.skipTest("needs a pty, sed and tmux not older than in the image")
+        click = b"\x1b[<2;10;10M\x1b[<2;10;10m"
+        click_elsewhere = b"\x1b[<0;80;25M\x1b[<0;80;25m"
+
+        def menu_rebound(tmux):
+            binding = tmux("list-keys", "-T", "root", "MouseDown3Pane")
+            return "display-menu -O" in binding and "display-menu -T" not in binding
+
+        states = _tmux_after_events(
+            conf, "cat", [click, b"m"], "#{pane_marked}", menu_rebound
+        )
+        self.assertEqual(states[:-1], ["0", "1"], states)
+        self.assertNotIn("m", states[-1])
+
+        # Клик мимо меню закрывает его: m уходит в программу.
+        states = _tmux_after_events(
+            conf, "cat", [click, click_elsewhere, b"m"], "#{pane_marked}", menu_rebound
+        )
+        self.assertEqual(states[:-1], ["0", "0", "0"], states)
+        self.assertIn("m", states[-1])
+
+        # Программа, которая сама следит за мышью, получает клик вместо меню.
+        states = _tmux_after_events(
+            conf,
+            "sh -c \"printf '\\033[?1000h\\033[?1006h'; exec cat -v\"",
+            [click],
+            "#{mouse_any_flag}",
+            menu_rebound,
+        )
+        self.assertEqual(states[0], "1", states)
+        self.assertIn("^[[<2;10;10M^[[<2;10;10m", states[-1])
+
     def test_cli_proxy_serves_self_hosted_terminal_assets(self):
         conf = (ROOT / "cli-proxy" / "nginx.conf").read_text(encoding="utf-8")
         self.assertIn("location /static/", conf)
         self.assertIn("location /static/ghostty/", conf)
+        self.assertIn("location /static/shared/", conf)
         self.assertIn("/static/terminal.css", conf)
         self.assertIn("/static/terminal.js", conf)
         self.assertIn("/static/clipboard.js", conf)
@@ -50,60 +304,70 @@ class TerminalUxTest(unittest.TestCase):
         self.assertIn("options.fontFamily", js)
 
     def test_terminal_clipboard_bridge_handles_osc52(self):
-        js = (ROOT / "cli-proxy" / "static" / "clipboard.js").read_text(
-            encoding="utf-8"
-        )
+        js = (STATIC / "clipboard.js").read_text(encoding="utf-8")
         self.assertIn("registerOscHandler(52", js)
-        self.assertIn("navigator.clipboard", js)
-        self.assertIn("decodeBase64", js)
         self.assertIn("term.input", js)
+        self.assertIn("shared/clipboard.js", js)
+        self.assertIn("createOsc52Handler", js)
+        shared = (STATIC / "shared" / "clipboard.js").read_text(encoding="utf-8")
+        self.assertIn("navigator.clipboard", shared)
+        # Чтение буфера — только после подтверждения пользователя.
+        self.assertIn("confirmClipboardRead", shared)
+        core = (STATIC / "shared" / "term-core.js").read_text(encoding="utf-8")
+        self.assertIn("export function decodeBase64", core)
+        self.assertIn("export function parseOsc52", core)
         conf = (ROOT / "cli-proxy" / "nginx.conf").read_text(encoding="utf-8")
         self.assertIn('src="/static/clipboard.js"', conf)
 
-    def test_osc52_handler_writes_browser_clipboard_and_replies_to_query(self):
+    def test_terminal_js_logic(self):
+        """Поведение клиентов: tests/js/*.test.mjs под node.
+
+        Разбор OSC (в том числе разорванных между кадрами), кодирование мыши,
+        накопление колеса, паузы переподключения, порог уведомлений и OSC 52
+        с подтверждением чтения для обоих клиентов.
+        """
         node = shutil.which("node")
         if not node:
             self.skipTest("node not installed")
-        script = ROOT / "cli-proxy" / "static" / "clipboard.js"
-        harness = r"""
-const fs = require("fs");
-let handler = null, copied = "", input = "";
-globalThis.window = {
-  isSecureContext: true,
-  setTimeout,
-  term: {
-    parser: { registerOscHandler(id, cb) { handler = cb; } },
-    input(data) { input = data; },
-  },
-};
-Object.defineProperty(globalThis, "navigator", {
-  value: { clipboard: {
-    writeText(text) { copied = text; return Promise.resolve(); },
-    readText() { return Promise.resolve("clip"); },
-  } },
-  configurable: true,
-});
-globalThis.document = {
-  createElement() { return { style: {}, focus() {}, select() {}, remove() {} }; },
-  body: { appendChild() {} },
-  execCommand() {},
-};
-eval(fs.readFileSync(process.argv[1], "utf8"));
-handler("c;" + Buffer.from("Привет", "utf8").toString("base64"));
-setTimeout(() => {
-  const first = copied;
-  handler("c;?");
-  setTimeout(() => console.log(JSON.stringify({ copied: first, input })), 50);
-}, 50);
-"""
+        tests = sorted(str(path) for path in (ROOT / "tests" / "js").glob("*.test.mjs"))
+        self.assertTrue(tests)
         result = subprocess.run(
-            [node, "-e", harness, str(script)],
-            capture_output=True, text=True, timeout=15,
+            [node, "--test", *tests],
+            capture_output=True, text=True, timeout=120, cwd=str(ROOT),
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_terminal_defaults_match_ttyd_flags(self):
+        """Значения по умолчанию в term-core.js не расходятся с entrypoint.sh."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        core = STATIC / "shared" / "term-core.js"
+        script = (
+            "import(process.argv[1]).then((m) => console.log(JSON.stringify({"
+            "family: m.FONT_FAMILY, size: m.FONT_SIZE, scrollback: m.SCROLLBACK,"
+            "faces: m.FONT_FACES, theme: m.TERMINAL_THEME})))"
+        )
+        result = subprocess.run(
+            [node, "-e", script, core.as_uri()],
+            capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(data["copied"], "Привет")
-        self.assertEqual(data["input"], "\x1b]52;c;Y2xpcA==\x07")
+        defaults = json.loads(result.stdout)
+
+        entrypoint = (ROOT / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn(f"-t fontSize={defaults['size']} ", entrypoint)
+        self.assertIn(f"-t scrollback={defaults['scrollback']} ", entrypoint)
+        self.assertIn(f"-t fontFamily='{defaults['family']}'", entrypoint)
+        theme = json.loads(re.search(r"-t 'theme=(\{.*?\})'", entrypoint).group(1))
+        for key, value in theme.items():
+            self.assertEqual(defaults["theme"].get(key), value, key)
+
+        terminal = (STATIC / "terminal.js").read_text(encoding="utf-8")
+        for face in defaults["faces"]:
+            self.assertIn(face, terminal)
+        for family in defaults["family"].split(", "):
+            self.assertIn(family, terminal)
 
     def test_ttyd_uses_bundled_font_and_native_cursor(self):
         entrypoint = (ROOT / "entrypoint.sh").read_text(encoding="utf-8")
@@ -173,6 +437,9 @@ setTimeout(() => {
             "Ptmux;",
             "blehook PREEXEC+=_agentport_preexec",
             'PS1="$mark $cwd$git $_agentport_prompt_marker"',
+            # длительность команды в D-маркере и запасной путь без ble.sh
+            "${ms:+;ms=$ms}",
+            'PS0="${_agentport_ps0}${PS0:-}"',
         ):
             self.assertIn(marker, bashrc)
         conf = (ROOT / "tmux.conf").read_text(encoding="utf-8")
@@ -184,6 +451,47 @@ setTimeout(() => {
             "bind-key N copy-mode",
         ):
             self.assertIn(marker, conf)
+
+    def _assert_command_markers(self, rcfile):
+        ready, output = _run_interactive_bash(
+            rcfile,
+            [
+                ("sleep 0.3", rb"\x1b\]133;D;0[^\x07]*\x07"),
+                ("false", rb"\x1b\]133;D;1[^\x07]*\x07"),
+                ("", None),  # пустой Enter — не команда
+                ("true", rb"\x1b\]133;D;0[^\x07]*\x07"),
+            ],
+        )
+        self.assertTrue(ready, output[-400:])
+        markers = [
+            m.decode() for m in re.findall(rb"\x1b\]133;([CD][^\x07\x1b]*)\x07", output)
+        ]
+        kinds = [m.split(";")[0] + (";" + m.split(";")[1] if m[0] == "D" else "") for m in markers]
+        self.assertEqual(kinds, ["C", "D;0", "C", "D;1", "C", "D;0"], markers)
+        durations = [int(m.split("ms=")[1]) for m in markers if "ms=" in m]
+        self.assertEqual(len(durations), 3, markers)
+        self.assertGreaterEqual(durations[0], 250, markers)
+        self.assertLess(durations[0], 5000, markers)
+
+    def test_bash_reports_command_start_status_and_duration(self):
+        """bash из shell/bashrc шлёт C и D;<код>;ms=<длительность>."""
+        if not _bash_supports_shell_integration():
+            self.skipTest("needs bash 5+ and a pty")
+        self._assert_command_markers(ROOT / "shell" / "bashrc")
+
+    def test_bash_reports_commands_without_blesh(self):
+        """Без ble.sh маркеры не пропадают: их ставит PS0."""
+        if not _bash_supports_shell_integration():
+            self.skipTest("needs bash 5+ and a pty")
+        bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
+        self.assertIn("/usr/share/blesh/ble.sh", bashrc)
+        with tempfile.TemporaryDirectory() as tmp:
+            rcfile = pathlib.Path(tmp) / "bashrc"
+            rcfile.write_text(
+                bashrc.replace("/usr/share/blesh/ble.sh", "/nonexistent/ble.sh"),
+                encoding="utf-8",
+            )
+            self._assert_command_markers(rcfile)
 
     def test_shell_startup_has_no_known_noise(self):
         bashrc = (ROOT / "shell" / "bashrc").read_text(encoding="utf-8")
@@ -200,7 +508,11 @@ setTimeout(() => {
             encoding="utf-8"
         )
         self.assertIn("attachCustomKeyEventHandler", terminal)
-        self.assertIn('"\\x02P"', terminal)
+        # Сочетание и последовательность для tmux — общие для обоих клиентов.
+        self.assertIn("shared/term-core.js", terminal)
+        self.assertIn("core.promptJumpSequence(event)", terminal)
+        core = (STATIC / "shared" / "term-core.js").read_text(encoding="utf-8")
+        self.assertIn('export const TMUX_PREFIX = "\\x02";', core)
         client = (
             ROOT / "cli-proxy" / "static" / "ghostty" / "client.js"
         ).read_text(encoding="utf-8")
@@ -245,18 +557,33 @@ setTimeout(() => {
             "__agentportLastCommand",
             "showContextMenu",
             "terminal.selectAll",
+            '"../shared/term-core.js"',
+            '"../shared/clipboard.js"',
+            "scheduleReconnect",
+            "reconnectDelay(reconnectAttempts)",
+            "shouldNotifyCommand",
+            '"touchmove"',
+            "scrollByPixels",
         ):
             self.assertIn(marker, client)
+        # Автоповтор не должен отключаться после первой неудачной попытки.
+        self.assertNotIn("doReconnect", client)
+        # Ручное переподключение — по Enter или нажатию на сообщение.
+        self.assertIn('statusEl.addEventListener("click", manualReconnect)', client)
         index_html = (base / "index.html").read_text(encoding="utf-8")
         for marker in (
             'id="ghostty-menu"',
             'id="ghostty-menu-copy"',
             'id="ghostty-menu-paste"',
             'id="ghostty-menu-select"',
+            'id="ghostty-menu-forward"',
+            'id="ghostty-menu-hint"',
         ):
             self.assertIn(marker, index_html)
         css = (base / "client.css").read_text(encoding="utf-8")
         self.assertIn(".ghostty-menu", css)
+        self.assertIn("touch-action: none", css)
+        self.assertIn("#ghostty-status.is-action", css)
 
         index = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
         self.assertNotIn('wsTools.set("app:ghostty-shell"', index)
@@ -279,9 +606,14 @@ setTimeout(() => {
 
         node = shutil.which("node")
         if node:
-            subprocess.run(
-                [node, "--check", str(base / "client.js")], check=True
-            )
+            for script in (
+                base / "client.js",
+                STATIC / "shared" / "term-core.js",
+                STATIC / "shared" / "clipboard.js",
+                STATIC / "clipboard.js",
+                STATIC / "terminal.js",
+            ):
+                subprocess.run([node, "--check", str(script)], check=True)
 
 
 if __name__ == "__main__":

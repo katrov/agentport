@@ -9,6 +9,13 @@
 
   if (!document.fonts) return;
 
+  // Скрипт подключается обычным <script defer>; общий модуль берём
+  // динамическим import() относительно собственного адреса.
+  var scriptUrl =
+    (document.currentScript && document.currentScript.src) ||
+    window.location.origin + "/static/terminal.js";
+  var coreUrl = new URL("shared/term-core.js", scriptUrl).href;
+
   var stack = 'JetBrains Mono, "DejaVu Sans Mono", Menlo, Monaco, Consolas, ' +
     '"Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", monospace';
   var faces = [
@@ -43,19 +50,25 @@
       if (typeof term.fit === "function") term.fit();
 
       // Переход к предыдущему/следующему prompt (shell integration OSC 133)
-      // через нативные команды tmux. Prefix tmux по умолчанию C-b.
+      // через нативные команды tmux. Сочетание и последовательность для tmux
+      // заданы в shared/term-core.js — одни и те же для этого клиента и
+      // для Shell на ghostty-web.
       if (
         !term.__agentportPromptJump &&
         typeof term.attachCustomKeyEventHandler === "function" &&
         typeof term.input === "function"
       ) {
         term.__agentportPromptJump = true;
-        term.attachCustomKeyEventHandler(function (event) {
-          if (event.type !== "keydown") return true;
-          if (!event.shiftKey || (!event.ctrlKey && !event.metaKey) || event.altKey) return true;
-          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return true;
-          term.input(event.key === "ArrowUp" ? "\x02P" : "\x02N", true);
-          return false;
+        import(coreUrl).then(function (core) {
+          term.attachCustomKeyEventHandler(function (event) {
+            if (event.type !== "keydown") return true;
+            var sequence = core.promptJumpSequence(event);
+            if (!sequence) return true;
+            term.input(sequence, true);
+            return false;
+          });
+        }).catch(function (error) {
+          console.error("[agentport] prompt jump failed to load", error);
         });
       }
     })();

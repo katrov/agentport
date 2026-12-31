@@ -52,9 +52,17 @@ if [ "$_agentport_tmux_passthrough" = 1 ]; then
 else
   _agentport_prompt_marker='\[\e]133;B\a\]'
 fi
+# Флаг «команда запущена» и время её старта в микросекундах. Длительность
+# уходит клиенту в D-маркере (ms=…): так она не зависит от того, когда
+# браузер получил маркеры, и переживает переподключение посреди команды.
 _agentport_cmd_running=0
+_agentport_cmd_start_us=0
 _agentport_preexec() {
   _agentport_cmd_running=1
+  _agentport_cmd_start_us=0
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    _agentport_cmd_start_us=${EPOCHREALTIME/[.,]/}
+  fi
   _agentport_osc '133;C'
 }
 
@@ -162,8 +170,14 @@ _agentport_precmd() {
     _direnv_hook
   fi
   if [ "${_agentport_cmd_running:-0}" = 1 ]; then
-    _agentport_osc "133;D;$st"
+    local ms=""
+    if [ "${_agentport_cmd_start_us:-0}" != 0 ] && [ -n "${EPOCHREALTIME:-}" ]; then
+      ms=$(( (${EPOCHREALTIME/[.,]/} - _agentport_cmd_start_us) / 1000 ))
+      [ "$ms" -ge 0 ] || ms=""
+    fi
+    _agentport_osc "133;D;$st${ms:+;ms=$ms}"
     _agentport_cmd_running=0
+    _agentport_cmd_start_us=0
   fi
   _agentport_ps1 "$st"
   _agentport_osc '133;A'
@@ -180,7 +194,31 @@ if [ -f /usr/share/blesh/ble.sh ]; then
   fi
 fi
 
-if declare -F blehook >/dev/null 2>&1 && [ -z "${_agentport_ble_hook_registered:-}" ]; then
-  blehook PREEXEC+=_agentport_preexec
-  _agentport_ble_hook_registered=1
+# Момент запуска команды (C-маркер) сообщает ble.sh. Без него — если ble.sh
+# не установлен или не загрузился — то же делает PS0: bash раскрывает его
+# перед запуском команды в текущем shell, поэтому арифметика в индексе
+# массива выставляет флаг и время старта без subshell, а сам маркер
+# печатается как часть PS0. Иначе статус команд и уведомления пропадали бы
+# без ошибки.
+if declare -F blehook >/dev/null 2>&1; then
+  if [ -z "${_agentport_ble_hook_registered:-}" ]; then
+    blehook PREEXEC+=_agentport_preexec
+    _agentport_ble_hook_registered=1
+  fi
+elif [ -z "${_agentport_ps0_registered:-}" ]; then
+  # Элемент 0 пустой: раскрытие ничего не печатает, нужен только индекс.
+  _agentport_nil=('')
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    _agentport_ps0='${_agentport_nil[_agentport_cmd_running=1,_agentport_cmd_start_us=${EPOCHREALTIME/[.,]/},0]}'
+  else
+    _agentport_ps0='${_agentport_nil[_agentport_cmd_running=1,_agentport_cmd_start_us=0,0]}'
+  fi
+  if [ "$_agentport_tmux_passthrough" = 1 ]; then
+    _agentport_ps0+='\e]133;C\a\ePtmux;\e\e]133;C\a\e\\'
+  else
+    _agentport_ps0+='\e]133;C\a'
+  fi
+  PS0="${_agentport_ps0}${PS0:-}"
+  unset _agentport_ps0
+  _agentport_ps0_registered=1
 fi

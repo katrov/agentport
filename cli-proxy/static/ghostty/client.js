@@ -1,31 +1,46 @@
-// agentport: экспериментальный терминал на ghostty-web.
+// agentport: терминал инструмента «Shell» на ghostty-web.
 //
-// Страница работает рядом с основным ttyd-клиентом и использует тот же
+// Страница работает рядом с ttyd-клиентом агентов и использует тот же
 // backend: WebSocket ttyd (/ws), токен (/token) и tmux-сессии. ttyd остаётся
 // точкой входа для ?arg=shell&arg=<сессия>, поэтому открыть можно любую
-// существующую сессию, а не только новый shell.
+// существующую сессию, а не только новый shell. Логика без DOM (разбор OSC,
+// мышь, колесо, паузы переподключения) и буфер обмена — в ../shared/, общие
+// с ttyd-клиентом.
 import { Ghostty, FitAddon, Terminal } from "./ghostty-web.js";
+import {
+  FONT_FACES,
+  FONT_FAMILY,
+  FONT_SIZE,
+  OSC133_MAX_LENGTH,
+  OSC133_PREFIX,
+  OSC52_MAX_LENGTH,
+  OSC52_PREFIX,
+  RECONNECT_GIVE_UP_MS,
+  RECONNECT_STABLE_MS,
+  SCROLLBACK,
+  TERMINAL_THEME,
+  WHEEL_STEP_PX,
+  cellFromPoint,
+  createOscObserver,
+  createWheelAccumulator,
+  encodeMouse,
+  parseOsc133,
+  promptJumpSequence,
+  reconnectDelay,
+  shouldNotifyCommand,
+  wheelDeltaPx,
+} from "../shared/term-core.js";
+import { createOsc52Handler, writeClipboard } from "../shared/clipboard.js";
 
-const FONT_FAMILY =
-  'JetBrains Mono, "DejaVu Sans Mono", Menlo, Monaco, Consolas, ' +
-  '"Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", monospace';
-const TERMINAL_THEME = {
-  background: "#1d1d22",
-  foreground: "#f6f7f9",
-  cursor: "#93c84f",
-  cursorAccent: "#1d1d22",
-  selectionBackground: "#3d3d45",
-  selectionForeground: "#f6f7f9",
-};
-const FONT_FACES = [
-  '400 15px "JetBrains Mono"',
-  '700 15px "JetBrains Mono"',
-  'italic 400 15px "JetBrains Mono"',
-  'italic 700 15px "JetBrains Mono"',
-];
 const FLOW_CONTROL = { limit: 100000, highWater: 10, lowWater: 4 };
-const OSC52_PREFIX = [0x1b, 0x5d, 0x35, 0x32, 0x3b];
-const OSC133_PREFIX = [0x1b, 0x5d, 0x31, 0x33, 0x33, 0x3b];
+// Касания: порог, после которого жест считается прокруткой, и время удержания
+// для меню. tmux листает 5 строк на одно событие колеса — столько же строк
+// под пальцем считаем одним событием, чтобы текст шёл за пальцем.
+const TOUCH_SLOP_PX = 8;
+const TOUCH_LONG_PRESS_MS = 550;
+const TOUCH_ROWS_PER_TICK = 5;
+// ghostty-web в alternate screen превращает 33 px прокрутки в одну стрелку.
+const ALT_SCREEN_STEP_PX = 33;
 
 const statusEl = document.getElementById("ghostty-status");
 const commandEl = document.getElementById("ghostty-command");
@@ -33,6 +48,8 @@ const menuEl = document.getElementById("ghostty-menu");
 const menuCopyEl = document.getElementById("ghostty-menu-copy");
 const menuPasteEl = document.getElementById("ghostty-menu-paste");
 const menuSelectEl = document.getElementById("ghostty-menu-select");
+const menuForwardEl = document.getElementById("ghostty-menu-forward");
+const menuHintEl = document.getElementById("ghostty-menu-hint");
 let statusTimer = null;
 let commandTimer = null;
 
@@ -173,108 +190,6 @@ const wsUrl = forwardedQuery
 const tokenUrl =
   window.location.protocol + "//" + window.location.host + "/token";
 
-function concatBytes(first, second) {
-  const out = new Uint8Array(first.length + second.length);
-  out.set(first, 0);
-  out.set(second, first.length);
-  return out;
-}
-
-function indexOfBytes(haystack, needle, from) {
-  outer: for (let i = from; i <= haystack.length - needle.length; i++) {
-    for (let j = 0; j < needle.length; j++) {
-      if (haystack[i + j] !== needle[j]) continue outer;
-    }
-    return i;
-  }
-  return -1;
-}
-
-// OSC-последовательность может прийти разорванной между WebSocket-кадрами.
-// Наблюдатель только читает байты, не меняя поток, и вызывает handler с телом
-// после префикса ESC ] <code> ;.
-function createOscObserver(prefix, handler) {
-  let tail = new Uint8Array(0);
-  return function observe(chunk) {
-    const data = tail.length ? concatBytes(tail, chunk) : chunk;
-    let pos = 0;
-    while (true) {
-      const start = indexOfBytes(data, prefix, pos);
-      if (start < 0) {
-        tail = data.slice(Math.max(0, data.length - 16));
-        return;
-      }
-      let end = -1;
-      let termLen = 0;
-      for (let i = start + prefix.length; i < data.length; i++) {
-        if (data[i] === 0x07) {
-          end = i;
-          termLen = 1;
-          break;
-        }
-        if (data[i] === 0x1b && data[i + 1] === 0x5c) {
-          end = i;
-          termLen = 2;
-          break;
-        }
-      }
-      if (end < 0) {
-        tail = data.slice(start);
-        return;
-      }
-      handler(data.subarray(start + prefix.length, end));
-      pos = end + termLen;
-    }
-  };
-}
-
-function decodeBase64(payload) {
-  try {
-    const raw = atob(String(payload || "").replace(/\s+/g, ""));
-    const bytes = Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
-    return new TextDecoder("utf-8").decode(bytes);
-  } catch (e) {
-    return "";
-  }
-}
-
-function encodeBase64(text) {
-  try {
-    const bytes = new TextEncoder().encode(String(text || ""));
-    let binary = "";
-    bytes.forEach((byte) => {
-      binary += String.fromCharCode(byte);
-    });
-    return btoa(binary);
-  } catch (e) {
-    return "";
-  }
-}
-
-function fallbackCopy(text) {
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.focus();
-    area.select();
-    document.execCommand("copy");
-    area.remove();
-  } catch (e) {
-    /* следующая попытка clipboard API может сработать */
-  }
-}
-
-function writeClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-  } else {
-    fallbackCopy(text);
-  }
-}
-
 async function waitForFonts() {
   if (!document.fonts || typeof document.fonts.load !== "function") return;
   try {
@@ -291,11 +206,11 @@ async function boot() {
 
   const terminal = new Terminal({
     ghostty,
-    fontSize: 15,
+    fontSize: FONT_SIZE,
     fontFamily: FONT_FAMILY,
     cursorBlink: true,
     cursorStyle: "block",
-    scrollback: 10000,
+    scrollback: SCROLLBACK,
     allowTransparency: false,
     smoothScrollDuration: 100,
     theme: TERMINAL_THEME,
@@ -346,10 +261,9 @@ async function boot() {
     }
   }
 
-  function cellPosition(event) {
+  function cellMetrics() {
     const renderer = terminal.renderer;
-    const canvas = terminalEl.querySelector("canvas");
-    if (!renderer || !canvas) return null;
+    if (!renderer) return null;
     const metrics =
       typeof renderer.getMetrics === "function"
         ? renderer.getMetrics()
@@ -357,59 +271,51 @@ async function boot() {
     const width = (metrics && metrics.width) || renderer.charWidth;
     const height = (metrics && metrics.height) || renderer.charHeight;
     if (!width || !height) return null;
+    return { width, height };
+  }
+
+  // point — всё, у чего есть clientX/clientY: событие мыши или касание.
+  function cellPosition(point) {
+    const canvas = terminalEl.querySelector("canvas");
+    const metrics = cellMetrics();
+    if (!canvas || !metrics) return null;
     const rect = canvas.getBoundingClientRect();
-    const column = Math.max(
-      1,
-      Math.min(
-        terminal.cols,
-        Math.floor((event.clientX - rect.left) / width) + 1,
-      ),
+    return cellFromPoint(
+      point.clientX - rect.left,
+      point.clientY - rect.top,
+      metrics.width,
+      metrics.height,
+      terminal.cols,
+      terminal.rows,
     );
-    const row = Math.max(
-      1,
-      Math.min(
-        terminal.rows,
-        Math.floor((event.clientY - rect.top) / height) + 1,
-      ),
-    );
-    return { column, row };
   }
 
   function mouseModifiers(event) {
+    if (!event) return 0;
     return (event.altKey ? 8 : 0) | (event.ctrlKey ? 16 : 0);
   }
 
   function sendMouse(button, column, row, release, motion, event) {
-    const modifiers = mouseModifiers(event);
-    if (wasmMode(1006)) {
-      const code = button + modifiers + (motion ? 32 : 0);
-      sendInput(
-        "\x1b[<" +
-          code +
-          ";" +
-          column +
-          ";" +
-          row +
-          (release ? "m" : "M"),
-      );
-      return;
-    }
-    // X10/legacy-кодирование: три байта после ESC [ M.
-    let code = button + modifiers + (motion ? 32 : 0);
-    if (release) code = 3 + modifiers;
-    if (column > 223 || row > 223) return;
-    sendInput(
-      "\x1b[M" +
-        String.fromCharCode(32 + code) +
-        String.fromCharCode(32 + column) +
-        String.fromCharCode(32 + row),
-    );
+    const report = encodeMouse({
+      button,
+      column,
+      row,
+      release,
+      motion,
+      modifiers: mouseModifiers(event),
+      sgr: wasmMode(1006),
+    });
+    if (report) sendInput(report);
+  }
+
+  function programTracksMouse() {
+    return !!(terminal.wasmTerm && terminal.wasmTerm.hasMouseTracking());
   }
 
   function mouseTrackingRuns(event) {
     // Shift в обычных терминалах оставляет локальное выделение текста.
     if (event.shiftKey) return false;
-    return !!(terminal.wasmTerm && terminal.wasmTerm.hasMouseTracking());
+    return programTracksMouse();
   }
 
   function mouseInside(event) {
@@ -418,13 +324,22 @@ async function boot() {
 
   let mouseButton = -1;
 
+  let menuPoint = null;
+
   function hideContextMenu() {
     if (menuEl) menuEl.hidden = true;
   }
 
   function showContextMenu(clientX, clientY) {
     if (!menuEl) return;
-    if (menuCopyEl) menuCopyEl.disabled = !terminal.getSelection();
+    menuPoint = { clientX, clientY };
+    const hasSelection = !!terminal.getSelection();
+    if (menuCopyEl) menuCopyEl.disabled = !hasSelection;
+    // Внутри tmux обычное выделение мышью уходит в tmux (и сразу копируется),
+    // поэтому «Копировать» активно только после выделения с Shift.
+    if (menuHintEl) menuHintEl.hidden = hasSelection || !programTracksMouse();
+    // Правый клик занят этим меню; программе (tmux, mc…) его передаёт пункт.
+    if (menuForwardEl) menuForwardEl.hidden = !programTracksMouse();
     if (menuPasteEl) {
       menuPasteEl.disabled = !(
         navigator.clipboard && typeof navigator.clipboard.readText === "function"
@@ -472,6 +387,16 @@ async function boot() {
       terminal.selectAll();
       hideContextMenu();
       terminal.focus();
+    });
+  }
+  if (menuForwardEl) {
+    menuForwardEl.addEventListener("click", () => {
+      hideContextMenu();
+      terminal.focus();
+      const pos = menuPoint && cellPosition(menuPoint);
+      if (!pos || !programTracksMouse()) return;
+      sendMouse(2, pos.column, pos.row, false, false, null);
+      sendMouse(2, pos.column, pos.row, true, false, null);
     });
   }
   // Клик по меню не должен считаться кликом вне терминала и сбрасывать
@@ -558,24 +483,217 @@ async function boot() {
     true,
   );
 
+  const wheelVertical = createWheelAccumulator({ stepPx: WHEEL_STEP_PX });
+  const wheelHorizontal = createWheelAccumulator({ stepPx: WHEEL_STEP_PX });
+
+  // ticks со знаком: минус — вверх/влево, плюс — вниз/вправо.
+  function sendWheel(ticks, horizontal, pos, event) {
+    if (!ticks) return;
+    const button = horizontal ? (ticks < 0 ? 66 : 67) : ticks < 0 ? 64 : 65;
+    for (let i = Math.abs(ticks); i > 0; i--) {
+      sendMouse(button, pos.column, pos.row, false, false, event);
+    }
+  }
+
   window.addEventListener(
     "wheel",
     (event) => {
       if (!mouseInside(event) || !mouseTrackingRuns(event)) return;
       const pos = cellPosition(event);
       if (!pos) return;
-      let button = 0;
-      if (event.deltaY < 0) button = 64;
-      else if (event.deltaY > 0) button = 65;
-      else if (event.deltaX < 0) button = 66;
-      else if (event.deltaX > 0) button = 67;
-      else return;
-      sendMouse(button, pos.column, pos.row, false, false, event);
       event.preventDefault();
       event.stopImmediatePropagation();
+      // Тачпад шлёт десятки мелких событий на один жест: копим сдвиг и
+      // отдаём программе по одному событию колеса на WHEEL_STEP_PX.
+      const metrics = cellMetrics();
+      const pagePx = metrics ? metrics.height * terminal.rows : 0;
+      const deltaY = wheelDeltaPx(event.deltaY, event.deltaMode, pagePx);
+      const deltaX = wheelDeltaPx(event.deltaX, event.deltaMode, pagePx);
+      const now = performance.now();
+      if (Math.abs(deltaY) >= Math.abs(deltaX)) {
+        sendWheel(wheelVertical.push(deltaY, now), false, pos, event);
+      } else {
+        sendWheel(wheelHorizontal.push(deltaX, now), true, pos, event);
+      }
     },
     { capture: true, passive: false },
   );
+
+  // ---------- касания ----------
+  // ghostty-web касания не обрабатывает. Вертикальное движение пальца листает
+  // историю (через tmux/программу, если она следит за мышью, иначе локальный
+  // буфер), удержание открывает меню терминала, короткое касание оставляем
+  // ghostty-web — оно ставит фокус и открывает клавиатуру.
+  const touchWheel = createWheelAccumulator({ eager: false, idleMs: Infinity });
+  let touchState = null;
+  let inertiaFrame = 0;
+
+  function stopInertia() {
+    if (inertiaFrame) cancelAnimationFrame(inertiaFrame);
+    inertiaFrame = 0;
+  }
+
+  // deltaPx > 0 — к более новым строкам (как deltaY у колеса).
+  function scrollByPixels(deltaPx, point) {
+    if (!deltaPx) return;
+    const now = performance.now();
+    if (programTracksMouse()) {
+      const pos = cellPosition(point);
+      const metrics = cellMetrics();
+      if (!pos || !metrics) return;
+      const step = metrics.height * TOUCH_ROWS_PER_TICK;
+      sendWheel(touchWheel.push(deltaPx, now, step), false, pos, null);
+      return;
+    }
+    const wasm = terminal.wasmTerm;
+    const alternate =
+      wasm && typeof wasm.isAlternateScreen === "function" && wasm.isAlternateScreen();
+    if (!alternate) {
+      // Локальная история: двигаем её прямо за пальцем. Через событие wheel
+      // нельзя — плавная прокрутка ghostty-web теряет часть мелких сдвигов.
+      const metrics = cellMetrics();
+      if (metrics) terminal.scrollLines(deltaPx / metrics.height);
+      return;
+    }
+    // Alternate screen без мыши (less, man): ghostty-web сам превращает
+    // колесо в стрелки, ему нужны шаги не меньше ALT_SCREEN_STEP_PX.
+    const canvas = terminalEl.querySelector("canvas");
+    const delta = touchWheel.push(deltaPx, now, ALT_SCREEN_STEP_PX) * ALT_SCREEN_STEP_PX;
+    if (!canvas || !delta) return;
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: delta,
+        deltaMode: 0,
+        clientX: point.clientX,
+        clientY: point.clientY,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+
+  function startInertia(velocity, point) {
+    let speed = velocity; // px/мс
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(50, now - last);
+      last = now;
+      speed *= Math.pow(0.997, dt);
+      if (Math.abs(speed) < 0.05) {
+        inertiaFrame = 0;
+        return;
+      }
+      scrollByPixels(speed * dt, point);
+      inertiaFrame = requestAnimationFrame(step);
+    };
+    inertiaFrame = requestAnimationFrame(step);
+  }
+
+  function findTouch(list, id) {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].identifier === id) return list[i];
+    }
+    return null;
+  }
+
+  function dropTouch() {
+    if (touchState && touchState.timer) clearTimeout(touchState.timer);
+    touchState = null;
+  }
+
+  window.addEventListener(
+    "touchstart",
+    (event) => {
+      stopInertia();
+      dropTouch();
+      if (event.touches.length !== 1 || !mouseInside(event)) return;
+      const touch = event.touches[0];
+      touchWheel.reset();
+      const state = {
+        id: touch.identifier,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        lastY: touch.clientY,
+        lastAt: performance.now(),
+        velocity: 0,
+        moved: false,
+        menu: false,
+        timer: null,
+      };
+      state.timer = setTimeout(() => {
+        state.timer = null;
+        if (touchState !== state || state.moved) return;
+        state.menu = true;
+        showContextMenu(state.startX, state.startY);
+      }, TOUCH_LONG_PRESS_MS);
+      touchState = state;
+    },
+    { capture: true, passive: true },
+  );
+
+  window.addEventListener(
+    "touchmove",
+    (event) => {
+      const state = touchState;
+      if (!state) return;
+      const touch = findTouch(event.touches, state.id);
+      if (!touch) return;
+      const now = performance.now();
+      if (!state.moved) {
+        const distance = Math.hypot(
+          touch.clientX - state.startX,
+          touch.clientY - state.startY,
+        );
+        if (distance < TOUCH_SLOP_PX) return;
+        state.moved = true;
+        if (state.timer) clearTimeout(state.timer);
+        state.timer = null;
+        // Прокрутку начинаем от этой точки, без рывка на величину порога.
+        state.lastY = touch.clientY;
+        state.lastAt = now;
+      }
+      if (state.menu) return;
+      if (event.cancelable) event.preventDefault();
+      const deltaY = state.lastY - touch.clientY;
+      const dt = Math.max(1, now - state.lastAt);
+      state.velocity = 0.8 * (deltaY / dt) + 0.2 * state.velocity;
+      state.lastY = touch.clientY;
+      state.lastAt = now;
+      scrollByPixels(deltaY, touch);
+    },
+    { capture: true, passive: false },
+  );
+
+  for (const type of ["touchend", "touchcancel"]) {
+    window.addEventListener(
+      type,
+      (event) => {
+        const state = touchState;
+        if (!state || findTouch(event.touches, state.id)) return;
+        dropTouch();
+        if (!state.moved && !state.menu) return;
+        // После прокрутки или меню не даём ghostty-web поставить фокус:
+        // экранная клавиатура не должна всплывать после каждого жеста.
+        if (event.cancelable) event.preventDefault();
+        event.stopImmediatePropagation();
+        const touch = findTouch(event.changedTouches, state.id);
+        if (
+          type === "touchend" &&
+          touch &&
+          state.moved &&
+          !state.menu &&
+          performance.now() - state.lastAt < 80 &&
+          Math.abs(state.velocity) > 0.3
+        ) {
+          startInertia(state.velocity, {
+            clientX: touch.clientX,
+            clientY: touch.clientY,
+          });
+        }
+      },
+      { capture: true, passive: false },
+    );
+  }
 
   for (const type of ["click", "dblclick"]) {
     window.addEventListener(
@@ -601,6 +719,12 @@ async function boot() {
       }
       event.preventDefault();
       event.stopImmediatePropagation();
+      // Android сам шлёт contextmenu при удержании пальца.
+      if (touchState) {
+        if (touchState.timer) clearTimeout(touchState.timer);
+        touchState.timer = null;
+        touchState.menu = true;
+      }
       showContextMenu(event.clientX, event.clientY);
     },
     true,
@@ -642,12 +766,12 @@ async function boot() {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (!event.shiftKey || (!event.ctrlKey && !event.metaKey) || event.altKey) return;
       if (!terminalEl.contains(event.target)) return;
-      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      const sequence = promptJumpSequence(event);
+      if (!sequence) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      sendInput(event.key === "ArrowUp" ? "\x02P" : "\x02N");
+      sendInput(sequence);
     },
     true,
   );
@@ -658,9 +782,12 @@ async function boot() {
   let token = tokenOverride !== null ? tokenOverride : "";
   let opened = false;
   let disposed = false;
-  let doReconnect = true;
   let reconnectTimer = null;
   let reconnectKeySub = null;
+  let reconnectAttempts = 0;
+  let reconnectSince = 0;
+  let gaveUp = false;
+  let stableTimer = null;
   let written = 0;
   let pending = 0;
   let bellTimer = null;
@@ -731,35 +858,14 @@ async function boot() {
     flushResponses();
   }
 
+  // Запись в буфер — сразу, чтение — только после подтверждения (см.
+  // shared/clipboard.js). Ответ уходит программе как ввод.
+  const handleOsc52Body = createOsc52Handler({
+    reply: (sequence) => terminal.input(sequence, true),
+  });
+
   function handleOsc52(bodyBytes) {
-    const text = decoder.decode(bodyBytes);
-    const sep = text.indexOf(";");
-    const selection = sep >= 0 ? text.slice(0, sep) : "c";
-    const payload = sep >= 0 ? text.slice(sep + 1) : text;
-    if (!payload) return;
-    if (payload === "?") {
-      const respond = (value) => {
-        try {
-          terminal.input(
-            "\x1b]52;" + selection + ";" + encodeBase64(value) + "\x07",
-            true,
-          );
-        } catch (e) {
-          /* ignore */
-        }
-      };
-      if (
-        navigator.clipboard &&
-        window.isSecureContext &&
-        navigator.clipboard.readText
-      ) {
-        navigator.clipboard.readText().then(respond).catch(() => respond(""));
-      } else {
-        respond("");
-      }
-      return;
-    }
-    writeClipboard(decodeBase64(payload));
+    handleOsc52Body(decoder.decode(bodyBytes));
   }
 
   function hideCommandStatus() {
@@ -793,37 +899,49 @@ async function boot() {
     if (text === lastMarker && now - lastMarkerAt < 25) return;
     lastMarker = text;
     lastMarkerAt = now;
-    const kind = text.charAt(0);
-    if (kind === "A" || kind === "B") return;
-    if (kind === "C") {
+    const marker = parseOsc133(text);
+    if (marker.kind === "C") {
       commandStartAt = now;
       hideCommandStatus();
       return;
     }
-    if (kind !== "D") return;
-    const parts = text.split(";");
-    const parsed = Number.parseInt(parts[1] || "0", 10);
-    const code = Number.isFinite(parsed) ? parsed : 0;
-    const duration = commandStartAt ? Math.max(0, now - commandStartAt) : 0;
+    if (marker.kind !== "D") return;
+    const code = marker.status;
+    // Длительность считает сам bash (ms=…) — она верна и после
+    // переподключения посреди команды. Без неё меряем по приходу маркеров.
+    let duration = 0;
+    if (marker.durationMs !== null) duration = marker.durationMs;
+    else if (commandStartAt) duration = Math.max(0, now - commandStartAt);
     commandStartAt = 0;
     lastCommandEndAt = now;
     window.__agentportLastCommand = { status: code, duration };
     showCommandStatus(code, duration);
-    if (document.hidden || !document.hasFocus()) {
+    if (
+      shouldNotifyCommand({
+        durationMs: duration,
+        hidden: document.hidden,
+        focused: document.hasFocus(),
+      })
+    ) {
       notifyParent({
         title: "Терминал · " + terminalLabel,
         body:
           "Команда завершилась (код " +
           code +
-          ")" +
-          (duration >= 200 ? " за " + (duration / 1000).toFixed(1) + " с" : ""),
+          ") за " +
+          (duration / 1000).toFixed(1) +
+          " с",
         url: terminalNotificationUrl,
       });
     }
   }
 
-  const observeOsc52 = createOscObserver(OSC52_PREFIX, handleOsc52);
-  const observeOsc133 = createOscObserver(OSC133_PREFIX, handleOsc133);
+  const observeOsc52 = createOscObserver(OSC52_PREFIX, handleOsc52, {
+    maxLength: OSC52_MAX_LENGTH,
+  });
+  const observeOsc133 = createOscObserver(OSC133_PREFIX, handleOsc133, {
+    maxLength: OSC133_MAX_LENGTH,
+  });
 
   function applyPreferences(raw) {
     try {
@@ -850,6 +968,7 @@ async function boot() {
   }
 
   function onMessage(event) {
+    if (event.target !== socket) return;
     const raw = new Uint8Array(event.data);
     if (!raw.length) return;
     const command = String.fromCharCode(raw[0]);
@@ -866,7 +985,13 @@ async function boot() {
     }
   }
 
-  function onOpen() {
+  function clearStableTimer() {
+    if (stableTimer) clearTimeout(stableTimer);
+    stableTimer = null;
+  }
+
+  function onOpen(event) {
+    if (event.target !== socket) return;
     clearReconnectKey();
     sendBytes(
       encoder.encode(
@@ -885,37 +1010,103 @@ async function boot() {
       opened = true;
       hideStatus();
     }
-    doReconnect = true;
+    // Счётчик попыток сбрасываем, только когда соединение продержалось:
+    // иначе цикл «открылось — сразу закрылось» шёл бы без нарастающих пауз.
+    clearStableTimer();
+    stableTimer = setTimeout(() => {
+      stableTimer = null;
+      reconnectAttempts = 0;
+    }, RECONNECT_STABLE_MS);
     terminal.focus();
   }
 
+  // Ручное переподключение: Enter или нажатие/касание по сообщению — на
+  // телефоне экранной клавиатуры в этот момент может не быть.
+  function manualReconnect() {
+    clearReconnectKey();
+    reconnectAttempts = 0;
+    showStatus("Подключение…");
+    refreshToken().then(connect);
+  }
+
+  function waitForEnter(text, afterGiveUp) {
+    showStatus(text);
+    clearReconnectKey();
+    const keySub = terminal.onKey((keyEvent) => {
+      if (!keyEvent.domEvent || keyEvent.domEvent.key !== "Enter") return;
+      manualReconnect();
+    });
+    if (statusEl) {
+      statusEl.classList.add("is-action");
+      statusEl.addEventListener("click", manualReconnect);
+    }
+    gaveUp = !!afterGiveUp;
+    reconnectKeySub = {
+      dispose() {
+        keySub.dispose();
+        gaveUp = false;
+        if (!statusEl) return;
+        statusEl.classList.remove("is-action");
+        statusEl.removeEventListener("click", manualReconnect);
+      },
+    };
+  }
+
+  // Пока сервер недоступен (рестарт контейнера, обрыв сети), повторяем
+  // попытки с нарастающей паузой и только через RECONNECT_GIVE_UP_MS
+  // переходим на ручное подключение по Enter.
   function scheduleReconnect() {
     if (reconnectTimer) return;
+    const now = Date.now();
+    if (reconnectAttempts === 0) reconnectSince = now;
+    if (now - reconnectSince > RECONNECT_GIVE_UP_MS) {
+      reconnectAttempts = 0;
+      waitForEnter(
+        "Не удалось подключиться. Нажмите Enter или это сообщение для переподключения.",
+        true,
+      );
+      return;
+    }
+    const delay = reconnectDelay(reconnectAttempts);
+    reconnectAttempts += 1;
+    showStatus(
+      "Соединение потеряно — переподключаюсь…" +
+        (reconnectAttempts > 1 ? " (попытка " + reconnectAttempts + ")" : ""),
+    );
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       refreshToken().then(connect);
-    }, 1000);
+    }, delay);
+  }
+
+  // Сеть вернулась или вкладку снова открыли — не ждём остаток паузы и
+  // начинаем отсчёт заново. Иначе после долгого сна устройства (таймеры
+  // стояли, а RECONNECT_GIVE_UP_MS по часам уже прошло) первая же неудачная
+  // попытка сразу требовала бы ручного переподключения.
+  function reconnectNow() {
+    if (disposed) return;
+    if (gaveUp) {
+      manualReconnect();
+      return;
+    }
+    if (!reconnectTimer) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    reconnectAttempts = 0;
+    refreshToken().then(connect);
   }
 
   function onClose(event) {
-    if (disposed) return;
-    if (event.code !== 1000 && doReconnect) {
-      showStatus("Соединение потеряно — переподключаюсь…");
-      scheduleReconnect();
+    if (disposed || event.target !== socket) return;
+    clearStableTimer();
+    commandStartAt = 0;
+    if (event.code === 1000) {
+      waitForEnter(
+        "Соединение закрыто. Нажмите Enter или это сообщение для переподключения.",
+      );
       return;
     }
-    showStatus("Соединение закрыто. Нажмите Enter для переподключения.");
-    clearReconnectKey();
-    reconnectKeySub = terminal.onKey((keyEvent) => {
-      if (!keyEvent.domEvent || keyEvent.domEvent.key !== "Enter") return;
-      clearReconnectKey();
-      showStatus("Подключение…");
-      refreshToken().then(connect);
-    });
-  }
-
-  function onError() {
-    doReconnect = false;
+    scheduleReconnect();
   }
 
   function connect() {
@@ -924,26 +1115,35 @@ async function boot() {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    if (socket && socket.readyState <= 1) {
+    const previous = socket;
+    socket = null;
+    if (previous && previous.readyState <= 1) {
       try {
-        socket.close();
+        previous.close();
       } catch (e) {
         /* ignore */
       }
     }
+    let next;
     try {
-      socket = new WebSocket(wsUrl, ["tty"]);
+      next = new WebSocket(wsUrl, ["tty"]);
     } catch (e) {
       showStatus("Не удалось открыть WebSocket: " + e.message);
       return;
     }
+    socket = next;
     socket.binaryType = "arraybuffer";
     socket.addEventListener("open", onOpen);
     socket.addEventListener("message", onMessage);
     socket.addEventListener("close", onClose);
-    socket.addEventListener("error", onError);
-    showStatus("Подключение…");
+    // Во время автоповторов оставляем статус с номером попытки.
+    if (reconnectAttempts === 0) showStatus("Подключение…");
   }
+
+  window.addEventListener("online", reconnectNow);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) reconnectNow();
+  });
 
   terminal.onData((data) => sendInput(data));
   terminal.onResize(({ cols, rows }) => sendResize(cols, rows));
@@ -979,6 +1179,7 @@ async function boot() {
   window.addEventListener("beforeunload", () => {
     disposed = true;
     clearReconnectKey();
+    clearStableTimer();
     if (reconnectTimer) clearTimeout(reconnectTimer);
     if (socket) {
       try {

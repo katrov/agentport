@@ -16,6 +16,9 @@ body {
   padding: 8px 10px;
   overflow: hidden;
   outline: none;
+  /* Касания обрабатывает client.js: прокрутка истории и меню по удержанию. */
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 #terminal canvas {
@@ -36,6 +39,12 @@ body {
   font: 14px/1.4 "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;
   text-align: center;
   pointer-events: none;
+}
+
+/* Ждём ручного переподключения: сообщение можно нажать. */
+#ghostty-status.is-action {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 #ghostty-status[hidden] {
@@ -109,6 +118,19 @@ body {
 
 .ghostty-menu button:disabled:hover {
   background: transparent;
+}
+
+.ghostty-menu button[hidden],
+.ghostty-menu-hint[hidden] {
+  display: none;
+}
+
+.ghostty-menu-hint {
+  margin-top: 4px;
+  padding: 6px 10px 4px;
+  border-top: 1px solid #3a3a42;
+  color: #8f93a0;
+  font-size: 12px;
 }
 
 body.bell::after {
