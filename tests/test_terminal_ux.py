@@ -557,6 +557,7 @@ class TerminalUxTest(unittest.TestCase):
             "__agentportLastCommand",
             "showContextMenu",
             "terminal.selectAll",
+            "clearEmptySelection",
             '"../shared/term-core.js"',
             '"../shared/clipboard.js"',
             "scheduleReconnect",
@@ -582,6 +583,7 @@ class TerminalUxTest(unittest.TestCase):
             self.assertIn(marker, index_html)
         css = (base / "client.css").read_text(encoding="utf-8")
         self.assertIn(".ghostty-menu", css)
+        self.assertNotIn("body.bell", css)
         self.assertIn("touch-action: none", css)
         self.assertIn("#ghostty-status.is-action", css)
 

@@ -132,12 +132,3 @@ body {
   color: #8f93a0;
   font-size: 12px;
 }
-
-body.bell::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 9;
-  pointer-events: none;
-  background: rgba(147, 200, 79, 0.12);
-}

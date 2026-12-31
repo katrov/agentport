@@ -330,8 +330,15 @@ async function boot() {
     if (menuEl) menuEl.hidden = true;
   }
 
+  function clearEmptySelection() {
+    if (terminal.hasSelection() && !terminal.getSelection().trim()) {
+      terminal.clearSelection();
+    }
+  }
+
   function showContextMenu(clientX, clientY) {
     if (!menuEl) return;
+    clearEmptySelection();
     menuPoint = { clientX, clientY };
     const hasSelection = !!terminal.getSelection();
     if (menuCopyEl) menuCopyEl.disabled = !hasSelection;
@@ -385,6 +392,7 @@ async function boot() {
   if (menuSelectEl) {
     menuSelectEl.addEventListener("click", () => {
       terminal.selectAll();
+      clearEmptySelection();
       hideContextMenu();
       terminal.focus();
     });
@@ -427,6 +435,11 @@ async function boot() {
   );
   window.addEventListener("blur", hideContextMenu);
   window.addEventListener("resize", hideContextMenu);
+  window.addEventListener("mouseup", () => {
+    // Пустое выделение (только пробелы/переводы строк) оставляло серый
+    // прямоугольник без текста и с неактивной кнопкой «Копировать».
+    setTimeout(clearEmptySelection, 0);
+  });
 
   window.addEventListener(
     "mousedown",
@@ -790,7 +803,6 @@ async function boot() {
   let stableTimer = null;
   let written = 0;
   let pending = 0;
-  let bellTimer = null;
   let commandStartAt = 0;
   let lastCommandEndAt = 0;
   let lastMarker = "";
@@ -1151,12 +1163,6 @@ async function boot() {
     if (title) document.title = title;
   });
   terminal.onBell(() => {
-    document.body.classList.add("bell");
-    if (bellTimer) clearTimeout(bellTimer);
-    bellTimer = setTimeout(() => {
-      document.body.classList.remove("bell");
-      bellTimer = null;
-    }, 120);
     // Команда, которая сейчас выполняется, уже пришлёт уведомление о
     // завершении (D-маркер); не дублируем его звонком.
     if (
