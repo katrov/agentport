@@ -91,6 +91,22 @@
 		reverse_proxy agent-net:8092
 	}
 
+	handle /api/workflows* {
+		reverse_proxy agent-net:8092
+	}
+
+	handle /api/workflow-runs* {
+		reverse_proxy agent-net:8092
+	}
+
+	handle /api/deliveries* {
+		reverse_proxy agent-net:8092
+	}
+
+	handle /api/schedules* {
+		reverse_proxy agent-net:8092
+	}
+
 	handle /api/git* {
 		reverse_proxy agent-net:8094
 	}

@@ -653,7 +653,7 @@ def statuses_snapshot():
 # SSE subscribers are bounded queues. Keep a short replay window so a client
 # can resume after reconnect, and turn overflow into an explicit full sync.
 EVENT_SUBSCRIBERS: list[queue.Queue] = []
-EVENT_HISTORY = deque(maxlen=500)
+EVENT_HISTORY: deque[dict] = deque(maxlen=500)
 EVENT_NEXT_ID = 0
 EVENT_LOCK = threading.Lock()
 
