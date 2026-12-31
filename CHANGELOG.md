@@ -8,6 +8,9 @@
   `docs/TROUBLESHOOTING`, `docs/ARCHITECTURE` и `docs/SECURITY` актуализированы
   (сервисы, сети, терминал, supply chain), `docs/CONTRIBUTING` объединён с корневым
   `CONTRIBUTING`.
+- Команда: на странице команды исправлена ошибка `team is not defined` —
+  фильтр workflow теперь использует `board.team.id`; после обновления
+  страница снова показывает доску и список workflow.
 - Workspace: основной инструмент «Shell» (бывший «Чистый shell») переведён на ghostty-web
   0.4.0 (WASM-ядро Ghostty) поверх того же ttyd WebSocket и tmux. Отдельный
   экспериментальный «Чистый shell · Ghostty» убран, а shell остаётся обычным

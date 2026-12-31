@@ -458,6 +458,17 @@ class PortalJsTest(unittest.TestCase):
         # Одиночный клик по-прежнему проходит двухступенчатое сворачивание.
         self.assertIn("else toggleSidebar();", js)
 
+    def test_team_dashboard_workflow_filter_uses_board_team(self):
+        js = (ROOT / "portal" / "team-dashboard.js").read_text(encoding="utf-8")
+        self.assertIn(
+            "api(`/api/workflows?team=${encodeURIComponent(board.team.id)}`)",
+            js,
+        )
+        self.assertNotIn(
+            "api(`/api/workflows?team=${encodeURIComponent(team.id)}`)",
+            js,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

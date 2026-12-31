@@ -802,7 +802,7 @@
           api(teamPath + "/worktrees"),
           api(teamPath + "/integration"),
           api(teamPath + "/stats"),
-          api(`/api/workflows?team=${encodeURIComponent(team.id)}`),
+          api(`/api/workflows?team=${encodeURIComponent(board.team.id)}`),
         ]);
         const workflows = await Promise.all((workflowData.workflows || []).map(async workflow => {
           const detail = await api(`/api/workflows/${encodeURIComponent(workflow.id)}`);
