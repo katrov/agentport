@@ -604,7 +604,7 @@ def project_list():
     except OSError:
         return []
     out = [name for name in items
-           if re.fullmatch(r"[a-z0-9-]{1,40}", name)
+           if AGENT_PROJECT_RE.fullmatch(name)
            and os.path.isdir(os.path.join(PROJECTS_DIR, name))]
     return sorted(out)
 
@@ -2079,7 +2079,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/start":
             base = session_base(name)
             project = (q.get("project") or [""])[0]
-            if project and (not re.fullmatch(r"[a-z0-9-]{1,40}", project)
+            if project and (not AGENT_PROJECT_RE.fullmatch(project)
                             or not os.path.isdir(os.path.join(PROJECTS_DIR, project))):
                 self._send({"status": "error", "message": "unknown project"}, 400)
                 return

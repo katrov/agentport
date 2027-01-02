@@ -469,6 +469,11 @@ class PortalJsTest(unittest.TestCase):
             js,
         )
 
+    def test_project_picker_uses_full_project_list(self):
+        js = (ROOT / "portal" / "index.js").read_text(encoding="utf-8")
+        self.assertIn('agentportApi("/api/projects", {cache: "no-store"}', js)
+        self.assertIn("data.projects = projectsData.projects", js)
+
 
 if __name__ == "__main__":
     unittest.main()

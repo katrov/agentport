@@ -465,9 +465,14 @@ class SessionsApiTest(unittest.TestCase):
     def test_project_list_and_session_projects(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "my-app"))
+            os.makedirs(os.path.join(d, "katrov.dev"))
             os.makedirs(os.path.join(d, "bad name"))
             with mock.patch.object(self.api, "PROJECTS_DIR", d):
-                self.assertEqual(self.api.project_list(), ["my-app"])
+                self.assertEqual(self.api.project_list(), ["katrov.dev", "my-app"])
+
+    def test_launcher_accepts_dotted_project_slugs(self):
+        launcher = (ROOT / "agent-launcher").read_text(encoding="utf-8")
+        self.assertIn('""|*[!a-z0-9.-]*) project="" ;;', launcher)
 
     def test_start_session_with_project(self):
         calls = []

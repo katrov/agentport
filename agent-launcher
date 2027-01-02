@@ -12,7 +12,7 @@ case "$session" in
   ""|*[!A-Za-z0-9-]*) session="" ;;
 esac
 case "$project" in
-  ""|*[!a-z0-9-]*) project="" ;;
+  ""|*[!a-z0-9.-]*) project="" ;;
 esac
 
 dir=""

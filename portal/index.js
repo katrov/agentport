@@ -527,9 +527,10 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       await wsCodeFolderReady;
     }
     try {
-      const [res, powerRes] = await Promise.all([
+      const [res, powerRes, projectsRes] = await Promise.all([
         agentportApi("/api/sessions", {cache: "no-store"}, {silent: true}).catch(() => null),
         agentportApi("/api/power/status", {cache: "no-store"}, {silent: true}).catch(() => null),
+        agentportApi("/api/projects", {cache: "no-store"}, {silent: true}).catch(() => null),
       ]);
       if (!res || !res.ok) {
         let power = null;
@@ -561,6 +562,21 @@ const HOSTS = window.AGENTPORT_HOSTS || (() => {
       } else {
         if (!data.services) data.services = wsStatus.services || {};
         if (!data.serviceHealth) data.serviceHealth = wsStatus.serviceHealth || {};
+      }
+      // Модалка выбора проекта должна видеть все проекты, включая slug с
+      // точкой (например, katrov.dev), которые старый /api/sessions мог
+      // отфильтровать.
+      if (projectsRes && projectsRes.ok) {
+        try {
+          const projectsData = await projectsRes.json();
+          if (Array.isArray(projectsData.projects)) {
+            data.projects = projectsData.projects
+              .map((project) => typeof project === "string" ? project : project && project.slug)
+              .filter(Boolean);
+          }
+        } catch (e) {
+          /* проектный API вернул неожиданный ответ — оставляем список сессий */
+        }
       }
       const live = new Set(data.sessions || []);
       if (Array.isArray(data.available)) {
